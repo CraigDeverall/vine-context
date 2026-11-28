@@ -26,7 +26,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      # Every copy of the version agrees (a failure), and it moved if shipped code changed since the last release (a warning).
+      # Every copy of the version agrees, and it moved if shipped code changed since the last release tag. Either fails the job.
       - if: runner.os == 'Linux'
         run: npm run versions:check
       # A TURN server (coturn) for test/turn.test.ts, where Docker is: the Linux job. The test is skipped elsewhere.

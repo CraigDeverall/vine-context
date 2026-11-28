@@ -8,7 +8,7 @@
 // tag's version, it says so.
 //
 //   node scripts/version-moved.mjs            a warning (a GitHub annotation in CI); always exits 0
-//   node scripts/version-moved.mjs --strict   exits 1 instead
+//   node scripts/version-moved.mjs --strict   exits 1 instead: what `npm run versions:check` and CI run
 //
 // It needs the tags and history (in CI: a checkout with fetch-depth 0).
 

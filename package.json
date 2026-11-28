@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Vine Context – P2P Shared Context Graphs. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
   "repository": {
@@ -43,7 +43,7 @@
     "pack:check": "node scripts/pack-check.mjs",
     "prepack": "npm run build",
     "version": "node scripts/sync-versions.mjs && git add plugin/.claude-plugin/plugin.json plugin/.codex-plugin/plugin.json plugin/.mcp.json",
-    "versions:check": "node scripts/sync-versions.mjs --check && node scripts/version-moved.mjs",
+    "versions:check": "node scripts/sync-versions.mjs --check && node scripts/version-moved.mjs --strict",
     "build:apps": "node scripts/build-apps.mjs",
     "build:embedder": "node scripts/build-embedder.mjs",
     "pack:embedder": "node scripts/pack-embedder.mjs --pack",
