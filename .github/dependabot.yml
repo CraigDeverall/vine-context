@@ -1,0 +1,38 @@
+# Dependabot version updates. Security updates are switched on in the repo
+# settings and open their own PRs whenever an alert has a fix.
+version: 2
+updates:
+  # The CLI, MCP server and plugin: package.json / package-lock.json.
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 10
+    groups:
+      # Minor and patch bumps in one PR; majors come one by one.
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # The embedder packages are vine's own, released with it.
+      - dependency-name: "vine-context-embedder-*"
+
+  # The optional semantic embedder (Rust addon).
+  - package-ecosystem: cargo
+    directory: /native/embedder
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      cargo-minor-and-patch:
+        update-types: [minor, patch]
+
+  # Actions used by the workflows.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    groups:
+      actions:
+        patterns: ["*"]

@@ -75,6 +75,11 @@
     "typescript": "^7.0.2",
     "vitest": "^5.1.0"
   },
+  "overrides": {
+    "tsup": {
+      "esbuild": "$esbuild"
+    }
+  },
   "optionalDependencies": {
     "vine-context-embedder-darwin-arm64": "0.1.0",
     "vine-context-embedder-darwin-x64": "0.1.0",
