@@ -16,6 +16,7 @@ import { randomBytes } from "node:crypto";
 import nodeDataChannel, { type PeerConnection } from "node-datachannel";
 import { NAME_RE, verifySignature } from "../core/identity.js";
 import { cleanAbout } from "../core/members.js";
+import { SYNC_PROTOCOL } from "../core/versions.js";
 import { inviteLink, isLive, type Invite, type InviteStore } from "../host/state.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
@@ -154,7 +155,13 @@ export class InviteDesk {
       const inv = this.o.invites.get(p.invite);
       if (!inv || !isLive(inv)) return this.drop(p, "This join code no longer works. Ask for a new one.");
       if (m?.t !== "auth" || !checkProof(inviteLink(inv).secret, nonce, p.from, m.proof)) return this.drop(p, "Wrong or missing join code secret.");
-      if (m.v !== 2) return this.drop(p, "Your vine is older than the one that made this code. Update it (npm install -g vine-context), then use the code again.");
+      if (m.v !== SYNC_PROTOCOL)
+        return this.drop(
+          p,
+          typeof m.v === "number" && m.v > SYNC_PROTOCOL
+            ? "Your vine is newer than the one that made this code. Ask the person who invited you to update theirs (npm install -g vine-context) and send a new code."
+            : "Your vine is older than the one that made this code. Update it (npm install -g vine-context), then use the code again.",
+        );
       const fp = fingerprints(p.pc);
       // The newcomer signs its own fingerprint, then ours: the same two this side sees, the other way round.
       if (!fp || typeof m.key !== "string" || !verifySignature(m.key, `vine-id-v2:${nonce}:${p.from}:${fp.theirs}:${fp.mine}`, m.sig)) return this.drop(p, "Identity signature did not verify.");
@@ -169,7 +176,7 @@ export class InviteDesk {
       this.send(p, { t: "welcome", host: this.o.hostName(), ...out.welcome });
       setTimeout(() => this.drop(p, "", false), 60_000).unref();
     });
-    const greet = () => this.send(p, { t: "challenge", v: 2, nonce, host: this.o.hostName() });
+    const greet = () => this.send(p, { t: "challenge", v: SYNC_PROTOCOL, nonce, host: this.o.hostName() });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
   }

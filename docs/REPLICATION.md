@@ -259,6 +259,11 @@ Considered and not chosen:
   offer in a member's name never closes a proven link to that member: a new
   link replaces the old one only once it is proven. A machine on the earlier
   handshake can't link, and is reported as needing an update.
+- **The `v` in the handshake is the sync protocol number**, now 2
+  (`SYNC_PROTOCOL` in `src/core/versions.ts`). It says which machines can sync
+  with each other, and changes only when a change to syncing breaks older
+  machines. It is not the package version, which moves with every release:
+  two machines on different releases sync as long as this number is the same.
 - **On `remove_member` the group secret changes.** The removing admin's
   machine makes a new secret and logs a `rekey` change beside the removal,
   holding the secret's hash and the keys of the members it is for. The secret

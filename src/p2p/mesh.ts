@@ -28,6 +28,7 @@ import { createHmac, randomBytes } from "node:crypto";
 import nodeDataChannel, { type PeerConnection } from "node-datachannel";
 import type { Change, Have } from "../core/changes.js";
 import { fingerprint, verifySignature, type Identity } from "../core/identity.js";
+import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
@@ -70,8 +71,11 @@ export interface MeshOptions {
   onSecretOk?(commit: unknown, from: string): void;
   /** A link was proven. `current`: it was set up in the room of the secret in use, so they hold that secret. */
   onLinked?(key: string, current: boolean): void;
-  /** A member answered with an older handshake: their vine needs updating. Called once per member. */
-  onOutdated?(key: string): void;
+  /**
+   * A member answered with another sync protocol: their vine needs updating,
+   * or (`newer`) this one does. Called once per member.
+   */
+  onOutdated?(key: string, newer: boolean): void;
   /**
    * A member was found through the relays, but links to them keep failing to
    * connect (their network and this one won't allow a direct connection).
@@ -208,7 +212,7 @@ export class Mesh {
     return Math.max(0, this.rooms.length - 1);
   }
 
-  /** Members last seen answering with an older handshake. */
+  /** Members last seen answering with another sync protocol than this vine's. */
   older(): string[] {
     const now = Date.now();
     return [...this.outdated.entries()].filter(([key, at]) => now - at < OUTDATED_MS && this.o.isMember(key) && !this.isOnline(key)).map(([key]) => key);
@@ -439,7 +443,7 @@ export class Mesh {
     l.ch = ch;
     ch.onClose(() => this.forget(l));
     ch.onMessage((m: any) => void this.onFrame(l, m));
-    const greet = () => this.send(l, { t: "hi", v: 2, key: this.myKey, nonce: l.nonce });
+    const greet = () => this.send(l, { t: "hi", v: SYNC_PROTOCOL, key: this.myKey, nonce: l.nonce });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
   }
@@ -451,7 +455,7 @@ export class Mesh {
         if (typeof m.key !== "string" || typeof m.nonce !== "string") return this.close(l, "bad hello");
         if (l.key && l.key !== m.key) return this.close(l, "key changed");
         l.key = m.key;
-        if (m.v !== 2) return this.tooOld(l);
+        if (m.v !== SYNC_PROTOCOL) return this.otherProtocol(l, typeof m.v === "number" && m.v > SYNC_PROTOCOL);
         const fp = fingerprints(l.pc);
         if (!fp) return this.close(l, "no certificate fingerprints to sign");
         // This side's fingerprint, then theirs: they check it with the same two, as they see them.
@@ -519,13 +523,13 @@ export class Mesh {
     }
   }
 
-  /** They greeted with the handshake from before proofs were tied to the connection: no link until they update. */
-  private tooOld(l: PeerLink) {
+  /** They greeted with another sync protocol than this vine's (older, or newer): no link until the older side updates. */
+  private otherProtocol(l: PeerLink, newer: boolean) {
     const key = l.key!;
     const first = !this.outdated.has(key);
     this.outdated.set(key, Date.now());
-    this.close(l, "they run an older vine");
-    if (first) this.o.onOutdated?.(key);
+    this.close(l, newer ? "they run a newer vine" : "they run an older vine");
+    if (first) this.o.onOutdated?.(key, newer);
   }
 
   private sendChanges(l: PeerLink, changes: Change[]) {

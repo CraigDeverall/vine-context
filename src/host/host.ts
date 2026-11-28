@@ -873,9 +873,11 @@ export class Host {
       onSecret: (secret, from) => this.onSecret(secret, from),
       onSecretOk: (commit, from) => void (commit === this.members.rekey?.commit && this.noteMoved(from)),
       onLinked: (key, current) => void (current && this.noteMoved(key)),
-      onOutdated: (key) => {
+      onOutdated: (key, newer) => {
         const name = this.members.displayName(key);
-        const message = `${name}'s vine is older than this one, so the two can't sync until they update it (npm install -g vine-context).`;
+        const message = newer
+          ? `${name}'s vine is newer than this one, so the two can't sync until this one is updated (npm install -g vine-context).`
+          : `${name}'s vine is older than this one, so the two can't sync until they update it (npm install -g vine-context).`;
         this.say(message);
         this.broadcastLocal({ t: "evt", event: "outdated", data: { name, message } });
       },
@@ -1141,7 +1143,7 @@ export class Host {
       // Members found through the relays whose links never connect, and the advice for that.
       unreachable: unreachable.map((u) => ({ name: this.members.displayName(u.key), fingerprint: u.fingerprint, attempts: u.attempts, since: u.since })),
       ...(unreachable.length ? { advice: this.unreachableAdvice(unreachable.map((u) => u.key)).message } : {}),
-      // Members whose vine is too old to link with this one.
+      // Members whose vine speaks another sync protocol than this one's (one side needs updating).
       older: (this.mesh?.older() ?? []).map((k) => this.members.displayName(k)),
       // The group secret: how often it has changed, whether this machine has the one in use, and how many earlier rooms it still listens in.
       secret: { changes: this.members.commits.size, in_use: this.secretInUse(), earlier_rooms: this.earlier().length },

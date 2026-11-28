@@ -2,6 +2,7 @@
 // connect? Also run inline by `vine setup`.
 
 import { packageInfo } from "../core/package-root.js";
+import { installedPlugins, versionMismatch } from "../core/versions.js";
 
 export type CheckLevel = "ok" | "warn" | "fail";
 
@@ -23,7 +24,7 @@ export class Warn extends Error {}
 
 const tag: Record<CheckLevel, string> = { ok: "ok   ", warn: "warn ", fail: "FAIL " };
 
-export async function runDoctor(o: { print?: (line: string) => void; network?: boolean } = {}): Promise<DoctorResult> {
+export async function runDoctor(o: { print?: (line: string) => void; network?: boolean; env?: NodeJS.ProcessEnv; home?: string } = {}): Promise<DoctorResult> {
   const checks: CheckResult[] = [];
   const out: DoctorResult = { checks, failed: 0 };
   const check = async (name: string, fn: () => Promise<string> | string) => {
@@ -45,6 +46,14 @@ export async function runDoctor(o: { print?: (line: string) => void; network?: b
     return `${process.versions.node} on ${process.platform}-${process.arch}`;
   });
   await check("vine-context", () => pkg.version);
+  // The plugin runs whatever `vine` is on the PATH, so the two can be different versions.
+  await check("agent plugin", () => {
+    const plugins = installedPlugins(o.env, o.home);
+    if (!plugins.length) return "none found for Claude Code or Codex (`vine setup` installs it)";
+    const wrong = plugins.map((p) => versionMismatch(p.version, pkg.version, p.agent)).filter(Boolean);
+    if (wrong.length) throw new Warn(wrong.join(" "));
+    return `${plugins.map((p) => `${p.agent} ${p.version}`).join(", ")}: the same version as vine`;
+  });
   await check("relate", async () => {
     const { loadRelate } = await import("../core/relate.js");
     const R = await loadRelate();
