@@ -43,8 +43,8 @@ jobs:
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           architecture: ${{ matrix.node-arch }}
@@ -55,7 +55,7 @@ jobs:
           rustup toolchain install stable --profile minimal
           rustup default stable
           if [ -n "${{ matrix.target }}" ]; then rustup target add "${{ matrix.target }}"; fi
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.cargo/registry
@@ -80,7 +80,7 @@ jobs:
       - run: npm run build
       # vine-context and the embedder package installed into an empty folder.
       - run: node scripts/pack-check.mjs
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: vine-context-embedder-${{ matrix.name }}
           path: native/embedder/npm/*.tgz
