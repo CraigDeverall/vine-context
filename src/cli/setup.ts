@@ -86,7 +86,7 @@ export function older(a: string, b: string): boolean {
 }
 
 /** Where the guide lists the lines to paste for each agent. */
-export const OTHER_AGENTS_URL = "https://github.com/CraigDeverall/vine-context/blob/main/docs/GUIDE.md#other-mcp-agents";
+export const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main/docs/GUIDE.md#other-mcp-agents";
 
 /**
  * What to tell someone whose agent isn't Claude Code or Codex: the command an
@@ -107,7 +107,7 @@ export function otherAgentLines(vine: string | undefined): string[] {
   ];
 }
 
-export const MARKETPLACE = "CraigDeverall/vine-context";
+export const MARKETPLACE = "vine-context/vine-context";
 export const PLUGIN = "vine-context@vine-context";
 
 const AGENTS: Record<Agent, { title: string; marketplaceList: string[]; marketplaceAdd: string[]; pluginList: string[]; install: string[]; installed(out: string): boolean; hasMarket(out: string): boolean }> = {
