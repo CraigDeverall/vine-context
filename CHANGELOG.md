@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.1 (2026-11-29)
 
 ### The repo moved to github.com/vine-context/vine-context
 
