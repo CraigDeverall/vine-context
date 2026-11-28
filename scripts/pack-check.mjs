@@ -7,9 +7,10 @@
 // installed beside vine-context and `vine doctor` must find and run it.
 
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { embedderVersion } from "./embedder-version.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const work = mkdtempSync(join(tmpdir(), "vine-pack-"));
@@ -23,8 +24,15 @@ try {
   const tarball = readdirSync(work).find((f) => f.endsWith(".tgz"));
   if (!tarball) throw new Error("npm pack made no tarball");
 
-  const { version: packed } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-  const embedder = join(root, "native", "embedder", "npm", `vine-context-embedder-${process.platform}-${process.arch}-${packed}.tgz`);
+  // The embedder package has its own version: the one vine pins.
+  const key = `${process.platform}-${process.arch}`;
+  let pinned;
+  try {
+    pinned = embedderVersion(key);
+  } catch {
+    pinned = undefined; // no embedder for this platform
+  }
+  const embedder = join(root, "native", "embedder", "npm", `vine-context-embedder-${key}-${pinned}.tgz`);
   const withEmbedder = existsSync(embedder);
 
   const app = join(work, "app");

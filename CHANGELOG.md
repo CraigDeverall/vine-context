@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### A notice when a newer release is out
+
+Vine asks npm's registry for the latest vine-context version, at most once a
+day, and tells your agent when a newer one is out; `vine doctor` has a "latest
+release" check. It sends nothing about you or your contexts, never updates
+itself, and `VINE_NO_UPDATE_CHECK=1` turns it off.
+
+### The embedder packages keep their own version
+
+`npm run pack:embedder` stamps the embedder package with the version pinned in
+`optionalDependencies`, not vine's, so a rebuilt embedder is the one vine asks
+for.
+
 ## 0.2.0 (2026-11-29)
 
 ### Versions kept in step

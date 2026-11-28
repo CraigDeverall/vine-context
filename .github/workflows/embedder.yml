@@ -70,7 +70,7 @@ jobs:
         run: node scripts/pack-embedder.mjs --pack
       - name: The package is named for this job's platform
         shell: bash
-        run: test -f "native/embedder/npm/vine-context-embedder-${{ matrix.name }}-$(node -p "require('./package.json').version").tgz"
+        run: test -f "native/embedder/npm/vine-context-embedder-${{ matrix.name }}-$(node scripts/embedder-version.mjs).tgz"
       # Loads the addon on this platform: unit vectors, ranking by meaning, and
       # taking over a graph written with the built-in embedder.
       - run: npx vitest run test/embed.test.ts
