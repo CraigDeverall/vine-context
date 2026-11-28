@@ -139,7 +139,7 @@ npm install && npm run build && npm link
 
 `npm link` installs the `vine` command from your clone.
 
-**Versions.** `npm version patch` (or `minor`, `major`) bumps the version everywhere in one commit: `package.json`, both plugin manifests and the version the plugin passes to `vine mcp`. Agents update an installed plugin only when its version changes, so bump it whenever anything under `plugin/`, `src/`, `apps/` or `models/` ships; `npm run versions:check` fails if that was missed since the last release tag, and CI runs it. The plugin and the `vine` command it runs are installed separately: if they are different versions, the agent is told on its first tool call and `vine doctor` says which to update. The sync protocol number (the `v` in the handshake) is a different thing: it changes only when older machines could no longer sync.
+**Versions.** `npm version patch` (or `minor`, `major`) bumps the version everywhere in one commit: `package.json`, both plugin manifests and the version the plugin passes to `vine mcp`. Agents update an installed plugin only when its version changes, so bump it whenever anything under `plugin/`, `src/`, `apps/` or `models/` ships; `npm run versions:check` fails if that was missed since the last release tag, and CI runs it. The plugin and the `vine` command it runs are installed separately: if they are different versions, the agent is told on its first tool call and `vine doctor` says which to update. The sync protocol number (the `v` in the handshake) is a different thing: it changes only when older machines could no longer sync. The embedder packages have a version of their own, the one pinned in `optionalDependencies`: `npm version` leaves it alone, and `npm run pack:embedder` stamps the package with it. To release a new embedder, change the five pins, run `npm install`, then build and publish the packages.
 
 ## Do I need a TURN server?
 
@@ -314,6 +314,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_CHAT` | The chat's id, used to remember its context | Claude Code's or Codex's session id |
 | `VINE_EMBEDDER` | How search turns text into vectors: `auto`, `hash` (words only) or `bge-small` | `auto`: `bge-small` when its package runs here, else `hash` |
 | `VINE_AUTO_SHARE` | `off`: new contexts don't sync until you share them | On |
+| `VINE_NO_UPDATE_CHECK` | `1`: vine doesn't ask npm's registry whether a newer release is out | Off: it asks once a day, and tells your agent when one is |
 | `VINE_HOOKS` | `quiet`: no reminder beside each prompt (the session briefing and others' news stay) · `off`: the hooks say nothing | On |
 | `VINE_HOLD_MS` | How long a write waits on this machine, so Undo can remove it, before it is sent | `10000` (10 seconds) |
 | `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Four public relays |

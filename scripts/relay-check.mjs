@@ -23,7 +23,7 @@ const { StdioClientTransport } = await sdk("client/stdio.js");
 const cli = join(repo, "dist/cli.js");
 rmSync(work, { recursive: true, force: true });
 const context = `relay-check-${Date.now().toString(36)}`;
-const env = (who) => ({ ...process.env, VINE_DATA_DIR: join(work, who), VINE_USER: who, VINE_NO_OPEN: "1", VINE_AUTO_SHARE: "on", VINE_HOLD_MS: "1500", RELATE_TELEMETRY: "off" });
+const env = (who) => ({ ...process.env, VINE_DATA_DIR: join(work, who), VINE_USER: who, VINE_NO_OPEN: "1", VINE_AUTO_SHARE: "on", VINE_NO_UPDATE_CHECK: "1", VINE_HOLD_MS: "1500", RELATE_TELEMETRY: "off" });
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

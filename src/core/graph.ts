@@ -686,7 +686,7 @@ export class Graph {
     return out;
   }
 
-  /** The claims that replace this one and are themselves current: two or more means a conflict nobody settled. */
+  /** The claims that replace this one and are themselves current: two or more means the replacement is unsettled (the digest says so), which is not a CONTRADICTS conflict. */
   async currentReplacers(id: string): Promise<{ id: string; text: string; by: string }[]> {
     const rows = await this.serial(() =>
       this.rows(

@@ -6,17 +6,20 @@
 //   node scripts/pack-embedder.mjs --pack     and write its .tgz beside it
 //
 // The package is named for the Node that runs this script, so run it with a
-// Node of the platform the addon was built for.
+// Node of the platform the addon was built for. Its version is the one vine
+// pins for it in optionalDependencies, not vine's own (scripts/embedder-version.mjs).
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
+import { embedderVersion } from "./embedder-version.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 const dist = join(root, "native", "embedder", "dist");
 const model = "bge-small-en-v1.5";
 const key = `${process.platform}-${process.arch}`;
 const name = `vine-context-embedder-${key}`;
-const { version, license, repository } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const { license, repository } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+const version = embedderVersion(key);
 
 // Exactly these files: dist may hold other models and exports.
 const files = ["embedder.node", join("models", model, "model_quantized.onnx"), join("models", model, "tokenizer.json")];

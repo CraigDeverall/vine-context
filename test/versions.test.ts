@@ -43,6 +43,19 @@ describe("vine's version", () => {
     expect(json("package-lock.json").packages[""].optionalDependencies).toEqual(json("package.json").optionalDependencies);
   });
 
+  it("stamps a packed embedder with its pinned version, not vine's", async () => {
+    const { embedderVersion } = (await import("../scripts/embedder-version.mjs" as string)) as { embedderVersion(key?: string): string };
+    const pins = json("package.json").optionalDependencies as Record<string, string>;
+    expect(embedderVersion("darwin-arm64")).toBe(pins["vine-context-embedder-darwin-arm64"]);
+    expect(() => embedderVersion("plan9-mips")).toThrow(/pins no exact version/);
+    for (const script of ["scripts/pack-embedder.mjs", "scripts/pack-check.mjs"]) {
+      const text = readFileSync(join(root, script), "utf8");
+      expect(text).toContain("embedderVersion(");
+      expect(text).not.toMatch(/const \{[^}]*\bversion\b[^}]*\} = JSON\.parse/);
+    }
+    expect(readFileSync(join(root, ".github/workflows/embedder.yml"), "utf8")).toContain("node scripts/embedder-version.mjs");
+  });
+
   it("is bumped everywhere by the version script npm runs", () => {
     expect(json("package.json").scripts.version).toContain("scripts/sync-versions.mjs");
     const script = readFileSync(join(root, "scripts/sync-versions.mjs"), "utf8");

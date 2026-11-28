@@ -2,7 +2,8 @@
 // connect? Also run inline by `vine setup`.
 
 import { packageInfo } from "../core/package-root.js";
-import { installedPlugins, versionMismatch } from "../core/versions.js";
+import { latestRelease, NO_UPDATE_CHECK_ENV, updateCheckOff, updateLine } from "../core/update.js";
+import { compareVersions, installedPlugins, versionMismatch } from "../core/versions.js";
 
 export type CheckLevel = "ok" | "warn" | "fail";
 
@@ -24,10 +25,21 @@ export class Warn extends Error {}
 
 const tag: Record<CheckLevel, string> = { ok: "ok   ", warn: "warn ", fail: "FAIL " };
 
-export async function runDoctor(o: { print?: (line: string) => void; network?: boolean; env?: NodeJS.ProcessEnv; home?: string } = {}): Promise<DoctorResult> {
+export async function runDoctor(
+  o: {
+    print?: (line: string) => void;
+    network?: boolean;
+    env?: NodeJS.ProcessEnv;
+    home?: string;
+    fetchLatest?: () => Promise<string | undefined>;
+    /** Run only the checks with these names (tests). */
+    checks?: string[];
+  } = {},
+): Promise<DoctorResult> {
   const checks: CheckResult[] = [];
   const out: DoctorResult = { checks, failed: 0 };
   const check = async (name: string, fn: () => Promise<string> | string) => {
+    if (o.checks && !o.checks.includes(name)) return;
     let r: CheckResult;
     try {
       r = { name, level: "ok", detail: await fn() };
@@ -46,6 +58,18 @@ export async function runDoctor(o: { print?: (line: string) => void; network?: b
     return `${process.versions.node} on ${process.platform}-${process.arch}`;
   });
   await check("vine-context", () => pkg.version);
+  if (o.network !== false) {
+    await check("latest release", async () => {
+      const env = o.env ?? process.env;
+      if (updateCheckOff(env)) return `not checked (${NO_UPDATE_CHECK_ENV} is set)`;
+      const { defaultDataDir } = await import("../core/graph.js");
+      const latest = await latestRelease({ dataDir: defaultDataDir(), current: pkg.version, env, fresh: true, fetchLatest: o.fetchLatest });
+      if (!latest) return "couldn't reach npm's registry to compare";
+      const order = compareVersions(latest, pkg.version);
+      if (order > 0) throw new Warn(updateLine(latest, pkg.version));
+      return order === 0 ? `${pkg.version} is the latest` : `${pkg.version} is ahead of the latest on npm (${latest})`;
+    });
+  }
   // The plugin runs whatever `vine` is on the PATH, so the two can be different versions.
   await check("agent plugin", () => {
     const plugins = installedPlugins(o.env, o.home);
