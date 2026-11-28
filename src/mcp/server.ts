@@ -29,6 +29,7 @@ import { inputShape, isoMoment, type Role, type Snapshot } from "../core/graph.j
 import { fingerprint, isGuessedName, nameSource, setName, type Identity } from "../core/identity.js";
 import { claimsPack, type ToolSpec } from "../core/pack.js";
 import { packageInfo } from "../core/package-root.js";
+import { updateNotice } from "../core/update.js";
 import { PLUGIN_VERSION_ENV, versionMismatch } from "../core/versions.js";
 import { autoShare, defaultDataDir } from "../core/paths.js";
 import { LocalHost } from "../host/client.js";
@@ -185,6 +186,10 @@ export class Session {
     // The plugin says which version it is: if this vine is another, the agent hears on its first tool result.
     const mismatch = versionMismatch(process.env[PLUGIN_VERSION_ENV], packageInfo().version);
     if (mismatch) this.news.push(`News: ${mismatch} Tell the person: until then the plugin's commands, hooks and panel may not match what vine does.`);
+    // A newer release on npm: asked for in the background (at most once a day), and said with a later tool result.
+    void updateNotice({ dataDir: this.dataDir, current: packageInfo().version })
+      .then((line) => line && this.news.push(`News: ${line} Tell the person; it can wait until they're ready.`))
+      .catch(() => undefined);
     const remembered = this.o.chat ? chatLink(this.dataDir, this.o.chat) : undefined;
     const folder = !remembered && this.o.cwd ? folderLink(this.dataDir, this.o.cwd) : undefined;
     const link: Link | undefined = remembered ?? folder;
