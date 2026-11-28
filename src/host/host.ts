@@ -25,7 +25,7 @@ import { cleanDescription, Members, type Member } from "../core/members.js";
 import { autoShare } from "../core/paths.js";
 import { InviteDesk, type Admission, type Newcomer } from "../p2p/invites.js";
 import { b64u, formatCode, unb64u } from "../p2p/link.js";
-import { groupLink, Mesh } from "../p2p/mesh.js";
+import { groupLink, Mesh, type MeshOptions } from "../p2p/mesh.js";
 import { lineReader, type Event, type Message, type Request } from "../p2p/protocol.js";
 import { prepareIce, resolveIce, storedIce, type IceSource } from "../p2p/ice.js";
 import { unreachableAdvice } from "../p2p/advice.js";
@@ -52,6 +52,8 @@ export interface HostOptions {
   icePolicy?: "all" | "relay";
   /** Overrides HOLD_MS (tests). */
   holdMs?: number;
+  /** Overrides the mesh's ping, hello and connect times (tests). */
+  meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs">;
   log?(msg: string): void;
   onStop?(): void;
 }
@@ -711,6 +713,7 @@ export class Host {
         if (!advice.anyLinked) this.broadcastLocal({ t: "evt", event: "unreachable", data: { name: this.members.displayName(key), message: advice.message } });
       },
       log: (m) => this.say(m),
+      ...this.o.meshTiming,
     });
     this.desk = new InviteDesk({
       hostName: () => this.members.displayName(this.me),

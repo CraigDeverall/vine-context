@@ -1,13 +1,13 @@
-// The wire protocol between a host and its clients, used both on the local
-// socket and over WebRTC data channels: one JSON object per message.
+// The protocol between a host and the agent sessions on its own machine, over
+// the local socket: one JSON object per line.
 //
 //   {t: "req", id, method, params}   client → host
 //   {t: "res", id, result}           host → client
 //   {t: "res", id, error: {message}} host → client
 //   {t: "evt", event, data}          host → clients, unprompted
 //
-// The host decides which methods each kind of client may call: local clients
-// are the host's own user, peers only get describe, call and info.
+// Other members never call a host: they swap changes over the mesh
+// (src/p2p/mesh.ts), which has its own frames.
 
 import type { InputSpecT } from "../core/pack.js";
 import type { Role, SnapshotSchema } from "../core/graph.js";
@@ -38,9 +38,6 @@ export interface GraphDescription {
   tools: ToolDescriptor[];
   you: { id: string; role: Role };
 }
-
-/** Methods a peer may call. Everything else is for the host's own user. */
-export const PEER_METHODS = new Set(["describe", "call", "info", "snapshot"]);
 
 export class RemoteError extends Error {}
 
