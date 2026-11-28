@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import nodeDataChannel from "node-datachannel";
 import type { Change } from "../core/changes.js";
 import type { Identity } from "../core/identity.js";
+import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
 import { fingerprints, gathered } from "./invites.js";
@@ -95,12 +96,19 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
     ch.onMessage((m: any) => {
       if (settled) return;
       if (m?.t === "challenge") {
-        if (m.v !== 2) return fail(new JoinRefused("The person who invited you runs an older vine than yours. Ask them to update it (npm install -g vine-context) and send a new code."));
+        if (m.v !== SYNC_PROTOCOL)
+          return fail(
+            new JoinRefused(
+              typeof m.v === "number" && m.v > SYNC_PROTOCOL
+                ? "The person who invited you runs a newer vine than yours. Update yours (npm install -g vine-context), then use the code again."
+                : "The person who invited you runs an older vine than yours. Ask them to update it (npm install -g vine-context) and send a new code.",
+            ),
+          );
         const fp = fingerprints(pc);
         if (!fp) return fail(new Error("The connection has no certificate fingerprints to sign."));
         ch.send({
           t: "auth",
-          v: 2,
+          v: SYNC_PROTOCOL,
           proof: proof(link.secret, m.nonce, me),
           name: identity.name,
           key: identity.publicKey,

@@ -42,6 +42,8 @@
     "check": "npm run typecheck && npm test && npm run build",
     "pack:check": "node scripts/pack-check.mjs",
     "prepack": "npm run build",
+    "version": "node scripts/sync-versions.mjs && git add plugin/.claude-plugin/plugin.json plugin/.codex-plugin/plugin.json plugin/.mcp.json",
+    "versions:check": "node scripts/sync-versions.mjs --check && node scripts/version-moved.mjs",
     "build:apps": "node scripts/build-apps.mjs",
     "build:embedder": "node scripts/build-embedder.mjs",
     "pack:embedder": "node scripts/pack-embedder.mjs --pack",

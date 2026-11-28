@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Versions kept in step
+
+`npm version` now bumps the version in both plugin manifests too, a test fails
+if any copy differs, and CI warns when shipped code changed since the last
+release tag without a bump. When the plugin and the `vine` command it runs are
+different versions, the agent is told on its first tool call, and `vine doctor`
+has an "agent plugin" check that says which to update.
+
 ### Removing someone changes the group secret
 
 Removing a member now moves the group to a new secret the removed member

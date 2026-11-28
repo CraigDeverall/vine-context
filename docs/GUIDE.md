@@ -139,6 +139,8 @@ npm install && npm run build && npm link
 
 `npm link` installs the `vine` command from your clone.
 
+**Versions.** `npm version patch` (or `minor`, `major`) bumps the version everywhere in one commit: `package.json`, both plugin manifests and the version the plugin passes to `vine mcp`. Agents update an installed plugin only when its version changes, so bump it whenever anything under `plugin/`, `src/`, `apps/` or `models/` ships; `npm run versions:check` says if that was missed since the last release tag. The plugin and the `vine` command it runs are installed separately: if they are different versions, the agent is told on its first tool call and `vine doctor` says which to update. The sync protocol number (the `v` in the handshake) is a different thing: it changes only when older machines could no longer sync.
+
 ## Do I need a TURN server?
 
 Probably not. Here is how two machines connect, and where TURN comes in.

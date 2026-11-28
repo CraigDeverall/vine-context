@@ -17,12 +17,18 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # The release tags too: the version check compares with the latest one.
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
       - run: npm run typecheck
+      # Every copy of the version agrees (a failure), and it moved if shipped code changed since the last release (a warning).
+      - if: runner.os == 'Linux'
+        run: npm run versions:check
       # A TURN server (coturn) for test/turn.test.ts, where Docker is: the Linux job. The test is skipped elsewhere.
       - if: runner.os == 'Linux'
         run: |
