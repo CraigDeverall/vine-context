@@ -77,6 +77,46 @@ describe("membership", () => {
     });
   });
 
+  it("knows who may be given the group secret, and when it has to change again", () => {
+    const commit = (n: number) => String(n).repeat(43);
+    // Before any removal, nothing needs changing and every member may hold the secret.
+    everyOrder(base, (m) => {
+      expect(m.secretExposed()).toBe(false);
+      expect([ana, ben, cy].every((k) => m.mayHoldSecret(k))).toBe(true);
+    });
+    // A removal with no change of secret yet: it falls to the creator.
+    const remove = change("remove_member", ben, 10, { key: cy });
+    everyOrder([...base, remove], (m) => {
+      expect(m.secretExposed()).toBe(true);
+      expect(m.secretKeeper()).toBe(ana);
+      expect(m.mayHoldSecret(cy)).toBe(false);
+    });
+    // Ben changes it for ana and himself. Dee joins later and may hold it too.
+    const rekey = change("rekey", ben, 11, { commit: commit(1), members: [ana, ben] });
+    const add = change("add_member", ana, 12, { key: dee, name: "dee", role: "reader" });
+    everyOrder([...base, remove, rekey, add], (m) => {
+      expect(m.rekey?.commit).toBe(commit(1));
+      expect(m.secretExposed()).toBe(false);
+      expect([ana, ben, dee].every((k) => m.mayHoldSecret(k))).toBe(true);
+    });
+    // Ana, apart, changed it at the same time for a list that still had someone ben had removed:
+    // hers is the later, so it is in use, and it is hers to change again.
+    const hers = change("rekey", ana, 13, { commit: commit(2), members: [ana, ben, cy] });
+    everyOrder([...base, remove, rekey, hers], (m) => {
+      expect(m.rekey?.commit).toBe(commit(2));
+      expect(m.commits.size).toBe(2);
+      expect(m.secretExposed()).toBe(true);
+      expect(m.secretKeeper()).toBe(ana);
+      expect(m.mayHoldSecret(cy)).toBe(false);
+    });
+    // Only an admin can change it.
+    const not = change("rekey", cy, 14, { commit: commit(3), members: [cy] });
+    everyOrder([...base, not], (m) => {
+      expect(m.rekey).toBeUndefined();
+      expect(m.refused).toEqual([{ id: not.id, reason: "only an admin can change the group secret" }]);
+    });
+  });
+
   it("shows the later of two members who took the same name with their fingerprint", () => {
     const one = change("rename", ben, 10, { name: "sam" });
     const two = change("rename", cy, 11, { name: "sam" });

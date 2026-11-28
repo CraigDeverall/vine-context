@@ -5,8 +5,8 @@
 // One signalling room per live invite; the room an offer arrives on says
 // which invite (and so which secret) the newcomer must prove. A newcomer's
 // first frames, in order:
-//   desk → {t:"challenge", nonce, host}
-//   them → {t:"auth", proof, name, key, sig, about}   proof = HMAC(invite secret), sig = Ed25519 over the nonce
+//   desk → {t:"challenge", v:2, nonce, host}
+//   them → {t:"auth", v:2, proof, name, key, sig, about}   proof = HMAC(invite secret), sig = Ed25519 over the nonce and both DTLS fingerprints
 //   desk → {t:"welcome", ...} | {t:"denied", reason}
 // The welcome carries the graph (id, name, group secret) and its whole change
 // log, so the newcomer has a full copy from the start and can join the mesh.
@@ -19,7 +19,7 @@ import { cleanAbout } from "../core/members.js";
 import { inviteLink, isLive, type Invite, type InviteStore } from "../host/state.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
-import { b64u, checkProof } from "./link.js";
+import { b64u, checkProof, dtlsFingerprint } from "./link.js";
 import type { SignalFactory, Signaller } from "./signal.js";
 
 const MAX_AT_ONCE = 20;
@@ -154,7 +154,10 @@ export class InviteDesk {
       const inv = this.o.invites.get(p.invite);
       if (!inv || !isLive(inv)) return this.drop(p, "This join code no longer works. Ask for a new one.");
       if (m?.t !== "auth" || !checkProof(inviteLink(inv).secret, nonce, p.from, m.proof)) return this.drop(p, "Wrong or missing join code secret.");
-      if (typeof m.key !== "string" || !verifySignature(m.key, `vine-id-v1:${nonce}:${p.from}`, m.sig)) return this.drop(p, "Identity signature did not verify.");
+      if (m.v !== 2) return this.drop(p, "Your vine is older than the one that made this code. Update it (npm install -g vine-context), then use the code again.");
+      const fp = fingerprints(p.pc);
+      // The newcomer signs its own fingerprint, then ours: the same two this side sees, the other way round.
+      if (!fp || typeof m.key !== "string" || !verifySignature(m.key, `vine-id-v2:${nonce}:${p.from}:${fp.theirs}:${fp.mine}`, m.sig)) return this.drop(p, "Identity signature did not verify.");
       if (typeof m.name !== "string" || !NAME_RE.test(m.name)) return this.drop(p, "Names are 1–40 letters, digits, spaces, dots, dashes or underscores.");
       let out: Admission;
       try {
@@ -166,7 +169,7 @@ export class InviteDesk {
       this.send(p, { t: "welcome", host: this.o.hostName(), ...out.welcome });
       setTimeout(() => this.drop(p, "", false), 60_000).unref();
     });
-    const greet = () => this.send(p, { t: "challenge", nonce, host: this.o.hostName() });
+    const greet = () => this.send(p, { t: "challenge", v: 2, nonce, host: this.o.hostName() });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
   }
@@ -194,6 +197,13 @@ export class InviteDesk {
   private forget(p: Pending): void {
     if (this.pending.get(p.id) === p) this.pending.delete(p.id);
   }
+}
+
+/** Both ends' DTLS fingerprints, once the two descriptions are set: what a handshake signs to tie itself to this connection. */
+export function fingerprints(pc: PeerConnection): { mine: string; theirs: string } | undefined {
+  const mine = dtlsFingerprint(pc.localDescription()?.sdp);
+  const theirs = dtlsFingerprint(pc.remoteDescription()?.sdp);
+  return mine && theirs ? { mine, theirs } : undefined;
 }
 
 export function gathered(pc: PeerConnection): Promise<{ sdp: string; type: string }> {

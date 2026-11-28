@@ -10,7 +10,7 @@ import type { Change } from "../core/changes.js";
 import type { Identity } from "../core/identity.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
-import { gathered } from "./invites.js";
+import { fingerprints, gathered } from "./invites.js";
 import { b64u, proof, type Link } from "./link.js";
 import type { SignalFactory } from "./signal.js";
 
@@ -95,12 +95,17 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
     ch.onMessage((m: any) => {
       if (settled) return;
       if (m?.t === "challenge") {
+        if (m.v !== 2) return fail(new JoinRefused("The person who invited you runs an older vine than yours. Ask them to update it (npm install -g vine-context) and send a new code."));
+        const fp = fingerprints(pc);
+        if (!fp) return fail(new Error("The connection has no certificate fingerprints to sign."));
         ch.send({
           t: "auth",
+          v: 2,
           proof: proof(link.secret, m.nonce, me),
           name: identity.name,
           key: identity.publicKey,
-          sig: identity.sign(`vine-id-v1:${m.nonce}:${me}`),
+          // Signed with both ends' DTLS fingerprints, so the proof only counts on this connection.
+          sig: identity.sign(`vine-id-v2:${m.nonce}:${me}:${fp.mine}:${fp.theirs}`),
           about: o.about ?? {},
         });
       } else if (m?.t === "denied") {

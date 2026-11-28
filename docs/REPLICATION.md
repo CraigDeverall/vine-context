@@ -1,7 +1,8 @@
 # Replicated graphs: design
 
 Status: built, 2026-11-17 (all three stages, the model cut, and section 9),
-and brought up to date with the code on 2026-11-29. The sections below say
+and brought up to date with the code on 2026-11-29, when the group secret
+change on removal (section 7) was also built. The sections below say
 what the code does. The few places where it does less than the design
 intended are listed in section 12.
 
@@ -57,6 +58,7 @@ claim as ended, keeping it in the history.
   kind:    "claim" | "question" | "reply" | "link" | "withdraw" | membership kinds (section 6)
   author:  Ed25519 public key (the member's existing identity)
   seq:     1, 2, 3 …         this author's own counter, no gaps
+  lane?:   random label      only from a machine that fetched the graph again (section 5)
   at:      ISO time          when it was made (clocks assumed in sync)
   body:    the kind's fields (below)
   sig:     Ed25519 signature over everything above
@@ -159,6 +161,18 @@ code (section 6). A snapshot (the Relate store's files plus the per-author
 numbers it covers), then the changes made since, would be quicker for a large
 graph; it isn't built.
 
+**Fetching the graph again starts a new lane.** A machine that lost its copy
+and uses its code again (section 6) can't know its own last number: another
+member may hold later changes of its that the inviting machine never
+received. If it carried on from what it was handed, it could give a new change
+a number already taken, and members holding the older change would drop the
+new one. So when the log it is handed already holds changes of its own, it
+picks a random `lane`, kept in its `group.json`, and numbers its changes from
+1 again inside it. A number counts within the author's lane, "what I have" has
+one entry per author and lane, and the apply order breaks ties by author, then
+lane, then number. A data folder restored from a backup can't be told apart
+from the original, so that case isn't covered (section 12).
+
 **A joined graph is a local graph.** `join_context` puts the copy on this
 machine under the graph's own name, or `name-2`, `name-3` … if that name is
 taken by a different graph, and from then on `use_context` switches to it like
@@ -180,6 +194,7 @@ Membership becomes changes in the same log, signed by an admin:
 | `remove_member` | admin | key |
 | `rename` | the member themselves | new name |
 | `describe` | admin | what the context is for (section 13) |
+| `rekey` | admin | the hash of a new group secret, and the keys of the members it is for (section 7) |
 
 - A change is valid if its author was a member with a suitable role **at the
   change's `at`**. So a reader's writes are refused by every machine, and a
@@ -195,10 +210,9 @@ Membership becomes changes in the same log, signed by an admin:
   already received. Every member's machine closes its link to them (sending
   the removal first, so their machine learns of it), refuses their key at the
   link handshake, and refuses their later changes; the join code they used
-  stops working. This is weaker than the star, where the host cut access, and
-  the README and `docs/HOW-IT-WORKS.md` say so. The group secret is not
-  changed yet, which leaves a removed member able to read the group's
-  signalling: section 12.
+  stops working, and the group moves to a new secret they don't have
+  (section 7). This is weaker than the star, where the host cut access, and
+  the README and `docs/HOW-IT-WORKS.md` say so.
 
 **Invites:** a code is answered only by the machine that made it. That
 machine checks the proof, writes `add_member`, and sends the newcomer the
@@ -211,8 +225,11 @@ again later. Nothing retries on its own.
   machines using one code at the same moment are taken one at a time, so only
   one gets in.
 - **The machine a code is tied to can use it again**, to fetch the whole graph
-  again (for example after losing its copy). Section 12 has a caution about
-  that.
+  again (for example after losing its copy). It then numbers its changes in a
+  new lane (section 5).
+- **Both ends must be on the current handshake.** A newcomer or an inviting
+  machine on a vine from before proofs were tied to the connection (section 7)
+  is told to update.
 - **A member can't use up a code made for someone else:** an unused code is
   refused to a machine that is already in the graph, and stays good.
 
@@ -230,12 +247,41 @@ Considered and not chosen:
   set up WebRTC with each other: full mesh, at most 19 links per machine.
 - Of two members, the one with the smaller key makes the offer. Each link
   starts with both sides proving the group secret (an HMAC over the other's
-  nonce) and their key (an Ed25519 signature over it). Only current members,
-  by key from the membership log, are accepted. A member the other side
-  hasn't heard of yet sends their `add_member` change with the proof.
-- **Intended, not built:** on `remove_member`, an admin makes a new group
-  secret and gets it to each remaining member, so a removed member finds an
-  empty room. Section 12 says what the code does instead.
+  nonce) and their key (an Ed25519 signature). Only current members, by key
+  from the membership log, are accepted. A member the other side hasn't heard
+  of yet sends their `add_member` change with the proof.
+- **The proof is tied to the connection.** The signature covers the other
+  side's nonce and both ends' DTLS certificate fingerprints. Hellos and offers
+  in the room aren't signed, so someone holding the group secret could
+  connect to two members at once in each other's names and pass their frames
+  along; each member signs the fingerprints of the connection it is really
+  on, so a passed-on proof doesn't verify. For the same reason a hello or
+  offer in a member's name never closes a proven link to that member: a new
+  link replaces the old one only once it is proven. A machine on the earlier
+  handshake can't link, and is reported as needing an update.
+- **On `remove_member` the group secret changes.** The removing admin's
+  machine makes a new secret and logs a `rekey` change beside the removal,
+  holding the secret's hash and the keys of the members it is for. The secret
+  itself is never in the log: it is passed over proven links, to current
+  members the `rekey` names or who joined after it, and a machine takes a
+  secret only if its hash is the one the log's latest `rekey` holds. A secret
+  the group changed to has a room name of its own, made from the secret, so
+  someone with an earlier secret can't tell which topic the group now uses.
+- **Members who were away** still hold the earlier secret. Every machine stays
+  in the earlier secret's room, answering current members only, until it
+  knows every member holds the new one (they linked in the new room, sent the
+  secret, or acknowledged it) or 30 days pass. A member coming back is found
+  there, syncs the log, is given the secret and moves. Until then a removed
+  member can still read what is said in that room: who came back, and the
+  network addresses offered to connect. They can't link, read changes, or
+  cut a link.
+- **Two admins removing people while apart** each make a secret without
+  knowing of the other's removal, so the later `rekey` names someone who has
+  since turned out to be removed. Whenever the latest `rekey` names a
+  non-member (or a graph from before this has removals and no `rekey`), the
+  admin who made it, or else the creator, changes the secret once more after
+  a short wait (when their machine is next running). Every machine ends on
+  the same one.
 - **Bootstrapping:** a new member knows only the inviting machine at first,
   then gets the group secret and the member list in the log.
 
@@ -251,8 +297,7 @@ Each stage is useful on its own and builds on the last.
    online members keep each other in step; the host is no longer special
    except for answering invites.
 3. **Membership without a host.** Membership changes (section 6); any admin
-   can manage members. The group secret change on removal was part of this
-   stage and is the one piece not built (section 12).
+   can manage members, and a removal changes the group secret (section 7).
 
 The model cut (removing other packs and the studio) goes before stage 1, as
 its own change.
@@ -284,7 +329,8 @@ The mesh needs the same protections as the star, and a few more:
 
 | What | Where |
 | --- | --- |
-| Real WebRTC between hosts in one process, with in-process signalling: join, sync both ways, Undo in the hold, offline catch-up, members syncing while the creator is away, roles and removal everywhere, three copies converging, the sync digest, sharing kept across a restart, one code for one machine, held writes surviving a restart, a silent link dropped by its pings and set up again | `test/replica.test.ts` |
+| Real WebRTC between hosts in one process, with in-process signalling: join, sync both ways, Undo in the hold, offline catch-up, members syncing while the creator is away, roles and removal everywhere, three copies converging, the sync digest, sharing kept across a restart, one code for one machine, held writes surviving a restart, a silent link dropped by its pings and set up again, the group secret changing on removal (the old room falls silent, a member who was away is given the new secret, a wrong secret is ignored, two admins apart end on one secret), a new lane after fetching the graph again | `test/replica.test.ts` |
+| A handshake passed along by someone in the middle who holds the group secret is refused | `test/handshake.test.ts` |
 | Applying in any order: a link or withdrawal that arrives before its claim, two withdrawals of one item, a change applied twice | `test/temporal-claims.test.ts` |
 | Membership in any order: removal against a role change, two role changes, a removed admin's later changes, the creator, two members taking one name | `test/members.test.ts` |
 | A relay that stops answering, and one that keeps dropping | `test/nostr.test.ts` |
@@ -297,29 +343,24 @@ cover parts of it.
 
 ## 11. Open questions
 
-One: how the group secret is changed when someone is removed (section 12).
+None at the moment. How the group secret changes on removal was decided on
+2026-11-29: over proven links, with its hash in the log (section 7). Sealing
+it to each member's key in the log was the alternative; it needs keys that
+can encrypt (Ed25519 keys can't), and the links had to be made trustworthy
+either way.
 
 ## 12. Where the code does less than this design
 
-- **The group secret isn't changed on removal** (sections 6 and 7). A removed
-  member gets no changes: every machine refuses their key at the link
-  handshake and refuses what they write. But they still hold the secret that
-  names and seals the signalling room, so they can read what members post
-  there to set up links: which members are online, and the network addresses
-  in their offers and answers. They can also post there; members ignore
-  anything from a key that isn't a current member. Changing the secret needs
-  a way to give the new one to each remaining member and not the removed one,
-  which is a change to the sync protocol and is waiting on a decision.
-- **Fetching the graph again can reuse a number.** A machine that lost its
-  copy and fetches it again with its code (section 6) numbers its next write
-  from what the inviting machine had. If another member holds later changes of
-  that machine which the inviting machine never received, the new write gets
-  a number that is already taken, and members who hold the older change keep
-  it and drop the new one (`ChangeLog.remember` in `src/core/log.ts`). The same
-  goes for a data folder restored from a backup. Linking with the member who
-  has the later changes before writing avoids it, since they send them back.
-  Found by reading the code on 2026-11-29; no test reproduces it, and nothing
-  guards against it yet.
+- **A removed member can still listen in the earlier room for a while**
+  (section 7): until every member has the new secret, or 30 days. What they
+  can read there is who came back and the network addresses offered.
+- **A restored data folder can reuse a number.** A machine that goes back to
+  an old copy of its data folder (a backup) looks the same as before, so it
+  gets no new lane (section 5) and can give a change a number other members
+  already hold a different change for. They keep the one they have.
+- **Older vines can't link.** The handshake changed on 2026-11-29 with no
+  transition period: accepting the earlier one would have left it open to
+  being passed along. Members on an earlier vine have to update.
 - **A join isn't retried.** The design had the newcomer's agent retry quietly
   while the inviting machine is offline; the agent is told to ask the person
   to try again later.
