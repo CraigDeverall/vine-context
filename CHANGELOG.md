@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-11-29)
 
 ### Versions kept in step
 
@@ -69,6 +69,8 @@ one piece of it has been replaced and one is contested. The example store holds
 - `npm run bench:recall` measures how much of the example story one member
   can answer from their own notes, against the shared graph.
 - The README has a "Who can read it" section.
+
+## 0.1.1 (2026-11-27)
 
 ### Fewer, smaller MCP tools
 
