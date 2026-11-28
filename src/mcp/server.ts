@@ -1034,7 +1034,7 @@ export class Session {
         title: "Change a role, remove someone, cancel an invite",
         description:
           "For an admin of a context. `set_role`: change a member's role. " +
-          "`remove`: take a member out; every machine stops syncing with them and refuses their later changes, but they keep the copy they already had. " +
+          "`remove`: take a member out; every machine stops syncing with them and refuses their later changes, and the group moves to a new secret they don't have, but they keep the copy they already had. " +
           "`revoke_invite`: cancel a join code.",
         inputSchema: {
           action: z.enum(["set_role", "remove", "revoke_invite"]),

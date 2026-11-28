@@ -5,8 +5,9 @@
 //   npm run build && node scripts/relay-check.mjs [workdir]
 //
 // It joins with codes, syncs writes both ways, checks the sync digest, takes a
-// write back inside the hold, and keeps two members syncing while the
-// context's creator is offline. It stops every host it started.
+// write back inside the hold, keeps two members syncing while the context's
+// creator is offline, then removes a member and checks the others move to a
+// new group secret and still find each other. It stops every host it started.
 
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
@@ -123,8 +124,35 @@ try {
   check("alice catches up when she's back", await until(async () => (await alice2.texts()).includes("Bob wrote this while alice was away")));
   const st = await alice2.call("sharing", { action: "status" });
   log("alice's relays:", JSON.stringify(st.relays), "links:", st.links.map((l) => `${l.name}:${l.state}`).join(","));
-  await alice2.close();
+
+  // Alice removes carol: the group secret changes, and alice and bob move to its room.
+  const sharing = async (a) => await a.call("sharing", { action: "status" });
+  const moved = async (a) => {
+    const s = (await sharing(a)).secret;
+    return s?.changes === 1 && s.in_use === true && s.earlier_rooms === 0;
+  };
+  await alice2.call("manage_member", { action: "remove", name: "carol" });
+  check("after carol is removed, alice has a new group secret and has left the earlier room", await until(() => moved(alice2)), JSON.stringify((await sharing(alice2)).secret));
+  check("bob is given the new secret over his link", await until(() => moved(bob)), JSON.stringify((await sharing(bob)).secret));
+  let told = "";
+  check(
+    "carol's agent is told she was removed",
+    await until(async () => (told += (await carol.raw("context_info")).content.map((x) => x.text).join("\n")).includes("removed you"), 30_000),
+  );
+
+  // Bob's host restarts, so the two have to find each other again: only the new secret's room can do it.
   await bob.close();
+  stopHost("bob", j.here_as);
+  await sleep(2000);
+  const bob2 = await agent("bob", j.here_as);
+  await alice2.call("add_claim", { text: "Alice wrote this after carol was removed" });
+  check("alice and bob find each other in the new room", await until(async () => (await bob2.texts()).includes("Alice wrote this after carol was removed")));
+  const st2 = await sharing(bob2);
+  check("bob still holds the secret in use after his restart", st2.secret?.in_use === true && st2.secret.changes === 1, `links: ${st2.links.map((l) => `${l.name}:${l.state}`).join(",")}`);
+  await sleep(5000);
+  check("carol gets nothing written after her removal", !(await carol.texts()).includes("Alice wrote this after carol was removed"));
+  await alice2.close();
+  await bob2.close();
   await carol.close();
 } catch (e) {
   check("no unexpected error", false, e.message);
