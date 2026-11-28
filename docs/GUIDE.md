@@ -70,7 +70,7 @@ The plugin bundles the MCP server, two skills and the `/vine-context:join` comma
 **Claude Code:**
 
 ```bash
-claude plugin marketplace add CraigDeverall/vine-context
+claude plugin marketplace add vine-context/vine-context
 claude plugin install vine-context@vine-context
 ```
 
@@ -79,7 +79,7 @@ In Claude Code the plugin also adds a band above the prompt, a status line entry
 **Codex:** the same `plugin/` folder is a Codex plugin (skills and the MCP server). Codex has no plugin slash commands, so joining is the `join-context-graph` skill: paste the code.
 
 ```bash
-codex plugin marketplace add CraigDeverall/vine-context
+codex plugin marketplace add vine-context/vine-context
 codex plugin add vine-context@vine-context
 ```
 
@@ -133,7 +133,7 @@ vine doctor
 To work on Vine Context itself, or to run it before a release:
 
 ```bash
-git clone https://github.com/CraigDeverall/vine-context && cd vine-context
+git clone https://github.com/vine-context/vine-context && cd vine-context
 npm install && npm run build && npm link
 ```
 

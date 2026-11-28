@@ -1,6 +1,6 @@
 <h1 align="center"><img src="docs/images/vine-context-logo.svg" alt="Vine Context: Shared Graphs" width="460"></h1>
 
-<p align="center"><a href="https://github.com/CraigDeverall/vine-context/actions/workflows/ci.yml"><img src="https://github.com/CraigDeverall/vine-context/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a></p>
+<p align="center"><a href="https://github.com/vine-context/vine-context/actions/workflows/ci.yml"><img src="https://github.com/vine-context/vine-context/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI"></a></p>
 
 <p align="center"><b>Shared Graphs</b></p>
 
@@ -120,7 +120,7 @@ Run it again at any time: it only fixes what is missing or broken. `--dry-run` s
 
 ```bash
 npm install -g vine-context
-claude plugin marketplace add CraigDeverall/vine-context
+claude plugin marketplace add vine-context/vine-context
 claude plugin install vine-context@vine-context
 vine doctor
 ```
@@ -132,7 +132,7 @@ Codex and other agents: see [the guide](docs/GUIDE.md#install-by-hand).
 <details><summary>From a clone of this repo (no npm registry needed)</summary>
 
 ```bash
-git clone https://github.com/CraigDeverall/vine-context.git
+git clone https://github.com/vine-context/vine-context.git
 cd vine-context
 npm ci
 npm run build

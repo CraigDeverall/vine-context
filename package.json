@@ -5,10 +5,10 @@
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/CraigDeverall/vine-context.git"
+    "url": "git+https://github.com/vine-context/vine-context.git"
   },
-  "homepage": "https://github.com/CraigDeverall/vine-context#readme",
-  "bugs": "https://github.com/CraigDeverall/vine-context/issues",
+  "homepage": "https://github.com/vine-context/vine-context#readme",
+  "bugs": "https://github.com/vine-context/vine-context/issues",
   "type": "module",
   "engines": {
     "node": ">=20"
