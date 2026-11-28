@@ -4,7 +4,7 @@
 
 import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import type { Change, Have, Unsigned } from "./changes.js";
+import { laneOf, type Change, type Have, type Unsigned } from "./changes.js";
 
 export interface Held {
   change: Unsigned;
@@ -17,7 +17,7 @@ export class ChangeLog {
   private heldFile: string;
   private byId = new Map<string, Change>();
   private order: Change[] = [];
-  /** seqs seen per author. */
+  /** seqs seen per author (or author's lane). */
   private seqs = new Map<string, Set<number>>();
   private held: Held[] = [];
 
@@ -45,10 +45,10 @@ export class ChangeLog {
 
   private remember(c: Change): boolean {
     if (this.byId.has(c.id)) return false;
-    const s = this.seqs.get(c.author) ?? new Set<number>();
+    const s = this.seqs.get(laneOf(c)) ?? new Set<number>();
     if (s.has(c.seq)) return false; // a second change with the same number from one author: keep the first
     s.add(c.seq);
-    this.seqs.set(c.author, s);
+    this.seqs.set(laneOf(c), s);
     this.byId.set(c.id, c);
     this.order.push(c);
     return true;
@@ -91,13 +91,13 @@ export class ChangeLog {
   /** The changes the other side lacks, given what it has, in each author's order. */
   missing(theirs: Have): Change[] {
     return this.order
-      .filter((c) => c.seq > (theirs[c.author] ?? 0))
-      .sort((a, b) => (a.author === b.author ? a.seq - b.seq : a.author < b.author ? -1 : 1));
+      .filter((c) => c.seq > (theirs[laneOf(c)] ?? 0))
+      .sort((a, b) => (laneOf(a) === laneOf(b) ? a.seq - b.seq : laneOf(a) < laneOf(b) ? -1 : 1));
   }
 
-  /** The next number for this author's own changes. */
-  nextSeq(author: string): number {
-    const s = this.seqs.get(author);
+  /** The next number for this author's own changes, in its lane if it has one. */
+  nextSeq(author: string, lane?: string): number {
+    const s = this.seqs.get(laneOf({ author, lane }));
     return s ? Math.max(...s) + 1 : 1;
   }
 

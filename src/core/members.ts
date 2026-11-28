@@ -13,7 +13,7 @@
 // The context's description (what it is for, so agents can tell where a claim
 // belongs) is set by an admin with `describe`; the latest one counts.
 
-import { compareChanges, RANK, ROLES, type Change, type Role } from "./changes.js";
+import { compareChanges, MEMBER_KINDS, RANK, ROLES, type Change, type Role } from "./changes.js";
 import { fingerprint, NAME_RE } from "./identity.js";
 
 export interface Member {
@@ -43,13 +43,20 @@ export class Members {
   /** What this context is for, as its admins described it. */
   description: string | null = null;
   descriptionSetBy: string | null = null;
+  /**
+   * The latest change of the group secret: a hash of the secret now in use,
+   * and who was meant to get it. Unset while the graph still uses its first.
+   */
+  rekey?: { id: string; commit: string; author: string; at: string; members: Set<string> };
+  /** The hash of every secret the group has changed to. */
+  readonly commits = new Set<string>();
   private members = new Map<string, Member>();
   private spans = new Map<string, Span[]>();
   /** Membership changes that were refused, with why: shown in status, never applied. */
   readonly refused: { id: string; reason: string }[] = [];
 
   constructor(changes: Iterable<Change>) {
-    const list = [...changes].filter((c) => ["create", "add_member", "set_role", "remove_member", "rename", "describe"].includes(c.kind));
+    const list = [...changes].filter((c) => MEMBER_KINDS.has(c.kind));
     list.sort(compareChanges);
     const create = list.find((c) => c.kind === "create" && c.id === c.graph);
     if (!create) return;
@@ -127,6 +134,14 @@ export class Members {
         this.descriptionSetBy = c.author;
         return;
       }
+      case "rekey": {
+        if (!isAdmin) return "only an admin can change the group secret";
+        const keys = Array.isArray(b.members) ? b.members : undefined;
+        if (typeof b.commit !== "string" || b.commit.length !== 43 || !keys || !keys.every((k: unknown) => typeof k === "string")) return "bad rekey";
+        this.rekey = { id: c.id, commit: b.commit, author: c.author, at: c.at, members: new Set(keys as string[]) };
+        this.commits.add(b.commit);
+        return;
+      }
       case "rename": {
         if (!by || by.removed_at) return "not a member";
         const name = cleanName(b.name);
@@ -199,6 +214,36 @@ export class Members {
 
   creator(): Member | undefined {
     return this.all().find((m) => m.creator);
+  }
+
+  /**
+   * May this key be given the group secret now in use? Only a current member
+   * the secret was made for, or one who joined after it was made: a machine
+   * that hasn't heard of a removal yet must not pass the secret to the
+   * removed member.
+   */
+  mayHoldSecret(key: string): boolean {
+    const m = this.members.get(key);
+    if (!m || m.removed_at) return false;
+    if (!this.rekey) return true;
+    return this.rekey.members.has(key) || Date.parse(m.joined_at) >= Date.parse(this.rekey.at);
+  }
+
+  /**
+   * Has someone who isn't a member now been given the secret in use? Then it
+   * must change. (A removal's own admin changes it in the same breath; this
+   * also catches two admins acting apart, and graphs from before secrets changed.)
+   */
+  secretExposed(): boolean {
+    if (!this.rekey) return this.all().some((m) => m.removed_at);
+    return [...this.rekey.members].some((k) => !this.isMember(k));
+  }
+
+  /** Whose machine changes the secret when it is found exposed: the admin who last changed it, else the creator. */
+  secretKeeper(): string | undefined {
+    const last = this.rekey?.author;
+    if (last && this.roleAt(last, new Date().toISOString()) === "admin") return last;
+    return this.creator()?.key;
   }
 }
 

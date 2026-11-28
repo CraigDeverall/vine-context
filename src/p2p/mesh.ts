@@ -6,21 +6,31 @@
 // other. Of two members, the one with the smaller key makes the offer.
 //
 // A link's first frames, both ways:
-//   {t:"hi", key, nonce}
-//   {t:"prove", sig, proof, joined?}   sig: Ed25519 over the other's nonce; proof: HMAC(group secret)
-// `joined` may carry the prover's add_member change, for a member who sees
-// them before their add_member reached it. Only current members are accepted.
-// Then both send {t:"have"} (one number per author), each sends what the other
-// lacks ({t:"changes"}), and from then on new changes are forwarded as they
-// come. Links are pinged; one that goes quiet is dropped and set up again.
+//   {t:"hi", v:2, key, nonce}
+//   {t:"prove", sig, proof, joined?}
+// sig is Ed25519 over the other's nonce and both ends' DTLS certificate
+// fingerprints, so it only counts on this connection: someone holding the
+// group secret who sits between two members and passes their frames along
+// can't make either side's proof verify. proof is an HMAC with the room's
+// secret. `joined` may carry the prover's add_member change, for a member who
+// sees them before their add_member reached it. Only current members are
+// accepted. Then both send {t:"have"} (one number per author), each sends what
+// the other lacks ({t:"changes"}), and from then on new changes are forwarded
+// as they come. Links are pinged; one that goes quiet is dropped and set up
+// again.
+//
+// When someone is removed the group secret changes (src/host/host.ts). The new
+// one travels over proven links as {t:"secret"}, answered by {t:"secret_ok"}.
+// A machine also stays in the rooms of earlier secrets for a while, so a
+// member who was away when it changed can still be found and given the new one.
 
-import { randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto";
 import nodeDataChannel, { type PeerConnection } from "node-datachannel";
 import type { Change, Have } from "../core/changes.js";
 import { fingerprint, verifySignature, type Identity } from "../core/identity.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
-import { gathered } from "./invites.js";
+import { fingerprints, gathered } from "./invites.js";
 import { b64u, checkProof, proof, type Link } from "./link.js";
 import type { SignalFactory, Signaller } from "./signal.js";
 
@@ -28,8 +38,16 @@ import type { SignalFactory, Signaller } from "./signal.js";
 const MAX_LINKS = 30;
 const BATCH = 400;
 
+/** How long a member seen running an older vine is left alone before trying again. */
+const OUTDATED_MS = 10 * 60_000;
+/** Links to one member at a time: the one in use, and one being set up to replace it. */
+const LINKS_PER_KEY = 2;
+
 export interface MeshOptions {
+  /** The room of the group secret in use. */
   group: Link;
+  /** Rooms of earlier secrets, still listened in for members who haven't got the new one. */
+  previous?: Link[];
   graphId: string;
   identity: Identity;
   signal: SignalFactory;
@@ -44,6 +62,16 @@ export interface MeshOptions {
   /** Takes changes from a member; returns those that were new here (to forward). */
   receive(changes: Change[], from: string): Promise<Change[]>;
   onChange?(): void;
+  /** The group secret to give this member over a proven link, if they may have it and it isn't the first. */
+  secretFor?(key: string): string | undefined;
+  /** A member sent a group secret. */
+  onSecret?(secret: unknown, from: string): void;
+  /** A member says it holds the secret with this hash. */
+  onSecretOk?(commit: unknown, from: string): void;
+  /** A link was proven. `current`: it was set up in the room of the secret in use, so they hold that secret. */
+  onLinked?(key: string, current: boolean): void;
+  /** A member answered with an older handshake: their vine needs updating. Called once per member. */
+  onOutdated?(key: string): void;
   /**
    * A member was found through the relays, but links to them keep failing to
    * connect (their network and this one won't allow a direct connection).
@@ -58,8 +86,15 @@ export interface MeshOptions {
   connectMs?: number;
 }
 
+interface Room {
+  link: Link;
+  signaller: Signaller;
+}
+
 interface PeerLink {
   id: string;
+  /** The room it was set up in: its secret is the one both sides prove. */
+  room: Room;
   pc: PeerConnection;
   ch?: FramedChannel;
   key?: string;
@@ -72,6 +107,8 @@ interface PeerLink {
   since: string;
   answer?: { sdp: string; sdpType: string };
   initiator: boolean;
+  /** Being dropped (its member was removed): told of the removal, then closed. Nothing else is sent. */
+  leaving?: boolean;
   /** Sync frames that arrived before this side finished checking the link: handled once it has. */
   early: any[];
 }
@@ -110,7 +147,9 @@ export function routeOf(pc: PeerConnection): "direct" | "relayed" | undefined {
 
 export class Mesh {
   private me = b64u(randomBytes(6));
-  private room: Signaller;
+  /** The first is the room of the secret in use. */
+  private rooms: Room[] = [];
+  private outdated = new Map<string, number>();
   private links = new Map<string, PeerLink>();
   private timers: NodeJS.Timeout[] = [];
   private stopped = false;
@@ -118,7 +157,7 @@ export class Mesh {
   private failures = new Map<string, { attempts: number; since: string }>();
 
   constructor(private o: MeshOptions) {
-    this.room = o.signal(o.group, (m) => void this.onSignal(m));
+    this.setGroup(o.group, o.previous ?? [], false);
     const pingMs = o.pingMs ?? 15_000;
     this.timers.push(setInterval(() => this.hello(), o.helloMs ?? 30_000));
     this.timers.push(setInterval(() => this.keepalive(pingMs), pingMs));
@@ -142,7 +181,52 @@ export class Mesh {
 
   /** The signalling relays' states, for status. */
   relayStatus(): Record<string, string> {
-    return this.room.status?.() ?? {};
+    return this.rooms[0]?.signaller.status?.() ?? {};
+  }
+
+  /**
+   * Moves to another group secret's room, staying in the rooms of the earlier
+   * ones given. Links already proven carry on.
+   */
+  setGroup(current: Link, previous: Link[], announce = true): void {
+    if (this.stopped) return;
+    const same = (a: Link, b: Link) => a.room === b.room && a.secret.equals(b.secret);
+    const wanted = [current, ...previous.filter((p) => !same(p, current))];
+    const next = wanted.map((link) => this.rooms.find((r) => same(r.link, link)) ?? this.open(link));
+    for (const r of this.rooms) if (!next.includes(r)) r.signaller.close();
+    this.rooms = next;
+    if (announce) this.hello();
+  }
+
+  private open(link: Link): Room {
+    const room: Room = { link, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
+    return room;
+  }
+
+  /** How many rooms of earlier secrets this machine is still in. */
+  earlierRooms(): number {
+    return Math.max(0, this.rooms.length - 1);
+  }
+
+  /** Members last seen answering with an older handshake. */
+  older(): string[] {
+    const now = Date.now();
+    return [...this.outdated.entries()].filter(([key, at]) => now - at < OUTDATED_MS && this.o.isMember(key) && !this.isOnline(key)).map(([key]) => key);
+  }
+
+  /** Gives the group secret to every linked member who may have it. */
+  shareSecret(): void {
+    for (const l of this.links.values()) if (l.state === "active") this.giveSecret(l);
+  }
+
+  private giveSecret(l: PeerLink) {
+    const secret = l.key && !l.leaving ? this.o.secretFor?.(l.key) : undefined;
+    if (secret) this.send(l, { t: "secret", secret });
+  }
+
+  /** Sends one frame to a linked member. */
+  sendTo(key: string, frame: Record<string, unknown>): void {
+    for (const l of this.links.values()) if (l.state === "active" && l.key === key) this.send(l, frame);
   }
 
   /** Members found through the relays whose links keep failing to connect, and who aren't linked now. */
@@ -159,7 +243,7 @@ export class Mesh {
   /** Sends new changes to every linked member, except the one they came from. */
   broadcast(changes: Change[], exceptKey?: string): void {
     if (!changes.length) return;
-    for (const l of this.links.values()) if (l.state === "active" && l.key !== exceptKey) this.sendChanges(l, changes);
+    for (const l of this.links.values()) if (l.state === "active" && !l.leaving && l.key !== exceptKey) this.sendChanges(l, changes);
   }
 
   /** Says hello again now: after a new member is added, so links to them don't wait for the next round. */
@@ -175,7 +259,8 @@ export class Mesh {
     for (const l of [...this.links.values()]) {
       if (l.key !== key) continue;
       if (l.state === "active" && farewell.length) {
-        this.sendChanges(l, farewell);
+        if (!l.leaving) this.sendChanges(l, farewell);
+        l.leaving = true;
         setTimeout(() => this.close(l, reason), 1000).unref();
       } else this.close(l, reason);
     }
@@ -186,16 +271,17 @@ export class Mesh {
     this.stopped = true;
     for (const t of this.timers) clearInterval(t);
     for (const l of [...this.links.values()]) this.close(l, "stopped");
-    this.room.close();
+    for (const r of this.rooms) r.signaller.close();
   }
 
   private log(m: string) {
     this.o.log?.(m);
   }
 
-  private hello(to?: string) {
+  /** Says hello in every room, or to one session in the room it was heard in. */
+  private hello(to?: string, room?: Room) {
     if (this.stopped) return;
-    void this.room.send({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) });
+    for (const r of room ? [room] : this.rooms) void r.signaller.send({ type: "hello", from: this.me, key: this.myKey, ...(to ? { to } : {}) });
   }
 
   private keepalive(pingMs: number) {
@@ -216,31 +302,52 @@ export class Mesh {
     }
   }
 
-  private linkTo(key: string): PeerLink | undefined {
-    return [...this.links.values()].find((l) => l.key === key);
+  private linksTo(key: string): PeerLink[] {
+    return [...this.links.values()].filter((l) => l.key === key);
   }
 
-  private async onSignal(m: any): Promise<void> {
+  /** A member whose vine was just seen to be older is left alone for a while. */
+  private isOutdated(key: string): boolean {
+    const at = this.outdated.get(key);
+    if (at === undefined) return false;
+    if (Date.now() - at < OUTDATED_MS) return true;
+    this.outdated.delete(key);
+    return false;
+  }
+
+  /**
+   * Makes room for a new link to a member, when a hello or an offer comes from
+   * a session of theirs this machine isn't linked to. A proven link is left
+   * alone: hellos and offers aren't signed, so anyone holding the group secret
+   * can send one in a member's name, and that must not cut the member off. If
+   * they really did restart, the new link replaces the old one once it is
+   * proven. False if there is no room for another.
+   */
+  private makeWayFor(key: string, from: string): boolean {
+    for (const l of this.linksTo(key)) if (l.state === "connecting" && l.them !== from) this.close(l, "they reconnected");
+    return this.linksTo(key).length < LINKS_PER_KEY;
+  }
+
+  private async onSignal(m: any, room: Room): Promise<void> {
     if (this.stopped || !m || typeof m.from !== "string" || m.from === this.me) return;
     if (m.to && m.to !== this.me) return;
     if (m.type === "hello") {
-      if (typeof m.key !== "string" || m.key === this.myKey || !this.o.isMember(m.key)) return;
-      const existing = this.linkTo(m.key);
-      // The same session, still linked or linking: nothing to do. A new session of
-      // that member (it restarted, or went offline and back) replaces a link that
-      // may still look alive on this side.
-      if (existing && existing.them === m.from && (existing.state === "active" || Date.now() - existing.lastHeard < 20_000)) return;
-      if (existing) this.close(existing, existing.them === m.from ? "stale" : "they reconnected");
-      if (this.myKey < m.key) return this.offer(m.from, m.key);
+      if (typeof m.key !== "string" || m.key === this.myKey || !this.o.isMember(m.key) || this.isOutdated(m.key)) return;
+      // The same session, still linked or linking: nothing to do.
+      const same = this.links.get(m.from);
+      if (same && (same.state === "active" || Date.now() - same.lastHeard < 20_000)) return;
+      if (same) this.close(same, "stale");
+      if (!this.makeWayFor(m.key, m.from)) return;
+      if (this.myKey < m.key) return this.offer(m.from, m.key, room);
       // They make the offer: make sure they've heard of us.
       const last = this.lastHelloReply.get(m.from) ?? 0;
       if (Date.now() - last > 5000) {
         this.lastHelloReply.set(m.from, Date.now());
-        this.hello(m.from);
+        this.hello(m.from, room);
       }
       return;
     }
-    if (m.type === "offer" && typeof m.sdp === "string" && typeof m.key === "string") return this.answer(m);
+    if (m.type === "offer" && typeof m.sdp === "string" && typeof m.key === "string") return this.answer(m, room);
     if (m.type === "answer" && typeof m.sdp === "string") {
       const l = this.links.get(m.from);
       if (!l || !l.initiator || l.answer) return;
@@ -253,7 +360,7 @@ export class Mesh {
     }
   }
 
-  private newLink(them: string, initiator: boolean, key?: string): PeerLink | undefined {
+  private newLink(them: string, room: Room, initiator: boolean, key?: string): PeerLink | undefined {
     if (this.links.size >= MAX_LINKS) {
       this.log(`ignoring ${them}: ${MAX_LINKS} links already`);
       return undefined;
@@ -261,6 +368,7 @@ export class Mesh {
     const pc = new nodeDataChannel.PeerConnection(`vine-mesh-${this.me}-${them}`, rtcConfig(this.o.ice));
     const l: PeerLink = {
       id: them,
+      room,
       pc,
       them,
       key,
@@ -280,22 +388,22 @@ export class Mesh {
     return l;
   }
 
-  private async offer(them: string, key: string) {
+  private async offer(them: string, key: string, room: Room) {
     // Minted TURN credentials (Cloudflare) are fetched or renewed first, if due.
     await prepareIce(this.o.ice);
-    if (this.stopped || this.links.has(them) || this.linkTo(key)) return;
-    const l = this.newLink(them, true, key);
+    if (this.stopped || this.links.has(them) || !this.rooms.includes(room) || !this.makeWayFor(key, them)) return;
+    const l = this.newLink(them, room, true, key);
     if (!l) return;
     const dc = l.pc.createDataChannel("vine-mesh");
     this.attach(l, new FramedChannel(dc));
     try {
       const offer = await gathered(l.pc);
       const msg = { type: "offer", from: this.me, to: them, key: this.myKey, sdp: offer.sdp, sdpType: offer.type };
-      await this.room.send(msg);
+      await room.signaller.send(msg);
       // Relays can drop messages: resend until answered.
       const retry = setInterval(() => {
         if (l.answer || this.links.get(them) !== l || this.stopped) return clearInterval(retry);
-        void this.room.send(msg);
+        void room.signaller.send(msg);
       }, 3000);
       retry.unref();
     } catch (e) {
@@ -304,26 +412,23 @@ export class Mesh {
     }
   }
 
-  private async answer(m: any) {
-    if (!this.o.isMember(m.key) && m.key !== this.myKey) return;
+  private async answer(m: any, room: Room) {
+    if (!this.o.isMember(m.key) || this.isOutdated(m.key)) return;
     const existing = this.links.get(m.from);
     if (existing) {
-      if (existing.answer && !existing.initiator) await this.room.send({ type: "answer", from: this.me, to: m.from, ...existing.answer });
+      if (existing.answer && !existing.initiator) await existing.room.signaller.send({ type: "answer", from: this.me, to: m.from, ...existing.answer });
       return;
     }
     await prepareIce(this.o.ice);
-    if (this.stopped || this.links.has(m.from)) return;
-    const byKey = this.linkTo(m.key);
-    if (byKey?.state === "active" && byKey.them === m.from) return;
-    if (byKey) this.close(byKey, "they reconnected");
-    const l = this.newLink(m.from, false, m.key);
+    if (this.stopped || this.links.has(m.from) || !this.rooms.includes(room) || !this.makeWayFor(m.key, m.from)) return;
+    const l = this.newLink(m.from, room, false, m.key);
     if (!l) return;
     l.pc.onDataChannel((dc) => this.attach(l, new FramedChannel(dc)));
     try {
       l.pc.setRemoteDescription(m.sdp, m.sdpType);
       const local = await gathered(l.pc);
       l.answer = { sdp: local.sdp, sdpType: local.type };
-      await this.room.send({ type: "answer", from: this.me, to: m.from, ...l.answer });
+      await room.signaller.send({ type: "answer", from: this.me, to: m.from, ...l.answer });
     } catch (e) {
       this.log(`answer to ${m.from} failed: ${(e as Error).message}`);
       this.forget(l);
@@ -334,7 +439,7 @@ export class Mesh {
     l.ch = ch;
     ch.onClose(() => this.forget(l));
     ch.onMessage((m: any) => void this.onFrame(l, m));
-    const greet = () => this.send(l, { t: "hi", key: this.myKey, nonce: l.nonce });
+    const greet = () => this.send(l, { t: "hi", v: 2, key: this.myKey, nonce: l.nonce });
     if (ch.dc.isOpen()) greet();
     else ch.dc.onOpen(greet);
   }
@@ -346,27 +451,41 @@ export class Mesh {
         if (typeof m.key !== "string" || typeof m.nonce !== "string") return this.close(l, "bad hello");
         if (l.key && l.key !== m.key) return this.close(l, "key changed");
         l.key = m.key;
-        const msg = `vine-mesh-v1:${this.o.graphId}:${m.nonce}:${this.myKey}`;
+        if (m.v !== 2) return this.tooOld(l);
+        const fp = fingerprints(l.pc);
+        if (!fp) return this.close(l, "no certificate fingerprints to sign");
+        // This side's fingerprint, then theirs: they check it with the same two, as they see them.
+        const msg = `vine-mesh-v2:${this.o.graphId}:${m.nonce}:${this.myKey}:${fp.mine}:${fp.theirs}`;
         return this.send(l, {
           t: "prove",
           sig: this.o.identity.sign(msg),
-          proof: proof(this.o.group.secret, m.nonce, this.myKey),
+          proof: proof(l.room.link.secret, m.nonce, this.myKey),
           joined: this.o.myJoin() ?? null,
         });
       }
       case "prove": {
         if (!l.key) return this.close(l, "prove before hello");
+        if (l.state === "active") return;
+        const fp = fingerprints(l.pc);
         const ok =
-          verifySignature(l.key, `vine-mesh-v1:${this.o.graphId}:${l.nonce}:${l.key}`, m.sig) && checkProof(this.o.group.secret, l.nonce, l.key, m.proof);
+          fp !== undefined &&
+          verifySignature(l.key, `vine-mesh-v2:${this.o.graphId}:${l.nonce}:${l.key}:${fp.theirs}:${fp.mine}`, m.sig) &&
+          checkProof(l.room.link.secret, l.nonce, l.key, m.proof);
         if (!ok) return this.close(l, "proof did not verify");
         if (!this.o.isMember(l.key) && m.joined) await this.o.receive([m.joined], l.key);
         if (!this.o.isMember(l.key)) return this.close(l, "not a member");
+        if (this.links.get(l.id) !== l) return;
         l.proven.them = true;
         l.state = "active";
         this.failures.delete(l.key);
+        this.outdated.delete(l.key);
+        // An earlier link to them (they restarted) gives way to this one, now that it is proven.
+        for (const other of this.linksTo(l.key)) if (other !== l) this.close(other, "they reconnected");
         this.log(`linked with ${fingerprint(l.key)}`);
         this.o.onChange?.();
+        this.o.onLinked?.(l.key, l.room === this.rooms[0]);
         this.send(l, { t: "have", have: this.o.have() });
+        this.giveSecret(l);
         // The other side may have checked us first and already sent its sync frames.
         for (const f of l.early.splice(0)) await this.onFrame(l, f);
         return;
@@ -385,11 +504,28 @@ export class Mesh {
         this.broadcast(fresh, l.key);
         return;
       }
+      case "secret": {
+        if (l.state !== "active") return void (l.early.length < 1000 && l.early.push(m));
+        return this.o.onSecret?.(m.secret, l.key!);
+      }
+      case "secret_ok": {
+        if (l.state !== "active") return;
+        return this.o.onSecretOk?.(m.commit, l.key!);
+      }
       case "ping":
         return this.send(l, { t: "pong" });
       case "pong":
         return;
     }
+  }
+
+  /** They greeted with the handshake from before proofs were tied to the connection: no link until they update. */
+  private tooOld(l: PeerLink) {
+    const key = l.key!;
+    const first = !this.outdated.has(key);
+    this.outdated.set(key, Date.now());
+    this.close(l, "they run an older vine");
+    if (first) this.o.onOutdated?.(key);
   }
 
   private sendChanges(l: PeerLink, changes: Change[]) {
@@ -443,7 +579,13 @@ export class Mesh {
   }
 }
 
-/** The group's signalling room: named from the graph id, sealed with the group secret. */
-export function groupLink(graphId: string, secret: Buffer): Link {
-  return { room: `group-${graphId}`, secret };
+/**
+ * The group's signalling room: named from the graph id, sealed with the group
+ * secret. A secret the group changed to (`changed`) has a room name of its
+ * own, made from the secret itself, so someone left with an earlier secret
+ * can't even tell which topic the group now uses.
+ */
+export function groupLink(graphId: string, secret: Buffer, changed = false): Link {
+  const own = changed ? `-${b64u(createHmac("sha256", secret).update("vine-room-v1").digest()).slice(0, 22)}` : "";
+  return { room: `group-${graphId}${own}`, secret };
 }

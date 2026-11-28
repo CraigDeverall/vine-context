@@ -69,6 +69,16 @@ export function unseal(key: Buffer, s: string): any | null {
   }
 }
 
+/**
+ * The DTLS certificate fingerprint in a session description. Each side of a
+ * handshake signs both ends' fingerprints, which ties its proof to this one
+ * connection: passed along by someone in the middle, it wouldn't verify.
+ */
+export function dtlsFingerprint(sdp: string | undefined | null): string | undefined {
+  const m = sdp ? /^a=fingerprint:\S+[ \t]+([0-9A-Fa-f:]{32,})/m.exec(sdp) : null;
+  return m ? m[1]!.toUpperCase() : undefined;
+}
+
 export function proof(secret: Buffer, nonce: string, peer: string): string {
   return b64u(createHmac("sha256", secret).update(`vine-join-v1:${nonce}:${peer}`).digest());
 }

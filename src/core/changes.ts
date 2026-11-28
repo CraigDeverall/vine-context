@@ -19,10 +19,10 @@ export const ROLES: Role[] = ["reader", "contributor", "admin"];
 /** Writes to the graph's content. */
 export type DataKind = "claim" | "question" | "reply" | "link" | "withdraw";
 /** Changes to who is in the graph. */
-export type MemberKind = "create" | "add_member" | "set_role" | "remove_member" | "rename" | "describe";
+export type MemberKind = "create" | "add_member" | "set_role" | "remove_member" | "rename" | "describe" | "rekey";
 export type Kind = DataKind | MemberKind;
 export const DATA_KINDS = new Set<Kind>(["claim", "question", "reply", "link", "withdraw"]);
-export const MEMBER_KINDS = new Set<Kind>(["create", "add_member", "set_role", "remove_member", "rename", "describe"]);
+export const MEMBER_KINDS = new Set<Kind>(["create", "add_member", "set_role", "remove_member", "rename", "describe", "rekey"]);
 
 export interface Change {
   /** UUIDv7: unique, and roughly time-ordered. */
@@ -32,8 +32,15 @@ export interface Change {
   kind: Kind;
   /** The author's Ed25519 public key (base64url). */
   author: string;
-  /** The author's own counter, 1, 2, 3 … with no gaps. */
+  /** The author's own counter, 1, 2, 3 … with no gaps (within `lane`, if there is one). */
   seq: number;
+  /**
+   * Set by a machine that fetched the graph again when it already held changes
+   * of its own (it lost its copy): a random label for its new run of numbers,
+   * which start at 1 again. Without it the machine could reuse a number that
+   * another member already holds a different change for.
+   */
+  lane?: string;
   /** When it was made, ISO 8601. Machine clocks are assumed to be in sync. */
   at: string;
   body: Record<string, any>;
@@ -41,7 +48,11 @@ export interface Change {
   sig: string;
 }
 
-export type Unsigned = Omit<Change, "seq" | "sig">;
+export type Unsigned = Omit<Change, "seq" | "sig" | "lane">;
+
+/** What a change's `seq` counts within: its author, or its author's lane. */
+export const laneOf = (c: Pick<Change, "author" | "lane">): string => (c.lane ? `${c.author}:${c.lane}` : c.author);
+const LANE = /^[A-Za-z0-9_-]{8,16}$/;
 
 /** A time-ordered UUID (version 7). */
 export function uuidv7(now = Date.now()): string {
@@ -85,19 +96,22 @@ export function wellFormed(c: unknown): c is Change {
   if (!KINDS.has(x.kind)) return false;
   if (typeof x.author !== "string" || x.author.length !== 43) return false;
   if (!Number.isInteger(x.seq) || x.seq < 1) return false;
+  if (x.lane !== undefined && (typeof x.lane !== "string" || !LANE.test(x.lane))) return false;
   if (typeof x.at !== "string" || !ISO.test(x.at) || Number.isNaN(Date.parse(x.at))) return false;
   if (!x.body || typeof x.body !== "object" || Array.isArray(x.body)) return false;
   const { sig, ...rest } = x;
   return verifySignature(x.author, signedText(rest), sig);
 }
 
-/** The order every machine applies changes in: time, then author, then the author's counter. */
-export function compareChanges(a: Pick<Change, "at" | "author" | "seq">, b: Pick<Change, "at" | "author" | "seq">): number {
+/** The order every machine applies changes in: time, then author, then the author's lane and counter. */
+export function compareChanges(a: Pick<Change, "at" | "author" | "seq" | "lane">, b: Pick<Change, "at" | "author" | "seq" | "lane">): number {
   const t = Date.parse(a.at) - Date.parse(b.at);
   if (t) return t;
   if (a.author !== b.author) return a.author < b.author ? -1 : 1;
+  const [la, lb] = [a.lane ?? "", b.lane ?? ""];
+  if (la !== lb) return la < lb ? -1 : 1;
   return a.seq - b.seq;
 }
 
-/** How many changes from each author a machine has: what it tells the other side when they sync. */
+/** How many changes a machine has from each author (or author's lane): what it tells the other side when they sync. */
 export type Have = Record<string, number>;

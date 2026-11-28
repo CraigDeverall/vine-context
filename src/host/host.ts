@@ -9,6 +9,11 @@
 // - While sharing (the default), it is in the mesh: linked to every other
 //   online member, swapping the changes each side lacks. If this machine is
 //   an admin it also answers the join codes it made.
+// - Removing someone changes the group secret: the admin's machine logs a
+//   `rekey` change holding the new secret's hash, and the secret itself is
+//   passed over proven links. A machine takes a secret only if it matches the
+//   log's latest hash, and stays in the earlier secret's room for a while so
+//   members who were away can still be found and given the new one.
 // - Changes from others are checked (signature, graph, the author's role at
 //   the change's time) and applied. A membership change that arrives "in the
 //   past" rebuilds the store from the log, so every machine ends up the same.
@@ -24,7 +29,7 @@ import { ChangeLog } from "../core/log.js";
 import { cleanDescription, Members, type Member } from "../core/members.js";
 import { autoShare } from "../core/paths.js";
 import { InviteDesk, type Admission, type Newcomer } from "../p2p/invites.js";
-import { b64u, formatCode, unb64u } from "../p2p/link.js";
+import { b64u, formatCode, unb64u, type Link } from "../p2p/link.js";
 import { groupLink, Mesh, type MeshOptions } from "../p2p/mesh.js";
 import { lineReader, type Event, type Message, type Request } from "../p2p/protocol.js";
 import { prepareIce, resolveIce, storedIce, type IceSource } from "../p2p/ice.js";
@@ -52,6 +57,8 @@ export interface HostOptions {
   icePolicy?: "all" | "relay";
   /** Overrides HOLD_MS (tests). */
   holdMs?: number;
+  /** How long the machine that must change an exposed group secret waits first, in case the change is already on its way (default 3 s). */
+  rekeyWaitMs?: number;
   /** Overrides the mesh's ping, hello and connect times (tests). */
   meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs">;
   log?(msg: string): void;
@@ -61,9 +68,19 @@ export interface HostOptions {
 export interface GroupInfo {
   id: string;
   name: string;
-  /** base64url */
+  /** The group secret in use on this machine, base64url. */
   secret: string;
+  /** Earlier secrets whose rooms this machine still listens in, newest first, each until its time is up. */
+  previous?: { secret: string; until: number }[];
+  /** This machine's lane for numbering its changes, if it fetched the graph again (see Change.lane). */
+  lane?: string;
 }
+
+/** How long a machine stays in an earlier secret's room for members who haven't got the new one. */
+const KEEP_EARLIER_MS = 30 * 24 * 3600_000;
+
+/** The hash of a group secret, as a `rekey` change records it. */
+export const commitOf = (secret: string): string => b64u(createHash("sha256").update(unb64u(secret)).digest());
 
 export class HostRunningError extends Error {}
 
@@ -141,10 +158,13 @@ export function moveContext(dataDir: string, from: string, to: string): void {
  * the group details and the change log from the welcome. Returns false if this
  * machine already has a different graph under that name.
  */
-export function placeReplica(dataDir: string, graph: string, group: GroupInfo, changes: Change[]): boolean {
+export function placeReplica(dataDir: string, graph: string, group: GroupInfo, changes: Change[], me?: string): boolean {
   const have = readGroup(dataDir, graph);
   if (have && have.id !== group.id) return false;
-  if (!have) writeGroup(dataDir, graph, group);
+  // The log already holds changes this machine made: it lost its copy and is fetching it again.
+  // Other members may hold later changes of its that this log lacks, so it numbers from 1 in a new lane.
+  const again = Boolean(me) && changes.some((c) => c && c.author === me);
+  if (!have) writeGroup(dataDir, graph, { id: group.id, name: group.name, secret: group.secret, ...(again ? { lane: b64u(randomBytes(9)) } : {}) });
   const log = new ChangeLog(hostDir(dataDir, graph));
   for (const c of changes) if (wellFormed(c) && c.graph === group.id) log.add(c);
   return true;
@@ -185,6 +205,13 @@ export class Host {
   private busy: Promise<unknown> = Promise.resolve();
   /** Admissions wait their turn, so two machines can't both take one code. (Not `busy`: admitting makes a membership change, which queues there.) */
   private admitting: Promise<unknown> = Promise.resolve();
+  /** Members known to hold the secret in use: once that is everyone, the earlier rooms are left. */
+  private moved = new Set<string>();
+  /** Secrets members sent before the `rekey` they belong to arrived. */
+  private candidates: { secret: string; from: string }[] = [];
+  /** A secret this machine just made, taken into use once its `rekey` is logged. */
+  private madeSecret?: string;
+  private rekeyTimer?: NodeJS.Timeout;
   /** The latest sync digests (what others' changes meant for this machine's person), newest last. */
   private digests: { at: string; lines: string[] }[] = [];
 
@@ -251,6 +278,7 @@ export class Host {
     }
     await this.syncMyName();
     this.scheduleRelease();
+    this.checkSecret();
   }
 
   /** A new graph: this machine is its creator. */
@@ -265,9 +293,15 @@ export class Host {
 
   /** Makes, signs and logs a change at once (membership changes are never held). */
   private signNow(kind: Change["kind"], body: Record<string, unknown>, at = new Date().toISOString()): Change {
-    const c = signChange({ id: uuidv7(), graph: this.group.id, kind, author: this.me, seq: this.log.nextSeq(this.me), at, body }, this.identity);
+    const c = signChange({ id: uuidv7(), graph: this.group.id, kind, author: this.me, ...this.numbered(), at, body }, this.identity);
     this.log.add(c);
     return c;
+  }
+
+  /** The next number for a change of this machine's, in its lane if it has one. */
+  private numbered(): { seq: number; lane?: string } {
+    const lane = this.group.lane;
+    return { seq: this.log.nextSeq(this.me, lane), ...(lane ? { lane } : {}) };
   }
 
   /** If this machine's name changed, tell the graph. */
@@ -376,7 +410,11 @@ export class Host {
         if (membership.length) await this.graph.refreshNames(this.names());
         await this.graph.setApplied(this.digest.toString());
       }
-      if (membership.length) this.afterMembership(before, membership);
+      if (membership.length) {
+        this.afterMembership(before, membership);
+        this.tryCandidates();
+        this.checkSecret();
+      }
       const data = fresh.filter((c) => DATA_KINDS.has(c.kind));
       if (data.length) this.broadcastLocal({ t: "evt", event: "changed", data: { count: data.length, from: from ? this.members.displayName(from) : null } });
       return fresh;
@@ -504,7 +542,7 @@ export class Host {
       const out: Change[] = [];
       for (const h of due.sort((a, b) => compareChanges({ ...a.change, seq: 0 }, { ...b.change, seq: 0 }))) {
         this.log.unhold(h.change.id);
-        const c = signChange({ ...h.change, seq: this.log.nextSeq(this.me) }, this.identity);
+        const c = signChange({ ...h.change, ...this.numbered() }, this.identity);
         this.log.add(c);
         out.push(c);
       }
@@ -518,23 +556,139 @@ export class Host {
   }
 
   /** A membership change from this machine: applied and sent at once. */
-  private member(kind: Change["kind"], body: Record<string, unknown>) {
+  private async member(kind: Change["kind"], body: Record<string, unknown>) {
+    return (await this.membership(() => [this.signNow(kind, body)]))[0]!;
+  }
+
+  /**
+   * Membership changes from this machine, made together: applied, and sent in
+   * one frame (to everyone linked but `notTo`), so no machine sees one without
+   * the others.
+   */
+  private membership(make: () => Change[], notTo?: string) {
     return this.serial(async () => {
       const before = this.members;
-      const c = this.signNow(kind, body);
+      const made = make();
+      if (!made.length) return made;
       this.members = new Members(this.log.all());
-      const refused = this.members.refused.find((r) => r.id === c.id);
-      if (refused) {
+      for (const c of made) {
+        const refused = this.members.refused.find((r) => r.id === c.id);
         // Shouldn't happen (we check first), but never leave a refused change unexplained.
-        this.say(`own membership change refused: ${refused.reason}`);
+        if (refused) this.say(`own membership change refused: ${refused.reason}`);
+        this.digest.add(c.id);
       }
-      this.digest.add(c.id);
       await this.graph.refreshNames(this.names());
       await this.graph.setApplied(this.digest.toString());
-      this.mesh?.broadcast([c]);
-      this.afterMembership(before, [c]);
-      return c;
+      this.mesh?.broadcast(made, notTo);
+      this.afterMembership(before, made);
+      const secret = this.madeSecret;
+      this.madeSecret = undefined;
+      if (secret) this.adopt(secret);
+      return made;
     });
+  }
+
+  // ---- The group secret ---------------------------------------------------
+
+  /** The signalling room a secret names and seals. */
+  private roomOf(secret: string): Link {
+    return groupLink(this.group.id, unb64u(secret), this.members.commits.has(commitOf(secret)));
+  }
+
+  /** Earlier secrets whose rooms are still worth listening in. */
+  private earlier(): { secret: string; until: number }[] {
+    return (this.group.previous ?? []).filter((p) => p && typeof p.secret === "string" && p.until > Date.now());
+  }
+
+  /** Is this machine's secret the one the log says the group uses? */
+  private secretInUse(): boolean {
+    return !this.members.rekey || commitOf(this.group.secret) === this.members.rekey.commit;
+  }
+
+  /** A new secret and the change that announces it: to everyone who is a member now, bar `without`. */
+  private makeRekey(without?: string): Change {
+    this.madeSecret = b64u(randomBytes(32));
+    const members = this.members
+      .current()
+      .map((m) => m.key)
+      .filter((k) => k !== without)
+      .sort();
+    return this.signNow("rekey", { commit: commitOf(this.madeSecret), members });
+  }
+
+  /**
+   * Takes a secret into use if it is the one the log's latest `rekey` names.
+   * The one it replaces is kept for a while: this machine stays in its room.
+   */
+  private adopt(secret: string): boolean {
+    if (!this.members.rekey || commitOf(secret) !== this.members.rekey.commit) return false;
+    if (secret === this.group.secret) return true;
+    const previous = [{ secret: this.group.secret, until: Date.now() + KEEP_EARLIER_MS }, ...this.earlier().filter((p) => p.secret !== secret)].slice(0, 4);
+    this.group = { ...this.group, secret, previous };
+    writeGroup(this.o.dataDir, this.o.graph, this.group);
+    this.moved = new Set();
+    this.say("the group secret changed: using its new room, and still listening in the earlier one");
+    this.setRooms();
+    this.mesh?.shareSecret();
+    return true;
+  }
+
+  private setRooms() {
+    this.mesh?.setGroup(
+      this.roomOf(this.group.secret),
+      this.earlier().map((p) => this.roomOf(p.secret)),
+    );
+  }
+
+  /** A member sent a secret over a proven link. */
+  private onSecret(secret: unknown, from: string) {
+    void this.serial(async () => {
+      if (typeof secret !== "string" || unb64u(secret).length !== 32 || !this.members.isMember(this.me)) return;
+      if (this.adopt(secret)) return this.confirm(secret, from);
+      // Its `rekey` may still be on the way: keep it until the next membership change.
+      if (!this.members.commits.has(commitOf(secret))) this.candidates = [...this.candidates.filter((c) => c.secret !== secret), { secret, from }].slice(-8);
+    });
+  }
+
+  private tryCandidates() {
+    for (const c of this.candidates.splice(0)) {
+      if (this.adopt(c.secret)) this.confirm(c.secret, c.from);
+      else if (!this.members.commits.has(commitOf(c.secret))) this.candidates.push(c);
+    }
+  }
+
+  /** They hold the secret in use, and are told that this machine does too. */
+  private confirm(secret: string, from: string) {
+    this.mesh?.sendTo(from, { t: "secret_ok", commit: commitOf(secret) });
+    this.noteMoved(from);
+  }
+
+  /** A member is known to hold the secret in use. Once every member does, the earlier rooms are left. */
+  private noteMoved(key: string) {
+    if (!this.secretInUse()) return;
+    this.moved.add(key);
+    if (!this.earlier().length) return;
+    if (!this.members.current().every((m) => m.key === this.me || this.moved.has(m.key))) return;
+    this.group = { ...this.group, previous: [] };
+    writeGroup(this.o.dataDir, this.o.graph, this.group);
+    this.say("every member has the new group secret: left the earlier room");
+    this.setRooms();
+  }
+
+  /**
+   * If someone who isn't a member holds the secret in use, and it falls to
+   * this machine to change it, does so after a short wait (the change may
+   * already be on its way from the admin who removed them).
+   */
+  private checkSecret() {
+    clearTimeout(this.rekeyTimer);
+    const mine = () => this.members.secretExposed() && this.members.secretKeeper() === this.me && this.members.roleAt(this.me, new Date().toISOString()) === "admin";
+    if (this.stopped || !mine()) return;
+    this.rekeyTimer = setTimeout(() => {
+      if (this.stopped) return;
+      void this.membership(() => (mine() ? [this.makeRekey()] : [])).catch((e) => this.say(`couldn't change the group secret: ${(e as Error).message}`));
+    }, this.o.rekeyWaitMs ?? 3000);
+    this.rekeyTimer.unref();
   }
 
   private requireAdmin() {
@@ -566,10 +720,11 @@ export class Host {
     const m = this.memberByName(name);
     if (m.creator) throw new ToolError("The graph's creator can't be removed.");
     if (m.key === this.me) throw new ToolError("You can't remove yourself.");
-    await this.member("remove_member", { key: m.key });
+    // The removal and the new group secret's announcement go out together, and not to the member removed.
+    await this.membership(() => [this.signNow("remove_member", { key: m.key }), this.makeRekey(m.key)], m.key);
     return {
       removed: m.name,
-      note: "Every member's machine stops talking to them. They keep the copy they already had: removing someone can't take back what they received.",
+      note: "Every member's machine stops talking to them, and the group moves to a new secret they don't have. They keep the copy they already had: removing someone can't take back what they received.",
     };
   }
 
@@ -653,7 +808,7 @@ export class Host {
       await this.release(true); // send them everything, held writes too
       return {
         welcome: {
-          graph: this.group,
+          graph: { id: this.group.id, name: this.group.name, secret: this.group.secret },
           role: this.members.get(n.key)?.role ?? "contributor",
           changes: this.log.all(),
         },
@@ -695,7 +850,8 @@ export class Host {
     const ice: IceSource = this.o.ice ?? Object.assign(() => ({ ...stored(), ...(policy ? { policy } : {}) }), { prepare: stored.prepare });
     void prepareIce(ice); // fetch minted TURN credentials now, before the first link wants them
     this.mesh = new Mesh({
-      group: groupLink(this.group.id, unb64u(this.group.secret)),
+      group: this.roomOf(this.group.secret),
+      previous: this.earlier().map((p) => this.roomOf(p.secret)),
       graphId: this.group.id,
       identity: this.identity,
       signal,
@@ -711,6 +867,17 @@ export class Host {
         this.say(advice.message);
         // Only worth a notice when nothing gets through: otherwise changes arrive forwarded.
         if (!advice.anyLinked) this.broadcastLocal({ t: "evt", event: "unreachable", data: { name: this.members.displayName(key), message: advice.message } });
+      },
+      // Only a secret the group changed to is passed on: the first one came with the join.
+      secretFor: (key) => (this.members.rekey && this.secretInUse() && this.members.mayHoldSecret(key) ? this.group.secret : undefined),
+      onSecret: (secret, from) => this.onSecret(secret, from),
+      onSecretOk: (commit, from) => void (commit === this.members.rekey?.commit && this.noteMoved(from)),
+      onLinked: (key, current) => void (current && this.noteMoved(key)),
+      onOutdated: (key) => {
+        const name = this.members.displayName(key);
+        const message = `${name}'s vine is older than this one, so the two can't sync until they update it (npm install -g vine-context).`;
+        this.say(message);
+        this.broadcastLocal({ t: "evt", event: "outdated", data: { name, message } });
       },
       log: (m) => this.say(m),
       ...this.o.meshTiming,
@@ -898,6 +1065,8 @@ export class Host {
           return `is now called ${b.name}`;
         case "describe":
           return `described the context: ${String(b.description ?? "").slice(0, 120)}`;
+        case "rekey":
+          return "changed the group secret";
       }
       return c.kind;
     };
@@ -972,6 +1141,10 @@ export class Host {
       // Members found through the relays whose links never connect, and the advice for that.
       unreachable: unreachable.map((u) => ({ name: this.members.displayName(u.key), fingerprint: u.fingerprint, attempts: u.attempts, since: u.since })),
       ...(unreachable.length ? { advice: this.unreachableAdvice(unreachable.map((u) => u.key)).message } : {}),
+      // Members whose vine is too old to link with this one.
+      older: (this.mesh?.older() ?? []).map((k) => this.members.displayName(k)),
+      // The group secret: how often it has changed, whether this machine has the one in use, and how many earlier rooms it still listens in.
+      secret: { changes: this.members.commits.size, in_use: this.secretInUse(), earlier_rooms: this.earlier().length },
       relays: this.mesh?.relayStatus() ?? {},
       // The STUN/TURN servers new links use (never a password). Absent when the host was given a fixed list.
       ...(this.o.ice ? {} : { ice: resolveIce(this.o.dataDir).summary }),
@@ -997,6 +1170,7 @@ export class Host {
     if (this.stopped) return;
     this.stopped = true;
     clearTimeout(this.idleTimer);
+    clearTimeout(this.rekeyTimer);
     clearTimeout(this.releaseTimer); // held writes stay held, and go out on the next start
     this.closeMesh(); // stopping the host isn't stopping sharing: it resumes on the next start
     for (const c of this.clients) c.destroy();

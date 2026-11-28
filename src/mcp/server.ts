@@ -245,7 +245,7 @@ export class Session {
       if (e.event === "digest" && Array.isArray(e.data?.lines)) {
         this.digests.push({ context: name, at: typeof e.data.at === "string" ? e.data.at : undefined, lines: e.data.lines.map((l: string) => `News${tag}: ${l}`) });
       }
-      if (e.event === "unreachable" && typeof e.data?.message === "string") this.news.push(`News${tag}: ${e.data.message}`);
+      if ((e.event === "unreachable" || e.event === "outdated") && typeof e.data?.message === "string") this.news.push(`News${tag}: ${e.data.message}`);
       if (e.event === "removed") {
         this.news.push(`News: ${e.data?.by ?? "An admin"} removed you from ${where}. You keep your copy to read, but can't write to it any more.`);
         void this.refresh(name);
@@ -1034,7 +1034,7 @@ export class Session {
         title: "Change a role, remove someone, cancel an invite",
         description:
           "For an admin of a context. `set_role`: change a member's role. " +
-          "`remove`: take a member out; every machine stops syncing with them and refuses their later changes, but they keep the copy they already had. " +
+          "`remove`: take a member out; every machine stops syncing with them and refuses their later changes, and the group moves to a new secret they don't have, but they keep the copy they already had. " +
           "`revoke_invite`: cancel a join code.",
         inputSchema: {
           action: z.enum(["set_role", "remove", "revoke_invite"]),
@@ -1346,7 +1346,7 @@ export class Session {
       const group = readGroup(this.dataDir, candidate);
       if (group?.id === welcome.graph.id) name = candidate; // already here: its host syncs it
       else if (!group && !here.includes(candidate)) {
-        if (placeReplica(this.dataDir, candidate, welcome.graph, welcome.changes)) name = candidate;
+        if (placeReplica(this.dataDir, candidate, welcome.graph, welcome.changes, identity.publicKey)) name = candidate;
       }
     }
     if (!name) throw new Error("Couldn't find a free name for this context on this machine.");

@@ -252,7 +252,7 @@ If two machines can't reach each other directly (some networks block it), one of
 
 ## Removing someone
 
-Removing a member stops every other machine syncing with them and refuses their later changes. It can't take back the copy they already have.
+Removing a member stops every other machine syncing with them and refuses their later changes, and the group moves to a new secret they don't have, so they can no longer find it. It can't take back the copy they already have.
 
 ## The Claude Code panel
 

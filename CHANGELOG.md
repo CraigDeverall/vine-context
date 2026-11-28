@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+### Removing someone changes the group secret
+
+Removing a member now moves the group to a new secret the removed member
+doesn't have. The admin's machine logs a `rekey` change with the secret's
+hash, the secret is passed between members over their links, and machines
+stay in the earlier room for up to 30 days so a member who was away is found
+and given the new one.
+
+The link and join handshakes now sign the connection's DTLS fingerprints, so
+someone holding a group secret can't sit between two members and pass their
+proofs along. **Every member needs this version or later:** a machine on an
+earlier vine can't link or join, and is reported as needing an update.
+
+A machine that fetches a context again with its join code (after losing its
+copy) numbers its changes in a new lane, so it can't reuse a number another
+member already holds.
+
 ### Setup for any MCP agent, and docs that start with setup
 
 `vine setup` now prints, for agents other than Claude Code and Codex, the

@@ -2,13 +2,17 @@
 // keep each other in step over the mesh. These run real WebRTC between hosts
 // in one process, with in-process signalling.
 
+import { randomBytes } from "node:crypto";
 import { EventEmitter } from "node:events";
+import { copyFileSync } from "node:fs";
+import { join as joinPath } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadIdentity } from "../src/core/identity.js";
 import { LocalHost } from "../src/host/client.js";
-import { Host, placeReplica, type HostOptions } from "../src/host/host.js";
+import { Host, placeReplica, readGroup, type HostOptions } from "../src/host/host.js";
 import { joinWithCode } from "../src/p2p/join.js";
-import { parseCode } from "../src/p2p/link.js";
+import { b64u, parseCode, unb64u } from "../src/p2p/link.js";
+import { groupLink } from "../src/p2p/mesh.js";
 import { memorySignaller, type SignalFactory } from "../src/p2p/signal.js";
 import { tempDir } from "./helpers.js";
 
@@ -340,6 +344,142 @@ describe("replicated graphs", () => {
     await sleep(600);
     expect(await linked(alice)).toBe(1);
     expect(said.filter((m) => /^no word from/.test(m))).toHaveLength(1);
+  });
+
+  // Quick hellos, so members find each other again fast after a change of rooms.
+  const quick: Partial<HostOptions> = { meshTiming: { helloMs: 300 }, rekeyWaitMs: 200 };
+  const status = (m: Member) => m.local.request<Row>("status");
+  const secretOf = (m: Member) => readGroup(m.dataDir, m.graph)!.secret;
+  const settled = (m: Member, changes: number) => async () => {
+    const s = (await status(m)).secret;
+    return s.changes === changes && s.in_use && s.earlier_rooms === 0;
+  };
+  /** Counts what is said in a group secret's room for a while, as someone holding that secret would hear it. */
+  const overhear = async (m: Member, secret: string, changed: boolean, ms = 1000) => {
+    let heard = 0;
+    const id = readGroup(m.dataDir, m.graph)!.id;
+    const ear = signal(groupLink(id, unb64u(secret), changed), () => heard++);
+    await sleep(ms);
+    ear.close();
+    return heard;
+  };
+
+  it("changes the group secret when someone is removed: the rest move rooms, and the removed member's secret opens nothing", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", {}, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    await waitFor(async () => (await status(bob)).links.filter((l: Row) => l.state === "active").length === 2);
+    const first = secretOf(alice);
+    expect((await status(alice)).secret).toEqual({ changes: 0, in_use: true, earlier_rooms: 0 });
+    expect(await overhear(alice, first, false)).toBeGreaterThan(0);
+
+    await alice.local.request("remove", { name: "carol" });
+    await waitFor(settled(alice, 1));
+    await waitFor(settled(bob, 1));
+    expect(secretOf(alice)).not.toBe(first);
+    expect(secretOf(bob)).toBe(secretOf(alice));
+    // Carol was told she was removed, and was never given the new secret.
+    await waitFor(() => carol.events.some((e) => e.event === "removed"));
+    expect(secretOf(carol)).toBe(first);
+
+    // A secret that isn't the one the log names is ignored, whoever sends it.
+    (bob.host as unknown as { onSecret(s: string, from: string): void }).onSecret(b64u(randomBytes(32)), alice.host.me);
+    await bob.local.request("sync");
+    expect(secretOf(bob)).toBe(secretOf(alice));
+
+    // The two still find each other after a restart, in the new room; nothing is said in the old one.
+    await bob.restart();
+    await alice.call("add_claim", { text: "Written after carol was removed" });
+    await waitFor(has(bob, "Written after carol was removed"));
+    expect((await status(bob)).secret).toEqual({ changes: 1, in_use: true, earlier_rooms: 0 });
+    expect(await overhear(alice, first, false)).toBe(0);
+    expect(await overhear(alice, secretOf(alice), true)).toBeGreaterThan(0);
+    expect(await texts(carol)).not.toContain("Written after carol was removed");
+  });
+
+  it("gives the new secret to a member who was away when it changed", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", {}, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    await waitFor(async () => (await status(alice)).links.filter((l: Row) => l.state === "active").length === 2);
+    const first = secretOf(alice);
+
+    bob.stop();
+    await alice.local.request("remove", { name: "carol" });
+    await alice.call("add_claim", { text: "Written while bob was away" });
+    // Alice has moved, and stays in the earlier room for bob.
+    await waitFor(async () => (await status(alice)).secret.changes === 1);
+    expect((await status(alice)).secret).toEqual({ changes: 1, in_use: true, earlier_rooms: 1 });
+    expect(secretOf(bob)).toBe(first);
+
+    // Bob comes back with the old secret, is found in its room, and gets the log and the new secret.
+    await bob.restart();
+    await waitFor(has(bob, "Written while bob was away"));
+    await waitFor(settled(bob, 1));
+    await waitFor(settled(alice, 1)); // everyone has it now: alice leaves the earlier room
+    expect(secretOf(bob)).toBe(secretOf(alice));
+    carol.stop();
+  });
+
+  it("ends on one secret when two admins remove different people while apart", async () => {
+    const alice = await member("alice", `team${++n}`, tempDir(), quick);
+    const bob = await join(alice, "bob", { role: "admin" }, quick);
+    const carol = await join(alice, "carol", {}, quick);
+    const dave = await join(alice, "dave", {}, quick);
+    await waitFor(async () => (await status(bob)).people.length === 4 && (await status(alice)).people.length === 4);
+
+    await alice.local.request("unshare");
+    await bob.local.request("unshare");
+    await alice.local.request("remove", { name: "carol" });
+    await bob.local.request("remove", { name: "dave" });
+    expect(secretOf(alice)).not.toBe(secretOf(bob));
+
+    // Back together, they meet in the room of the secret both started with. Each one's new secret
+    // was made without knowing of the other's removal, so the later one is changed once more.
+    await alice.local.request("start_sharing");
+    await bob.local.request("start_sharing");
+    await waitFor(settled(alice, 3));
+    await waitFor(settled(bob, 3));
+    expect(secretOf(alice)).toBe(secretOf(bob));
+    for (const m of [alice, bob]) {
+      const people = (await status(m)).people.filter((p: Row) => !p.removed_at).map((p: Row) => p.name);
+      expect(people.sort()).toEqual(["alice", "bob"]);
+    }
+    for (const gone of [carol, dave]) expect([secretOf(alice)]).not.toContain(secretOf(gone));
+    carol.stop();
+    dave.stop();
+  });
+
+  it("numbers a machine's changes in a new lane after it fetches the graph again", async () => {
+    const alice = await member("alice", `team${++n}`);
+    const { code } = await alice.local.request<{ code: string }>("share", {});
+    const lost = tempDir();
+    const bobId = loadIdentity(lost, "bob");
+    const fetch = async (dataDir: string) => {
+      const welcome = await joinWithCode(parseCode(code), loadIdentity(dataDir, "bob"), { signal, ice });
+      expect(placeReplica(dataDir, welcome.graph.name, welcome.graph, welcome.changes, bobId.publicKey)).toBe(true);
+      return member("bob", welcome.graph.name, dataDir);
+    };
+    const before = await fetch(lost);
+    expect(readGroup(lost, before.graph)!.lane).toBeUndefined();
+    await before.call("add_claim", { text: "Bob's first" });
+    await before.call("add_claim", { text: "Bob's second" });
+    await waitFor(has(alice, "Bob's second"));
+    before.stop();
+
+    // Bob's machine loses its copy, keeps its key, and uses its code again.
+    const again = tempDir();
+    copyFileSync(joinPath(lost, "identity.json"), joinPath(again, "identity.json"));
+    const bob = await fetch(again);
+    const lane = readGroup(again, bob.graph)!.lane;
+    expect(lane).toMatch(/^[A-Za-z0-9_-]{12}$/);
+    expect(await texts(bob)).toContain("Bob's second");
+    await bob.call("add_claim", { text: "Bob's third, after fetching again" });
+    await waitFor(has(alice, "Bob's third, after fetching again"));
+    // It didn't take the next number after the ones it was handed: it began again in its lane.
+    const have = (await alice.local.request<Row>("sync")).have;
+    expect(have[bobId.publicKey]).toBe(2);
+    expect(have[`${bobId.publicKey}:${lane}`]).toBe(1);
   });
 
   it("keeps a write that was still held when the host stopped, and sends it on the next start", async () => {
