@@ -6,10 +6,10 @@ import { EventEmitter } from "node:events";
 import { afterAll, describe, expect, it } from "vitest";
 import { loadIdentity } from "../src/core/identity.js";
 import { LocalHost } from "../src/host/client.js";
-import { Host, placeReplica } from "../src/host/host.js";
+import { Host, placeReplica, type HostOptions } from "../src/host/host.js";
 import { joinWithCode } from "../src/p2p/join.js";
 import { parseCode } from "../src/p2p/link.js";
-import { memorySignaller } from "../src/p2p/signal.js";
+import { memorySignaller, type SignalFactory } from "../src/p2p/signal.js";
 import { tempDir } from "./helpers.js";
 
 // Graphs share by default; the test config turns that off for the other tests.
@@ -34,10 +34,10 @@ interface Member {
   stop(): void;
 }
 
-async function member(name: string, graph: string, dataDir = tempDir()): Promise<Member> {
+async function member(name: string, graph: string, dataDir = tempDir(), extra: Partial<HostOptions> = {}): Promise<Member> {
   const m = { name, dataDir, graph, events: [] as { event: string; data: any }[] } as Member;
   const start = async () => {
-    m.host = await Host.start({ dataDir, graph, user: name, signal, ice, holdMs: HOLD, log: process.env.VINE_TEST_LOG ? (msg) => console.log(`${Date.now() % 100000} ${name}: ${msg}`) : undefined });
+    m.host = await Host.start({ dataDir, graph, user: name, signal, ice, holdMs: HOLD, log: process.env.VINE_TEST_LOG ? (msg) => console.log(`${Date.now() % 100000} ${name}: ${msg}`) : undefined, ...extra });
     running.push(m.host);
     m.local = await LocalHost.connect(m.host.socket);
     m.local.on("event", (e) => m.events.push(e));
@@ -56,12 +56,39 @@ async function member(name: string, graph: string, dataDir = tempDir()): Promise
 }
 
 /** Joins `owner`'s graph with a fresh code, as join_graph does. */
-async function join(owner: Member, name: string, opts: { role?: string; label?: string } = {}): Promise<Member> {
+async function join(owner: Member, name: string, opts: { role?: string; label?: string } = {}, extra: Partial<HostOptions> = {}): Promise<Member> {
   const { code } = await owner.local.request<{ code: string }>("share", opts);
   const dataDir = tempDir();
   const welcome = await joinWithCode(parseCode(code), loadIdentity(dataDir, name), { signal, ice, about: { agent: "test-agent", platform: "testOS" } });
   expect(placeReplica(dataDir, welcome.graph.name, welcome.graph, welcome.changes)).toBe(true);
-  return member(name, welcome.graph.name, dataDir);
+  return member(name, welcome.graph.name, dataDir, extra);
+}
+
+/**
+ * A machine that can go silent without closing anything, as one does when it
+ * sleeps or drops off its network: while silent, nothing it sends reaches the
+ * relays or its links, and nothing from the relays reaches it.
+ */
+function silencer() {
+  let silent = false;
+  let mesh: { send?: unknown } | undefined;
+  const gated: SignalFactory = (link, onMessage) => {
+    const s = signal(link, (m) => silent || onMessage(m));
+    return { ...s, send: async (m) => (silent ? false : s.send(m)) };
+  };
+  return {
+    signal: gated,
+    /** Goes silent: the host's links stay open, but none of its frames (pongs included) leave. */
+    silence(host: Host) {
+      silent = true;
+      mesh = (host as unknown as { mesh: { send?: unknown } }).mesh;
+      mesh.send = () => undefined;
+    },
+    wake() {
+      silent = false;
+      delete mesh?.send; // the mesh's own send again
+    },
+  };
 }
 
 const waitFor = async (cond: () => boolean | Promise<boolean>, ms = 20_000) => {
@@ -282,6 +309,37 @@ describe("replicated graphs", () => {
     await expect(joinWithCode(parseCode(second.code), loadIdentity(tempDir(), "carol"), { signal, ice })).resolves.toMatchObject({ role: "admin" });
     // And bob's own code still lets his machine back in.
     await expect(joinWithCode(parseCode(first.code), loadIdentity(bobDir, "bob"), { signal, ice })).resolves.toMatchObject({ graph: { name: alice.graph } });
+  });
+
+  it("drops a link that goes silent without closing, and links and catches up again when the member is back", async () => {
+    const timing = { meshTiming: { pingMs: 100, helloMs: 300 } };
+    const said: string[] = [];
+    const alice = await member("alice", `team${++n}`, tempDir(), { ...timing, log: (m) => said.push(m) });
+    const quiet = silencer();
+    const bob = await join(alice, "bob", {}, { ...timing, signal: quiet.signal });
+    const linked = async (m: Member) => (await m.local.request<Row>("status")).links.filter((l: Row) => l.state === "active").length;
+    await waitFor(async () => (await linked(alice)) === 1 && (await linked(bob)) === 1);
+
+    // Bob stops answering, pings included. Nothing closes, so only the silence can tell alice.
+    quiet.silence(bob.host);
+    await waitFor(async () => (await linked(alice)) === 0);
+    expect(said.filter((m) => /^no word from .* reconnecting$/.test(m))).toHaveLength(1);
+    expect(said.some((m) => /^closing link .*: silent$/.test(m))).toBe(true);
+    expect((await alice.local.request<Row>("status")).people.find((p: Row) => p.name === "bob").online).toBe(false);
+
+    // What alice writes meanwhile has nowhere to go.
+    await alice.call("add_claim", { text: "Written while bob was silent" });
+    await sleep(HOLD * 3);
+    expect(await texts(bob)).not.toContain("Written while bob was silent");
+
+    // Bob is back: the two link again through the room, and bob catches up.
+    quiet.wake();
+    await waitFor(has(bob, "Written while bob was silent"));
+    expect(await linked(alice)).toBe(1);
+    // The new link stays up while pings are answered.
+    await sleep(600);
+    expect(await linked(alice)).toBe(1);
+    expect(said.filter((m) => /^no word from/.test(m))).toHaveLength(1);
   });
 
   it("keeps a write that was still held when the host stopped, and sends it on the next start", async () => {
