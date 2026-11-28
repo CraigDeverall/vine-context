@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### The repo moved to github.com/vine-context/vine-context
+
+The repo now belongs to the vine-context organization. `vine setup` and the
+docs give `claude plugin marketplace add vine-context/vine-context`; the old
+CraigDeverall/vine-context address redirects.
+
 ### A notice when a newer release is out
 
 Vine asks npm's registry for the latest vine-context version, at most once a

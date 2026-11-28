@@ -83,7 +83,7 @@ describe("vine setup", () => {
     const r = await f.run();
     expect(f.ran).toEqual([
       "npm install -g vine-context@0.2.0",
-      "claude plugin marketplace add CraigDeverall/vine-context",
+      "claude plugin marketplace add vine-context/vine-context",
       "claude plugin install vine-context@vine-context",
       "/usr/local/bin/vine autostart on",
     ]);
@@ -165,9 +165,9 @@ describe("vine setup", () => {
     expect(f.cloudflare).toEqual([{ dryRun: true }]);
     expect(r.steps.flatMap((s) => s.commands ?? [])).toEqual([
       "npm install -g vine-context@0.2.0",
-      "claude plugin marketplace add CraigDeverall/vine-context",
+      "claude plugin marketplace add vine-context/vine-context",
       "claude plugin install vine-context@vine-context",
-      "codex plugin marketplace add CraigDeverall/vine-context",
+      "codex plugin marketplace add vine-context/vine-context",
       "codex plugin add vine-context@vine-context",
       "vine autostart on",
     ]);
