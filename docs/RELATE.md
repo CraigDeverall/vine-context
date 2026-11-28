@@ -15,7 +15,7 @@ Back to the [README](../README.md).
 
 ## Mode: directory
 
-Each context is one Relate **directory store**, opened by `@relate/relate` inside a Node process. There is no database server.
+Each context is one Relate **directory store**, opened by `@relate/relate` inside a Node process. There is no database server. The README says [why Relate rather than Neo4j server](../README.md#why-relate-rather-than-neo4j-server).
 
 | Mode | Fit for a shared context |
 |---|---|

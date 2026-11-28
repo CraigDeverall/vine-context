@@ -32,6 +32,7 @@ npx vine-context demo
 | Try it with other people | [Start a group](#start-a-group) |
 | See an example without installing anything | [Look first, with no agent](#look-first-with-no-agent) |
 | See what Relate does here | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
+| Know why it uses Relate and not a Neo4j server | [Why Relate rather than Neo4j server](#why-relate-rather-than-neo4j-server) |
 | Query the example graph yourself | [Where the data lives](#where-the-data-lives) |
 | See what was measured | [What was measured](#what-was-measured), then [docs/MEASURED.md](docs/MEASURED.md) |
 | Know who can read your team's graph | [Who can read it](#who-can-read-it) |
@@ -84,6 +85,18 @@ flowchart LR
 ```
 
 The Relate features in use: an embedded directory store, uniqueness constraints, a vector index and a full-text index, hybrid search (`SEARCH … COMBINE (VECTOR …, FULLTEXT …)`), temporal values with `EXISTS {}` subqueries, pattern comprehensions, and transactions around every read and write. [docs/RELATE.md](docs/RELATE.md) shows where each one is used, with the Cypher.
+
+## Why Relate rather than Neo4j server
+
+Vine Context needs a graph database on every member's machine, not one database that everyone connects to. Relate is made for the first case and a Neo4j server for the second. Both are Neo4j's, and both run Cypher.
+
+- **Relate runs inside the vine process.** It is a library: the host process opens a store with `Database.open(dir)` ([`src/core/graph.ts`](src/core/graph.ts)) and queries it in process. Neo4j is a server that drivers connect to over Bolt ([Relate's comparison](https://relatedb.ai/docs/reference/cypher/differences-from-neo4j)), and it needs a Java Virtual Machine installed before it will run ([Neo4j's requirements](https://neo4j.com/docs/operations-manual/current/installation/requirements/)). With Neo4j, either every member installs and runs a server, or the group shares one, and a shared server is what Vine is built to do without.
+- **Relate installs with npm.** `@relate/relate` is an ordinary dependency, and its native library arrives as a prebuilt package for the platform (macOS, Linux, Windows), with no install script and nothing to compile. So `npx vine-context setup` installs the database along with everything else.
+- **A Relate store is a folder of files.** A directory store is a write-ahead log and Parquet files. Each member has one per context on their own disk, in `graphs/<name>`, so reads and writes need no network. It is also why the example store can be committed to this repo and opened with Relate's CLI.
+- **One writer per store is what Vine has anyway.** Relate allows one writing process per store, and its documentation says it fits a graph that belongs to one application or agent on one machine ([where Relate fits](https://relatedb.ai/docs/concepts/where-relate-fits)). That is each member's copy: one host process owns it, and the copies are kept the same by the log of signed changes, not by the database. What a Neo4j server adds (many clients writing to one database, clustering, graphs larger than memory) is not used here.
+- **The search indexes are in the library.** Relate has a vector index and a full-text index of its own, so hybrid search runs on the member's machine, with no search service. Hybrid search is a preview feature in Relate 1.0, which vine turns on when it loads the library ([`src/core/relate.ts`](src/core/relate.ts)).
+
+**Where a Neo4j server would fit better.** Relate holds the whole graph in memory, and its documentation points to a client/server or clustered database when many processes must write to one store or the data outgrows one machine. A context is small ([Limits](#limits)), and Vine's sharing happens above the database, so neither applies.
 
 ## Set it up
 
