@@ -1,0 +1,129 @@
+name: release
+
+# Releases the version main carries: publishes it to npm, tags the commit
+# (v1.2.3) and makes the GitHub release from that version's changelog section.
+# Started by hand: Actions > release > Run workflow, on main.
+#
+# It changes no file. The version bump and the changelog section land in a
+# pull request first (`npm version patch`); scripts/release-plan.mjs stops the
+# run when this commit can't be released, and says why.
+#
+# npm takes the publish through trusted publishing (OIDC): no token is stored.
+# On npmjs.com the package names this repository, this file (release.yml) and
+# the environment below as its trusted publisher.
+#
+# The embedder packages are not released here: they have their own version
+# (see scripts/embedder-version.mjs).
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: check and pack everything, publish and tag nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One release at a time; a second run waits for the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+    steps:
+      - name: Releases are cut from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error title=Not released::Run this workflow on main, not on $GITHUB_REF_NAME."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          # The tags too: the plan and the version check compare with them.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          # Node 24 brings npm 11: trusted publishing needs npm 11.5.1 or later.
+          node-version: 24
+          package-manager-cache: false
+      - id: plan
+        run: node scripts/release-plan.mjs
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run versions:check
+      # A TURN server (coturn) for test/turn.test.ts, as in ci.yml.
+      - run: |
+          node scripts/turn-server.mjs start
+          echo "VINE_TEST_TURN=127.0.0.1:3478" >> "$GITHUB_ENV"
+      - run: npm test
+      - run: npm run build
+      - run: node dist/cli.js doctor
+      # The package as npm would publish it, installed into an empty folder.
+      - run: node scripts/pack-check.mjs
+      # What npm would upload. Already built, so prepack is skipped.
+      - if: steps.plan.outputs.publish == 'true'
+        run: npm publish --dry-run --ignore-scripts
+      - if: inputs.dry_run
+        run: echo "Dry run of ${{ steps.plan.outputs.version }} passed. Nothing was published or tagged." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish and tag
+    needs: check
+    if: ${{ !inputs.dry_run }}
+    runs-on: ubuntu-latest
+    # npm accepts the publish only from this environment; a required reviewer
+    # on it makes every release wait for an approval.
+    environment: npm
+    permissions:
+      # The tag and the GitHub release.
+      contents: write
+      # The OIDC token npm trusts.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm ci
+      # Again, in case something was released while this job waited for approval.
+      - id: plan
+        run: node scripts/release-plan.mjs --notes "$RUNNER_TEMP/release-notes.md"
+      # prepack builds. Skipped when npm has the version already (a run cut short).
+      - name: Publish to npm
+        if: steps.plan.outputs.publish == 'true'
+        run: npm publish
+      - name: Tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "The GitHub release v$VERSION exists already."
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "vine-context $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+      # The registry lists a version a few minutes before its tarball downloads.
+      - name: Installs from npm
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          for attempt in $(seq 1 30); do
+            if installed=$(npx --yes --prefer-online "vine-context@$VERSION" --version 2> /dev/null) && [ "$installed" = "$VERSION" ]; then
+              echo "vine-context $VERSION installs from npm." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Published, not installable yet::vine-context@$VERSION did not install from npm within 5 minutes. It is published and tagged; try the install again later."
+          exit 1
