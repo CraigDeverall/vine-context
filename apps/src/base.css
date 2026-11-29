@@ -1,3 +1,6 @@
 /* The page around the views: the theme's background edge to edge. */
-html { background: var(--squonk-colors-background-default); min-height: 100%; }
+/* No min-height here: a view reports its height to its host, and one that is
+   never shorter than its frame makes a host that sizes the frame to it grow
+   the frame for ever. The background covers the frame either way. */
+html { background: var(--squonk-colors-background-default); }
 body { padding: var(--squonk-spacing-sm); }

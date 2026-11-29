@@ -125,7 +125,8 @@ function View({ client, tool: { name, args, title, uri }, onMessage }: { client:
           <span>Loading…</span>
         </HStack>
       )}
-      <iframe ref={frame} title={title} sandbox="allow-scripts" style={{ width: "100%", height, border: 0, display: "block" }} />
+      {/* allow="fullscreen": the graph's Full screen button takes the whole window, not just this frame. */}
+      <iframe ref={frame} title={title} sandbox="allow-scripts" allow="fullscreen" style={{ width: "100%", height, border: 0, display: "block" }} />
     </>
   );
 }
