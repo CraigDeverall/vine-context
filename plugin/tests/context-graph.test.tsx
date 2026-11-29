@@ -294,6 +294,9 @@ test('editing the description takes the whole panel; claims show conflicts and h
   expect(await desk.find({ type: 'Text', text: /These can’t both be true/ })).toBeDefined()
   await desk.press({ key: 'keep-c_bob-over-c_cache' })
   expect(prompts.at(-1)).toMatch(/The claims c_bob \("The deploy caused it"\) and c_cache \("The cache caused it"\) contradict each other\. c_bob is the one that's right[\s\S]*withdraw c_cache/)
+  // Or neither: a draft for one new claim that replaces both sides.
+  await desk.press({ key: 'replace-both-c_cache-c_bob' })
+  expect(prompts.at(-1)).toMatch(/^draft: The claims c_cache and c_bob contradict each other, and neither is right as it stands\.[\s\S]*replaces: \[c_cache, c_bob\]\.\nOne said: The cache caused it\nThe other said: The deploy caused it\nNow: $/)
   await desk.press({ key: 'undo-c_held' })
   expect(calls).toContainEqual({ tool: 'withdraw', args: { id: 'x1', undo_only: true } })
 
@@ -316,7 +319,8 @@ test('editing the description takes the whole panel; claims show conflicts and h
 
   // Correct it: started in the prompt box, for the agent to record as a replacement. Withdraw: an admin may, for anyone's.
   await desk.press({ key: 'correct-c_bob' })
-  expect(prompts.at(-1)).toMatch(/^draft: The claim c_bob is wrong or out of date\. Record what's right[\s\S]*replaces: \[c_bob\]\.\nWas: The deploy caused it\nNow: $/)
+  // The replace-both draft from above is still in the box: a new draft goes under what's there.
+  expect(prompts.at(-1)).toMatch(/\nNow:\n\nThe claim c_bob is wrong or out of date\. Record what's right[\s\S]*replaces: \[c_bob\]\.\nWas: The deploy caused it\nNow: $/)
   expect(await desk.find({ key: 'withdraw-c_bob' })).toBeDefined() // still on the claim
   await desk.press({ key: 'withdraw-c_bob' })
   expect(calls).toContainEqual({ tool: 'withdraw', args: { id: 'c_bob' } })

@@ -269,6 +269,10 @@ export const drafts = {
   correct: (claim: GraphNode, context?: string) =>
     `The claim ${claim.key}${context ? ` in the context '${context}'` : ''} is wrong or out of date. Record what's right: paraphrase it as a claim that stands alone, with replaces: [${claim.key}].\n` +
     `Was: ${short(claim.title, 300)}\nNow: `,
+  /** Settling a conflict with neither side: one new claim that replaces both. */
+  replaceBoth: (a: GraphNode, b: GraphNode, context?: string) =>
+    `The claims ${a.key} and ${b.key}${context ? ` in the context '${context}'` : ''} contradict each other, and neither is right as it stands. Record what's right instead: paraphrase it as one claim that stands alone, with replaces: [${a.key}, ${b.key}].\n` +
+    `One said: ${short(a.title, 300)}\nThe other said: ${short(b.title, 300)}\nNow: `,
 }
 
 /** What the agent is asked when the person picks a reply as a question's answer. */
@@ -2115,6 +2119,11 @@ export const register: Register = on => {
                   — or —
                 </Text>
                 {side(y, x)}
+                {canWrite && (
+                  <Box flexDirection="row">
+                    <Button key={`replace-both-${x.key}-${y.key}`} label="✎ Neither: replace both in the chat" variant="secondary" onPress={() => draft($, drafts.replaceBoth(x, y, named), 'new claim')} />
+                  </Box>
+                )}
               </Box>,
               'warning',
             ),

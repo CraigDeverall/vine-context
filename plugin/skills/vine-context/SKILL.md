@@ -142,6 +142,8 @@ contexts on and off. The panel never writes claims itself: its buttons send
 the person's words to you as their message, to record. Besides Answer, those
 are **Correct it** (record a claim with `replaces`), **Keep this one** on a
 conflict (withdraw the other with that reason if you may, else replace it),
+**Neither: replace both** on a conflict (record one claim with `replaces`
+naming both sides),
 **Ask my agent to look into it** on a question, **Catch me up** and **Save
 what this chat learned**. Do what the message asks, then say what you
 recorded.
