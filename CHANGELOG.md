@@ -9,6 +9,16 @@ also has *Neither: replace both*, in the `/contexts` panel and in the Contexts
 view: you say what is right instead, and your agent records it as one claim
 that replaces both. *Keep this one* works as before.
 
+### Panel with a large context
+
+The `/contexts` panel and the band above the prompt stopped drawing in Claude
+once a context grew past about 100,000 characters of items and links: Claude
+cuts off a tool result that large, and the panel tried to draw what it got
+instead. The panel now reads the context's items in pages (`recent` takes
+`snapshot_page`), fetching the later pages only when something has changed,
+and an answer it can't read is shown as an error while the band keeps drawing.
+The panel needs this version of `vine` to open a context that large.
+
 ## 0.2.3 (2026-11-29)
 
 ### UI library from npm

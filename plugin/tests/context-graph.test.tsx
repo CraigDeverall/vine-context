@@ -124,7 +124,11 @@ function engine(on: any, calls: Calls, prompts: string[] = [], state: unknown = 
   on('mcp.call', (_: unknown, e: any) => {
     calls.push({ tool: e.tool, args: e.args })
     if (failing[e.tool]) return { value: { content: [{ type: 'text', text: failing[e.tool] }], isError: true } }
-    if (e.tool === 'recent') return { value: { content: [{ type: 'text', text: JSON.stringify(state) }], isError: false, structuredContent: state } }
+    if (e.tool === 'recent') {
+      // A function answers by the call's arguments, with the result itself (to stand for a host that cut the answer off).
+      if (typeof state === 'function') return { value: state(e.args) }
+      return { value: { content: [{ type: 'text', text: JSON.stringify(state) }], isError: false, structuredContent: state } }
+    }
     if (e.tool === 'context_info') {
       const d = { ...DETAILS, name: e.args.context, in_chat: e.args.context === 'team', writes_here: e.args.context === 'team' }
       return { value: { content: [{ type: 'text', text: JSON.stringify(d) }], isError: false, structuredContent: d } }
@@ -831,4 +835,60 @@ test('with many members, the header names you and who is online first, and the r
   expect((await desk.find({ key: 'who-more' }))?.text).toBe('+14 more')
   await desk.press({ key: 'who-more' })
   expect((await desk.find({ key: 'tab-people' }))?.props.variant).toBe('primary')
+})
+
+/** A server that gives the snapshot in pages of two items, then its links, as `recent` does with `snapshot_page`. */
+function paged(stampOf: () => string) {
+  const { nodes, edges, truncated } = ACTIVITY.snapshot
+  const pages = [...Array.from({ length: Math.ceil(nodes.length / 2) }, (_, i) => ({ nodes: nodes.slice(i * 2, i * 2 + 2), edges: [] as typeof edges })), { nodes: [], edges }]
+  return (args: any) => {
+    const body = (v: unknown) => ({ content: [{ type: 'text', text: JSON.stringify(v) }], isError: false, structuredContent: v })
+    if (!args.snapshot) return body({ ...ACTIVITY, snapshot: undefined })
+    const page = { ...pages[args.snapshot_page]!, truncated, page: args.snapshot_page, pages: pages.length, stamp: stampOf() }
+    return body(args.snapshot_page === 0 ? { ...ACTIVITY, snapshot: page } : { context: 'team', snapshot: page })
+  }
+}
+
+test('a snapshot that comes in pages is put together, and its other pages are fetched again only when it changes', async ($, on) => {
+  const calls: Calls = []
+  let stamp = 's1'
+  engine(on, calls, [], paged(() => stamp))
+  await $.session.start(START)
+  await $.command.run(RUN)
+  // The pages after the first: page 0 rides with every poll.
+  const pages = () => calls.filter(c => c.tool === 'recent' && c.args.snapshot_page > 0).map(c => c.args.snapshot_page)
+  expect(pages()).toEqual([1, 2, 3, 4, 5])
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  // Items from the first page and the last, and the links from the page after them, all reached the panel.
+  await pane.press({ key: 'tab-questions' })
+  expect(await pane.find({ type: 'Text', text: /Which day is the team lunch\?/ })).toBeDefined()
+  await pane.press({ key: 'tab-claims' })
+  expect(await pane.find({ type: 'Text', text: /Mine, still held/ })).toBeDefined()
+  expect(await pane.find({ type: 'Text', text: /The outage lasted 6 minutes/ })).toBeDefined()
+  // Unchanged: opening it again reads page 0 alone.
+  calls.length = 0
+  await $.command.run(RUN)
+  expect(calls.some(c => c.tool === 'recent' && c.args.snapshot_page === 0)).toBe(true)
+  expect(pages()).toEqual([])
+  // Changed: every page again.
+  stamp = 's2'
+  calls.length = 0
+  await $.command.run(RUN)
+  expect(pages()).toEqual([1, 2, 3, 4, 5])
+  await pane.unmount()
+})
+
+test('an answer the app cut off is an error in the panel, and the band and the panel still draw', async ($, on) => {
+  const calls: Calls = []
+  const cut = { content: [{ type: 'text', text: 'Error: result (111,037 characters) exceeds maximum allowed tokens. Output has been saved to a file.' }], isError: false }
+  engine(on, calls, [], (args: any) => (args.snapshot ? cut : { content: [{ type: 'text', text: JSON.stringify(ACTIVITY) }], isError: false, structuredContent: { ...ACTIVITY, snapshot: undefined } }))
+  await $.session.start(START)
+  await $.command.run(RUN)
+  const band = await $.ui.mount({ ...BAND, surface: 'desktop' })
+  expect((await band.find({ key: 'band-contexts' }))?.text).toBe('team')
+  await band.unmount()
+  const pane = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect(await pane.find({ type: 'Text', text: /couldn’t be read here/ })).toBeDefined()
+  expect(await pane.find({ key: 'tab-overview' })).toBeDefined()
+  await pane.unmount()
 })

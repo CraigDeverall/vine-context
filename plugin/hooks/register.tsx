@@ -293,6 +293,8 @@ let loading: { cancel(): void } | undefined
 let seen: Set<string> | undefined
 let seenDigest: string | undefined
 let wantSnapshot = false
+/** The last snapshot read whole, by context and stamp: its other pages aren't fetched again until it changes. */
+let held: { context: string; stamp: string; snapshot: NonNullable<Activity['snapshot']> } | undefined
 /** How many times in a row the server hasn't answered: after a few, the band stops saying "loading". */
 let failures = 0
 const GIVE_UP_AFTER = 3
@@ -357,10 +359,57 @@ function loaded() {
   loading = undefined
 }
 
+/**
+ * Whether the server's answer is an activity (or "no context"), not something
+ * else in its place: a host that caps a result's size hands back a note about
+ * the cut instead, and drawing that would take the band and the panel down.
+ */
+export function isActivity(r: unknown): r is Activity | { context: null; your_contexts: string[] } {
+  if (!r || typeof r !== 'object') return false
+  const a = r as Partial<Activity> & { context?: unknown }
+  if (a.context === null) return Array.isArray(a.your_contexts)
+  return typeof a.context === 'string' && Array.isArray(a.recent) && Array.isArray(a.contexts) && Array.isArray(a.people)
+}
+
+const UNREADABLE = 'The vine-context server’s answer couldn’t be read here: it may be too large for this app. Update vine (npm i -g vine-context), then start a new chat.'
+
+type Page = NonNullable<Activity['snapshot']> & { page?: number; pages?: number; stamp?: string }
+
+/**
+ * The context's activity, with its snapshot when the panel is open. The
+ * snapshot comes in pages, since the app cuts off a large result: page 0
+ * rides with the activity, and the rest are fetched only when the snapshot
+ * has changed since the one held. An older server ignores `snapshot_page`
+ * and answers with the whole snapshot, which is used as it is.
+ */
+async function fetchActivity($: Engine, which: string | null): Promise<Activity | { context: null; your_contexts: string[] }> {
+  const where = which ? { context: which } : {}
+  const r = await call($, 'recent', { activity: true, limit: 40, snapshot: wantSnapshot, ...(wantSnapshot ? { snapshot_page: 0 } : {}), ...where })
+  if (!isActivity(r)) throw new Error(UNREADABLE)
+  if (r.context === null) return r
+  const first = r.snapshot as Page | undefined
+  if (!first || first.pages === undefined || first.stamp === undefined) return r
+  if (held && held.context === r.context && held.stamp === first.stamp) return { ...r, snapshot: held.snapshot }
+  const nodes = [...first.nodes]
+  const edges = [...first.edges]
+  for (let page = 1; page < first.pages; page++) {
+    const more = (await call($, 'recent', { activity: true, snapshot: true, snapshot_page: page, context: r.context })) as { snapshot?: Page } | undefined
+    const p = more && typeof more === 'object' ? more.snapshot : undefined
+    if (!p || !Array.isArray(p.nodes) || !Array.isArray(p.edges)) throw new Error(UNREADABLE)
+    // It changed between pages: keep what the panel shows, and the next poll reads it afresh.
+    if (p.stamp !== first.stamp) return { ...r, snapshot: held?.context === r.context ? held.snapshot : undefined }
+    nodes.push(...p.nodes)
+    edges.push(...p.edges)
+  }
+  const snapshot = { nodes, edges, truncated: first.truncated }
+  held = { context: r.context, stamp: first.stamp, snapshot }
+  return { ...r, snapshot }
+}
+
 async function refresh($: Engine) {
   try {
     const which = await read($, viewing)
-    const r = (await call($, 'recent', { activity: true, limit: 40, snapshot: wantSnapshot, ...(which ? { context: which } : {}) })) as Activity | { context: null; your_contexts: string[] }
+    const r = await fetchActivity($, which)
     loaded()
     failures = 0
     if (errorFromPoll) await clearError($)
@@ -546,6 +595,9 @@ export const register: Register = on => {
     poll?.cancel()
     loading?.cancel()
     seen = undefined
+    held = undefined
+    // A value kept from before a reload that isn't an activity (an earlier version stored a cut-off answer) would stop the band drawing.
+    await update($, activity, (v: Activity | null): Activity | null => (isActivity(v) && v.context !== null ? v : null))
     failures = 0
     await clearError($) // a reload forgets where the last error came from, so it starts clear
     await update($, tick, () => 0)
