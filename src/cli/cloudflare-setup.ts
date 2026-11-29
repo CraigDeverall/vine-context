@@ -15,7 +15,7 @@ import { spawn } from "node:child_process";
 import { hostname } from "node:os";
 import type { Prompter } from "./prompt.js";
 
-export interface CloudflareSetupOptions {
+interface CloudflareSetupOptions {
   dataDir: string;
   prompt: Prompter;
   say(line: string): void;
@@ -46,7 +46,7 @@ export interface CloudflareSetupResult {
 }
 
 /** Opens a URL in the person's browser, best effort. Always prints it too. */
-export function openUrl(url: string): void {
+function openUrl(url: string): void {
   const cmd = process.platform === "darwin" ? "open" : process.platform === "win32" ? "cmd" : "xdg-open";
   const args = process.platform === "win32" ? ["/c", "start", "", url] : [url];
   try {

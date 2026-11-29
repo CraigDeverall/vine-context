@@ -18,7 +18,7 @@ import { loadRelate, type Connection, type RelateModule } from "./relate.js";
 import { toJson } from "./values.js";
 
 /** What the catalogue knows about one context on this machine. */
-export interface ContextCard {
+interface ContextCard {
   name: string;
   /** The context's id (the same on every member's machine); null before its log has a create. */
   id: string | null;
@@ -30,7 +30,7 @@ export interface ContextCard {
   last_change_at: string | null;
 }
 
-export interface ContextHit extends ContextCard {
+interface ContextHit extends ContextCard {
   score: number;
 }
 

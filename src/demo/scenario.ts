@@ -212,7 +212,7 @@ export const STEPS: Step[] = [
 export const storyTime = (s: Step): string => `2026-11-${String(s.day).padStart(2, "0")}T${s.time}:00.000Z`;
 
 /** Fills in "@name" references from the ids of earlier steps. */
-export function resolveArgs(args: Record<string, unknown>, ids: Map<string, string>): Record<string, unknown> {
+function resolveArgs(args: Record<string, unknown>, ids: Map<string, string>): Record<string, unknown> {
   const one = (v: unknown): unknown => {
     if (typeof v === "string" && v.startsWith("@")) {
       const id = ids.get(v.slice(1));

@@ -8,7 +8,7 @@ import { setHostLook } from "./theme";
 type CallResult = { content?: { type: string; text?: string }[]; structuredContent?: unknown; isError?: boolean };
 
 /** A tool result's data: its structured content, else its text parsed as JSON, else the text. */
-export function resultData(r: CallResult): unknown {
+function resultData(r: CallResult): unknown {
   if (r.structuredContent !== undefined) return r.structuredContent;
   const t = r.content?.find((c) => c.type === "text")?.text ?? "";
   try {

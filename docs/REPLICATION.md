@@ -323,9 +323,9 @@ What keeps the mesh connected, and makes a failure visible:
 | A member who is found but can't be connected to | `test/unreachable.test.ts` |
 | The real public relays, with the built CLI: three members, the creator offline | `scripts/relay-check.mjs` (run by hand, not in CI) |
 
-Not written: the run of many replicas with random writes, random disconnects
-and random delivery order. The three-copy test and the any-order tests above
-cover parts of it.
+The run of many replicas with random writes and random disconnects is
+`scripts/bench-churn.ts` (`npm run bench:churn`, run by hand, not in CI); its
+results are in [MEASURED.md](MEASURED.md).
 
 ## 10. Known limits
 
@@ -342,7 +342,6 @@ cover parts of it.
 - **A join isn't retried.** While the inviting machine is offline, the
   newcomer's agent is told to ask the person to try again later.
 - **Autostart is macOS only** (section 8).
-- **The randomised many-replica test isn't written** (section 9).
 
 ## 11. Contexts, descriptions and the sync digest
 

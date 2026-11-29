@@ -59,7 +59,7 @@ function write(dataDir: string, k: Kept) {
   }
 }
 
-export interface UpdateOptions {
+interface UpdateOptions {
   dataDir: string;
   /** The version running. */
   current: string;

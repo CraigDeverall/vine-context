@@ -18,7 +18,7 @@ export interface Signaller {
 
 export type SignalFactory = (link: Link, onMessage: (m: any) => void) => Signaller;
 
-export const DEFAULT_RELAYS = [
+const DEFAULT_RELAYS = [
   "wss://relay.primal.net",
   "wss://offchain.pub",
   "wss://relay.snort.social",

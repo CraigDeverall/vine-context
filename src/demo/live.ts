@@ -38,7 +38,7 @@ export interface Member {
   call<T = Record<string, any>>(tool: string, args?: Record<string, unknown>): Promise<T>;
 }
 
-export interface DemoOptions {
+interface DemoOptions {
   /** Pause between steps of the story. */
   paceMs?: number;
   /** How long each write is held for undo before it is sent (normally 10 s). */
@@ -60,10 +60,6 @@ export interface Demo {
   /** Resolves when the whole story has played and reached every member. */
   story: Promise<void>;
   stop(): Promise<void>;
-}
-
-export interface Narration {
-  step(step: Step, index: number, total: number): void;
 }
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));

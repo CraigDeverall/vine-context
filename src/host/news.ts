@@ -12,7 +12,7 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
-export interface NewsEntry {
+interface NewsEntry {
   at: string;
   lines: string[];
 }
@@ -50,7 +50,7 @@ export function appendNews(dataDir: string, graph: string, entry: NewsEntry): vo
 }
 
 /** What a chat has been told so far. */
-export interface ChatMarks {
+interface ChatMarks {
   /** Per context: the `at` of the newest news entry its agent was given. */
   seen: Record<string, string>;
   /** The contexts whose purpose its agent has been told (by the hook). */

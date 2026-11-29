@@ -21,7 +21,7 @@ import type { Caller, Graph } from "../core/graph.js";
 const MAX_LINES = 12;
 const MAX_OVERLAP_CHECKS = 40;
 
-export interface DigestContext {
+interface DigestContext {
   graph: Graph;
   me: string;
   name(key: string): string;

@@ -19,7 +19,7 @@ export const CLOUDFLARE_TOKENS_PAGE = "https://dash.cloudflare.com/profile/api-t
 /** How long minted credentials last (seconds). */
 export const CREDENTIAL_TTL = 12 * 3600;
 
-export type Fetch = typeof fetch;
+type Fetch = typeof fetch;
 
 export interface MintedTurn {
   servers: IceServer[];
@@ -90,20 +90,6 @@ export async function mintCredentials(keyId: string, secret: string, opts: { ttl
   const servers = pickServers(urls, turn.username, turn.credential);
   if (!servers.length) throw new Error("Cloudflare's answer had no TURN server Vine can use.");
   return { servers, username: turn.username, expiresAt: now() + ttl * 1000, urls };
-}
-
-/** Revokes one minted credential (best effort; they expire anyway). */
-export async function revokeCredentials(keyId: string, secret: string, username: string, f: Fetch = fetch): Promise<boolean> {
-  try {
-    const r = await f(`${CLOUDFLARE_RTC}/turn/keys/${encodeURIComponent(keyId)}/credentials/${encodeURIComponent(username)}/revoke`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${secret}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    return r.ok;
-  } catch {
-    return false;
-  }
 }
 
 /** Creates a TURN key on the person's account with an API token. The token is used once and not kept. */

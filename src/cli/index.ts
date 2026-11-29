@@ -19,7 +19,7 @@ Commands:
   up                                  Start the host of every context on this machine that is sharing (in the background)
   autostart on|off                    Run \`vine up\` at login (macOS), so your contexts sync after a reboot
   demo [--pace SECONDS] [--join] [--port N] [--no-open] [--verbose]
-                                      Three members in one process replay the example, syncing peer to peer (nothing of yours changes; --join lets your agent join)
+                                      Four members in one process replay the example, syncing peer to peer (nothing of yours changes; --join lets your agent join)
   example [DIR]                       Copy the example Relate store to DIR (default ./vine-entry), to open with Relate's own CLI
   ui [--context NAME] [--port N] [--open]
                                       Show the console and explorer in a browser

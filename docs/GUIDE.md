@@ -231,7 +231,7 @@ After that it can only be *withdrawn*, which keeps it in everyone's history.
 
 - Sharing is on by default and survives restarts. *"Stop sharing"* takes a context offline until you share again. Your copy keeps working.
 - Each context's host runs while an agent uses it. To keep contexts syncing without an agent open, and after a reboot, run `vine autostart on` (macOS only for now).
-- `vine status --graph <name>` shows the members, the live links to them, and whether the signalling relays are reachable.
+- `vine status --context <name>` shows the members, the live links to them, and whether the signalling relays are reachable.
 - If two machines can't reach each other directly (some networks block it), set a TURN server: see [Strict networks](#turn-and-stun-on-strict-networks).
 
 ## TURN and STUN on strict networks
@@ -285,8 +285,12 @@ The panel never writes a claim or question itself: your agent does, from what yo
 | `vine demo` | Four members in one process replay the example, syncing peer to peer; `--join` lets your agent join as a fifth |
 | `vine example [DIR]` | Copy the example Relate store to a folder, to open with Relate's own CLI |
 | `vine mcp` | Run the MCP server (your agent starts this) |
+| `vine hook session-start \| prompt` | What an agent's hook runs (the plugin starts this) |
+| `vine host [stop]` | Run a context's host in the foreground, or stop it |
+| `vine up` | Start the host of every context on this machine that is sharing |
+| `vine ui` | Show the console and explorer in a browser |
 | `vine doctor` | Check Node, Relate, WebRTC, the model, the data directory, the network (does it need TURN?) and the TURN server |
-| `vine status --graph <name>` | Members, live links and relay reachability for one context |
+| `vine status --context <name>` | Members, live links and relay reachability for one context |
 | `vine whoami` | Your name and key |
 | `vine turn set \| show \| test \| clear` | Set (`--provider cloudflare`, or a server of your own), show, check or remove a TURN server ([strict networks](#turn-and-stun-on-strict-networks)) |
 | `vine autostart on` | Keep contexts syncing after login (macOS) |
@@ -302,7 +306,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | Command | Options |
 |---|---|
 | `vine setup` | `--yes` takes the default answer to every question (secrets are still typed, unseen) · `--agent claude,codex` or `none` picks which agents get the plugin (default: those found) · `--turn cloudflare`, `custom` or `none` instead of asking · `--json` prints the results as JSON · `--dry-run` runs only the read-only checks and prints what it would do |
-| `vine demo` | `--pace SECONDS` between steps (default 4; `0` plays it all at once) · `--join` meets through the public Nostr relays and prints a join code for your own agent · `--port N` for the browser page · `--no-open` doesn't open the browser · `--verbose` |
+| `vine demo` | `--pace SECONDS` between steps (default 3; `0` plays it all at once) · `--join` meets through the public Nostr relays and prints a join code for your own agent · `--port N` for the browser page · `--no-open` doesn't open the browser · `--verbose` |
 
 **Environment variables**
 

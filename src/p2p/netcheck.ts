@@ -58,7 +58,7 @@ export function stunTarget(url: string): { host: string; port: number } | undefi
   return m ? { host: m[1]!, port: m[2] ? Number(m[2]) : 3478 } : undefined;
 }
 
-export interface StunAnswer {
+interface StunAnswer {
   server: string;
   address?: string;
   port?: number;
@@ -111,7 +111,7 @@ export function probeStun(servers: string[] = DEFAULT_STUN, timeoutMs = 3000): P
   });
 }
 
-export interface RelayAnswer {
+interface RelayAnswer {
   relay: string;
   ok: boolean;
   ms?: number;
@@ -119,7 +119,7 @@ export interface RelayAnswer {
 }
 
 /** Opens a WebSocket to each relay, and closes it. */
-export function probeRelays(relays: string[] = relayList(), timeoutMs = 5000): Promise<RelayAnswer[]> {
+function probeRelays(relays: string[] = relayList(), timeoutMs = 5000): Promise<RelayAnswer[]> {
   return Promise.all(
     relays.map(
       (relay) =>
@@ -151,7 +151,7 @@ export function probeRelays(relays: string[] = relayList(), timeoutMs = 5000): P
   );
 }
 
-export type NatVerdict = "direct" | "public" | "symmetric" | "udp-blocked" | "unknown";
+type NatVerdict = "direct" | "public" | "symmetric" | "udp-blocked" | "unknown";
 
 export interface NetCheck {
   stun: StunAnswer[];

@@ -20,7 +20,7 @@ import { packageInfo } from "../core/package-root.js";
 import type { Prompter } from "./prompt.js";
 
 export type Agent = "claude" | "codex";
-export type TurnChoice = "cloudflare" | "custom" | "none";
+type TurnChoice = "cloudflare" | "custom" | "none";
 
 export interface SetupOptions {
   yes?: boolean;
@@ -31,9 +31,9 @@ export interface SetupOptions {
   dryRun?: boolean;
 }
 
-export type StepStatus = "ok" | "done" | "would" | "skipped" | "warn" | "failed";
+type StepStatus = "ok" | "done" | "would" | "skipped" | "warn" | "failed";
 
-export interface StepResult {
+interface StepResult {
   step: string;
   status: StepStatus;
   detail: string;
@@ -86,7 +86,7 @@ export function older(a: string, b: string): boolean {
 }
 
 /** Where the guide lists the lines to paste for each agent. */
-export const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main/docs/GUIDE.md#other-mcp-agents";
+const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main/docs/GUIDE.md#other-mcp-agents";
 
 /**
  * What to tell someone whose agent isn't Claude Code or Codex: the command an
@@ -94,7 +94,7 @@ export const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/bl
  * uses vine's full path when known, because an app started from the Dock or
  * the Start menu often can't see the shell's PATH.
  */
-export function otherAgentLines(vine: string | undefined): string[] {
+function otherAgentLines(vine: string | undefined): string[] {
   const command = vine ?? "vine";
   const entry = JSON.stringify({ mcpServers: { "vine-context": { command, args: ["mcp"] } } }, null, 2);
   return [
@@ -107,8 +107,8 @@ export function otherAgentLines(vine: string | undefined): string[] {
   ];
 }
 
-export const MARKETPLACE = "vine-context/vine-context";
-export const PLUGIN = "vine-context@vine-context";
+const MARKETPLACE = "vine-context/vine-context";
+const PLUGIN = "vine-context@vine-context";
 
 const AGENTS: Record<Agent, { title: string; marketplaceList: string[]; marketplaceAdd: string[]; pluginList: string[]; install: string[]; installed(out: string): boolean; hasMarket(out: string): boolean }> = {
   claude: {
@@ -335,7 +335,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
 }
 
 /** Real dependencies. */
-export async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
+async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
   const [{ defaultDataDir }, identity, ice, { existsSync }, { homedir }, { join, delimiter }] = await Promise.all([
     import("../core/graph.js"),
     import("../core/identity.js"),
@@ -414,7 +414,7 @@ export async function realDeps(o: SetupOptions, prompt: Prompter): Promise<Setup
   };
 }
 
-export const SETUP_USAGE = `Usage: vine setup [--yes] [--agent claude|codex|none] [--turn cloudflare|custom|none] [--json] [--dry-run]
+const SETUP_USAGE = `Usage: vine setup [--yes] [--agent claude|codex|none] [--turn cloudflare|custom|none] [--json] [--dry-run]
   (or, before vine is installed: npx vine-context setup)
 
 Sets this machine up for Vine Context, and repairs it when run again:

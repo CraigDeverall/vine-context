@@ -45,15 +45,15 @@ export interface Invite {
   revoked?: { at: string; reason: string };
 }
 
-export type InviteState = "open" | "used" | "expired" | "revoked";
+type InviteState = "open" | "used" | "expired" | "revoked";
 
-export const DEFAULT_INVITE_HOURS = 24;
+const DEFAULT_INVITE_HOURS = 24;
 const MAX_LIVE_INVITES = 50;
 const KEEP_DEAD_MS = 7 * 24 * 3600_000;
 
 export const inviteLink = (i: Invite): Link => ({ room: i.room, secret: unb64u(i.secret) });
 
-export function inviteState(i: Invite, now = Date.now()): InviteState {
+function inviteState(i: Invite, now = Date.now()): InviteState {
   if (i.revoked) return "revoked";
   if (i.bound) return "used";
   return Date.parse(i.expires_at) <= now ? "expired" : "open";

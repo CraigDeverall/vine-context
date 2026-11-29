@@ -65,7 +65,7 @@ const login = (): string | undefined => {
   }
 };
 
-export const systemProbes: NameProbes = {
+const systemProbes: NameProbes = {
   git: () => run("git", ["config", "--global", "user.name"]),
   os: () => {
     if (platform() === "darwin") return run("id", ["-F"]);

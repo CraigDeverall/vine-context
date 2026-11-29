@@ -11,7 +11,7 @@ import { SquonkThemeProvider } from "@squonkstack/ui/theme-provider";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /** The part of an MCP Apps host context the theme reads. */
-export interface HostLook {
+interface HostLook {
   theme?: "light" | "dark";
   styles?: { variables?: Record<string, string | undefined> };
 }

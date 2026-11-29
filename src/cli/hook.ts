@@ -26,9 +26,9 @@ import { defaultDataDir } from "../core/paths.js";
 import { chatMarks, markSeen, unseenNews, updateChatMarks } from "../host/news.js";
 import { chatIdFromEnv, chatLink, folderLink, resolveRef, type Ref } from "../mcp/links.js";
 
-export type HookEvent = "session-start" | "prompt";
+type HookEvent = "session-start" | "prompt";
 
-export interface HookOptions {
+interface HookOptions {
   event: HookEvent;
   /** The hook's stdin, parsed: field names differ by agent, so several are read. */
   input: Record<string, unknown>;
