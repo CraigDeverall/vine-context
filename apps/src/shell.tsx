@@ -125,7 +125,8 @@ function View({ client, tool: { name, args, title, uri }, onMessage }: { client:
         </HStack>
       )}
       {/* Out of sight until it has its data: the view draws a loading line of its own meanwhile, which under this one read as loading twice. */}
-      <iframe ref={frame} title={title} sandbox="allow-scripts" style={{ width: "100%", height: ready || error ? height : 0, visibility: ready || error ? "visible" : "hidden", border: 0, display: "block" }} />
+      {/* allow="fullscreen": the graph's Full screen button takes the whole window, not just this frame. */}
+      <iframe ref={frame} title={title} sandbox="allow-scripts" allow="fullscreen" style={{ width: "100%", height: ready || error ? height : 0, visibility: ready || error ? "visible" : "hidden", border: 0, display: "block" }} />
     </>
   );
 }
