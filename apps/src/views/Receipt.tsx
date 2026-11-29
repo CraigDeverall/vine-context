@@ -130,8 +130,8 @@ export function Receipt({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
                 <LinkButton  onClick={() => open("explorer")}>
                   Explore graph
                 </LinkButton>
-                <LinkButton  onClick={() => open("console")}>
-                  Console
+                <LinkButton  onClick={() => open("contexts")}>
+                  Open context
                 </LinkButton>
               </HStack>
             )}

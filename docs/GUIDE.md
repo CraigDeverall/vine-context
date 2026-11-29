@@ -165,11 +165,11 @@ The key's secret is kept only in the macOS Keychain, or the Linux secret service
 
 ## Where the views show
 
-There are four views: the sharing console, the graph explorer, a receipt (with *Undo*) after each write, and conflicts. Agents that support MCP Apps show them in the chat.
+There are four views: the contexts panel, the graph explorer, a receipt (with *Undo*) after each write, and conflicts. The contexts panel holds everything about a context, connection details included (its *Settings* tab, which is where `console` opens). Agents that support MCP Apps show them in the chat.
 
 | Agent | Views |
 |---|---|
-| Claude (Claude Code desktop and Claude desktop) | In the chat. The console can stay open beside it, and a receipt's *Explore graph* and *Console* buttons open those panels |
+| Claude (Claude Code desktop and Claude desktop) | In the chat. The contexts panel can stay open beside it, and a receipt's *Explore graph* and *Open context* buttons open those panels |
 | Codex app (in the ChatGPT desktop app) | In the chat, with a button to expand to full screen |
 | Codex CLI and other terminal agents | None in the terminal. Ask for the *browser view*: the same views on 127.0.0.1, behind a one-time token |
 
@@ -179,9 +179,9 @@ There are four views: the sharing console, the graph explorer, a receipt (with *
 
    `Join my context graph: /vine-context:join vine1_…`
 
-   Send it privately, to that one person. Others see you by your git name until you change it (*"set my name to …"*, or *Change* in the console).
+   Send it privately, to that one person. Others see you by your git name until you change it (*"set my name to …"*, or *Rename* by your name on the contexts panel’s *People* tab).
 2. **Them:** run that command, or paste the code into their agent, while your machine is online (it answers the code). They are in straight away, with a full copy, and their agent gives them a briefing: what the context holds, the open questions, the conflicts, the latest.
-3. **Everyone in the context is told** who joined, on their agent's next action: name, role, which invite, who let them in, key fingerprint, agent and version, operating system. The console's *People* list shows the same. If it isn't who you expected, remove them (*"remove sam"*, or *Remove* in the console).
+3. **Everyone in the context is told** who joined, on their agent's next action: name, role, which invite, who let them in, key fingerprint, agent and version, operating system. The contexts panel's *People* tab shows the same. If it isn't who you expected, remove them (*"remove sam"*, or *Remove* on that tab).
 
 From then on everyone works on their own copy, limited by their role. The role is contributor unless you say otherwise (*"invite Sam as a reader"*). Whatever anyone writes reaches the others the next time their machines are both online, directly or through any other member.
 
@@ -192,7 +192,7 @@ Each code is for one person's machine.
 - Whoever uses it first is let in. Anyone else who uses it is turned away, and told to warn you that it may have leaked.
 - There is no approval step: the single-use code is the credential, so send it privately.
 - An unused code expires after 24 hours (*"invite Sam, valid for a week"* changes that).
-- The console and `sharing` (action `status`) list the invites. *Cancel*, or `manage_member` with `revoke_invite`, stops one working.
+- The contexts panel’s *People* tab and `sharing` (action `status`) list the invites. *Cancel*, or `manage_member` with `revoke_invite`, stops one working.
 - A code isn't needed again. A joined context is on the member's machine, so *"use the incident-42 context"* brings it back in any later chat.
 
 ## A chat's contexts
@@ -241,7 +241,7 @@ If two machines can't reach each other directly (some networks block it), one of
 - `vine turn set --provider cloudflare` sets up Cloudflare Realtime TURN with a key on your account (`--key-id ID` to paste a key you made, or `--account ID` to have Vine create one with an API token). `vine turn show` names the provider and says until when the current credentials are valid.
 - `vine turn set turn.example.org --user sam` asks for the password in the terminal and keeps it in a file only you can read (`--store keychain` uses the macOS Keychain or the Linux secret service; `--store env` keeps nothing and reads `VINE_TURN_PASSWORD`). `--tcp` and `--tls` pick how the server is reached.
 - `vine turn show`, `vine turn test` and `vine turn clear` show, check and remove it; `vine doctor` checks it too.
-- It applies to every context on the machine from the next connection on, with nothing to restart. `vine status` and the console say which links are direct and which are relayed.
+- It applies to every context on the machine from the next connection on, with nothing to restart. `vine status` and the contexts panel’s *Settings* tab (under *Connection*) say which links are direct and which are relayed.
 - An agent can set the server and username (`turn_server`) but never takes the password: it's read from `VINE_TURN_PASSWORD`, or you run `vine turn set` yourself.
 
 **STUN servers.** To find a route between two machines, Vine asks public STUN servers for each machine's public address: by default `stun.l.google.com:19302` and `stun.cloudflare.com:3478`. Those servers see your public IP address, nothing else. To use your own, or none, set `VINE_ICE` where vine runs (for Claude Code, in the environment it starts with), then stop each running context's host (`vine host stop --context NAME`) so it picks it up:

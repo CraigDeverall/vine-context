@@ -16,6 +16,7 @@ import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { ExploreIcon, HelpIcon, QuoteIcon, ReplyIcon, SearchIcon, UserIcon } from "@squonkstack/ui/icon";
 import { LinkButton } from "../linkbutton";
+import type { Panel } from "../panel";
 import {
   NetworkGraph,
   NetworkGraphLegend,
@@ -107,7 +108,7 @@ const LINK_STYLE: Record<string, { tone?: string; variant?: "solid" | "dashed"; 
 
 const struck = { textDecoration: "line-through" } as const;
 
-export function Explorer({ b }: { b: Bridge }) {
+export function Explorer({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
   const [snap, setSnap] = useState(b.data as Snapshot | undefined);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string>();
@@ -211,6 +212,7 @@ export function Explorer({ b }: { b: Bridge }) {
             Back to now
           </Button>
         )}
+        {open && <Button onClick={() => open("contexts")}>Open context</Button>}
       </HStack>
       {range && range.max > range.min && (
         <HStack gap="sm" align="center">

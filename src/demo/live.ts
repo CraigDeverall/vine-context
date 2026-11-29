@@ -26,7 +26,7 @@ import { CAST, CREATOR, GRAPH_DESCRIPTION, GRAPH_NAME, NAMES, playScenario, STEP
 
 export { NAMES, type Name };
 
-/** What each member's install says about itself, as the console shows it. All four run on this machine. */
+/** What each member's install says about itself, as the contexts panel shows it. All four run on this machine. */
 const ABOUT = Object.fromEntries(CAST.map((c) => [c.name, { agent: c.agent, platform: `${process.platform} ${process.arch}` }])) as Record<Name, { agent: string; platform: string }>;
 const DIR = Object.fromEntries(CAST.map((c) => [c.name, c.dir])) as Record<Name, string>;
 

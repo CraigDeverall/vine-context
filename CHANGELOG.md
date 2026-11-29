@@ -19,6 +19,17 @@ instead. The panel now reads the context's items in pages (`recent` takes
 and an answer it can't read is shown as an error while the band keeps drawing.
 The panel needs this version of `vine` to open a context that large.
 
+### Console folded into the Contexts view
+
+The console was a view of its own that repeated the Contexts view's people,
+join codes and sharing, with no way from it to the rest of a context. It is
+now a *Connection* section on the Contexts view's *Settings* tab: each
+signalling relay and whether it is connected, the link to each member (direct
+or relayed), the STUN and TURN servers, and what is still waiting to be sent.
+`open_view` with `console` opens the Contexts view there. The Contexts view
+and the Explorer each have a button that opens the other, and a receipt's
+*Console* button is now *Open context*.
+
 ## 0.2.3 (2026-11-29)
 
 ### UI library from npm

@@ -1281,7 +1281,7 @@ export class Session {
         title: "Show a view of a context",
         description:
           "Show the person a view of this chat's context: `contexts` (the panel: what needs them, questions and threads, claims, people and join codes, and the chat's contexts), " +
-          "`console` (sharing: members, key fingerprints, roles, who is online, join codes) or `explorer` (a picture of its items and links, as it stood `at` a moment). " +
+          "`console` (that panel opened on its connection details: signalling relays, links to members, STUN and TURN) or `explorer` (a picture of its items and links, as it stood `at` a moment). " +
           "For the person to look at and steer from; to read the context yourself, use search and the other read tools." +
           (this.o.browserView ? " If this agent can't show views, pass `browser` for a link to them in a browser tab." : ""),
         inputSchema: {

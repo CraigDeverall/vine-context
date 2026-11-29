@@ -27,10 +27,9 @@ interface AppTool {
   uri: string;
 }
 
-/** open_view shows any of these, so it is a tab for each. */
+/** The views open_view shows, a tab for each. Its `console` is the Contexts view opened on its connection details, so it has no tab of its own. */
 const OPEN_VIEWS = [
   ["contexts", "Contexts"],
-  ["console", "Console"],
   ["explorer", "Explorer"],
 ] as const;
 
@@ -125,8 +124,9 @@ function View({ client, tool: { name, args, title, uri }, onMessage }: { client:
           <span>Loading…</span>
         </HStack>
       )}
+      {/* Out of sight until it has its data: the view draws a loading line of its own meanwhile, which under this one read as loading twice. */}
       {/* allow="fullscreen": the graph's Full screen button takes the whole window, not just this frame. */}
-      <iframe ref={frame} title={title} sandbox="allow-scripts" allow="fullscreen" style={{ width: "100%", height, border: 0, display: "block" }} />
+      <iframe ref={frame} title={title} sandbox="allow-scripts" allow="fullscreen" style={{ width: "100%", height: ready || error ? height : 0, visibility: ready || error ? "visible" : "hidden", border: 0, display: "block" }} />
     </>
   );
 }
@@ -134,7 +134,7 @@ function View({ client, tool: { name, args, title, uri }, onMessage }: { client:
 function Shell() {
   const [client, setClient] = useState<Client>();
   const [tools, setTools] = useState<AppTool[]>([]);
-  const [active, setActive] = useState<string>(new URLSearchParams(location.search).get("view") ?? "console");
+  const [active, setActive] = useState<string>(new URLSearchParams(location.search).get("view") ?? "contexts");
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [gen, setGen] = useState(0);
