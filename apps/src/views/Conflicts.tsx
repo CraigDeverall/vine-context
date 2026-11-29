@@ -1,18 +1,18 @@
 // Pairs of items that contradict each other, side by side. Works for any tool
 // whose rows hold two items (objects) and some details about the pair.
 
-import { Alert } from "@squonk/ui/alert";
-import { Block } from "@squonk/ui/block";
-import { Button } from "@squonk/ui/button";
-import { Card } from "@squonk/ui/card";
-import { Code } from "@squonk/ui/code";
-import { Heading } from "@squonk/ui/heading";
-import { HStack } from "@squonk/ui/hstack";
-import { RefreshIcon } from "@squonk/ui/icon";
-import { Presentation } from "@squonk/ui/presentation";
-import { Split } from "@squonk/ui/split";
-import { Text } from "@squonk/ui/text";
-import { VStack } from "@squonk/ui/vstack";
+import { Alert } from "@squonkstack/ui/alert";
+import { Block } from "@squonkstack/ui/block";
+import { Button } from "@squonkstack/ui/button";
+import { Card } from "@squonkstack/ui/card";
+import { Code } from "@squonkstack/ui/code";
+import { Heading } from "@squonkstack/ui/heading";
+import { HStack } from "@squonkstack/ui/hstack";
+import { RefreshIcon } from "@squonkstack/ui/icon";
+import { Presentation } from "@squonkstack/ui/presentation";
+import { Split } from "@squonkstack/ui/split";
+import { Text } from "@squonkstack/ui/text";
+import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
 import { when, type Bridge } from "../bridge";
 

@@ -85,7 +85,7 @@ An embedded database is one process on one machine. Vine Context keeps it that w
 
 ## Third-party tools
 
-[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps), [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC), [nostr-tools](https://github.com/nbd-wtf/nostr-tools), React, @squonk/ui, zod, yaml, esbuild, tsup, vitest. Public Nostr relays and STUN servers carry connection handshakes only.
+[MCP TypeScript SDK](https://github.com/modelcontextprotocol/typescript-sdk), [MCP Apps (ext-apps)](https://github.com/modelcontextprotocol/ext-apps), [node-datachannel](https://github.com/murat-dogan/node-datachannel) (WebRTC), [nostr-tools](https://github.com/nbd-wtf/nostr-tools), React, @squonkstack/ui, zod, yaml, esbuild, tsup, vitest. Public Nostr relays and STUN servers carry connection handshakes only.
 
 ## AI tools
 
@@ -99,7 +99,7 @@ It builds on the author's own earlier, private work in three ways:
 
 - the idea of a Claims and Questions model, and notes on using Relate, came from an earlier proof of concept;
 - some React components in [`apps/`](../apps) were adapted from the author's earlier UI work;
-- the views in [`apps/`](../apps) are built on [@squonk/ui](https://ui.squonkstack.io), the author's own React component library, which predates the contest. It is used as a dependency, unchanged, and vendored in [`vendor/`](../vendor) because it is published to a private registry.
+- the views in [`apps/`](../apps) are built on [@squonkstack/ui](https://ui.squonkstack.io), the author's own React component library, which predates the contest. It is used as a dependency from npm, unchanged.
 
 Work done during the contest: the embedded Relate graph and its model, the change log and replication, the peer-to-peer mesh and join codes, membership and roles, the MCP server and tools, the MCP Apps views, the Claude Code and Codex plugin, the example store and the tests.
 

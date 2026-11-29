@@ -1,7 +1,7 @@
 // The Vine Context mark with its name and byline, as every surface shows it.
-import { HStack } from "@squonk/ui/hstack";
-import { Text } from "@squonk/ui/text";
-import { VStack } from "@squonk/ui/vstack";
+import { HStack } from "@squonkstack/ui/hstack";
+import { Text } from "@squonkstack/ui/text";
+import { VStack } from "@squonkstack/ui/vstack";
 import { LOGO_PATH, LOGO_VIEWBOX } from "./logo";
 
 export function Brand() {

@@ -6,15 +6,15 @@
 // dashed, with the reason in their description.
 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
-import { Alert } from "@squonk/ui/alert";
-import { Badge } from "@squonk/ui/badge";
-import { Button } from "@squonk/ui/button";
-import { Card } from "@squonk/ui/card";
-import { EmptyState } from "@squonk/ui/empty-state";
-import { Grid } from "@squonk/ui/grid";
-import { Heading } from "@squonk/ui/heading";
-import { HStack } from "@squonk/ui/hstack";
-import { ExploreIcon, HelpIcon, QuoteIcon, ReplyIcon, SearchIcon, UserIcon } from "@squonk/ui/icon";
+import { Alert } from "@squonkstack/ui/alert";
+import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
+import { Card } from "@squonkstack/ui/card";
+import { EmptyState } from "@squonkstack/ui/empty-state";
+import { Grid } from "@squonkstack/ui/grid";
+import { Heading } from "@squonkstack/ui/heading";
+import { HStack } from "@squonkstack/ui/hstack";
+import { ExploreIcon, HelpIcon, QuoteIcon, ReplyIcon, SearchIcon, UserIcon } from "@squonkstack/ui/icon";
 import { LinkButton } from "../linkbutton";
 import {
   NetworkGraph,
@@ -25,13 +25,13 @@ import {
   type NetworkGraphNode,
   type NetworkGraphNodeKinds,
   type NetworkGraphNodeShape,
-} from "@squonk/ui/network-graph";
-import { ScrollBox } from "@squonk/ui/scroll-box";
-import { Spinner } from "@squonk/ui/spinner";
-import { Split } from "@squonk/ui/split";
-import { Text } from "@squonk/ui/text";
-import { TextField } from "@squonk/ui/text-field";
-import { VStack } from "@squonk/ui/vstack";
+} from "@squonkstack/ui/network-graph";
+import { ScrollBox } from "@squonkstack/ui/scroll-box";
+import { Spinner } from "@squonkstack/ui/spinner";
+import { Split } from "@squonkstack/ui/split";
+import { Text } from "@squonkstack/ui/text";
+import { TextField } from "@squonkstack/ui/text-field";
+import { VStack } from "@squonkstack/ui/vstack";
 import { usePoll, when, type Bridge } from "../bridge";
 
 interface SNode {

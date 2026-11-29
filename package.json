@@ -62,7 +62,7 @@
   },
   "devDependencies": {
     "@modelcontextprotocol/ext-apps": "1.7.5",
-    "@squonk/ui": "file:vendor/squonk-ui-9.1.0.tgz",
+    "@squonkstack/ui": "1.0.1",
     "@types/node": "^26.6.10",
     "@types/react": "19.3.3",
     "@types/react-dom": "19.3.0",

@@ -11,16 +11,16 @@
 // It reads through `recent` with `activity`, which never uses up the notices meant
 // for the agent, and acts through the server's ordinary tools. It polls.
 
-import { Alert } from "@squonk/ui/alert";
-import { Badge } from "@squonk/ui/badge";
-import { Button } from "@squonk/ui/button";
-import { Card } from "@squonk/ui/card";
-import { Cluster } from "@squonk/ui/cluster";
-import { Code } from "@squonk/ui/code";
-import { Divider } from "@squonk/ui/divider";
-import { Grid } from "@squonk/ui/grid";
-import { Heading } from "@squonk/ui/heading";
-import { HStack } from "@squonk/ui/hstack";
+import { Alert } from "@squonkstack/ui/alert";
+import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
+import { Card } from "@squonkstack/ui/card";
+import { Cluster } from "@squonkstack/ui/cluster";
+import { Code } from "@squonkstack/ui/code";
+import { Divider } from "@squonkstack/ui/divider";
+import { Grid } from "@squonkstack/ui/grid";
+import { Heading } from "@squonkstack/ui/heading";
+import { HStack } from "@squonkstack/ui/hstack";
 import {
   ActivityIcon,
   AddIcon,
@@ -38,18 +38,18 @@ import {
   RemoveUserIcon,
   ReplyIcon,
   TransferIcon,
-} from "@squonk/ui/icon";
-import { IconButton } from "@squonk/ui/icon-button";
-import { Presentation } from "@squonk/ui/presentation";
-import { Select } from "@squonk/ui/select";
-import { Spinner } from "@squonk/ui/spinner";
-import { Split } from "@squonk/ui/split";
-import { Switch } from "@squonk/ui/switch";
-import { Tabs } from "@squonk/ui/tabs";
-import { Text } from "@squonk/ui/text";
-import { TextField } from "@squonk/ui/text-field";
-import { Textarea } from "@squonk/ui/textarea";
-import { VStack } from "@squonk/ui/vstack";
+} from "@squonkstack/ui/icon";
+import { IconButton } from "@squonkstack/ui/icon-button";
+import { Presentation } from "@squonkstack/ui/presentation";
+import { Select } from "@squonkstack/ui/select";
+import { Spinner } from "@squonkstack/ui/spinner";
+import { Split } from "@squonkstack/ui/split";
+import { Switch } from "@squonkstack/ui/switch";
+import { Tabs } from "@squonkstack/ui/tabs";
+import { Text } from "@squonkstack/ui/text";
+import { TextField } from "@squonkstack/ui/text-field";
+import { Textarea } from "@squonkstack/ui/textarea";
+import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { NoToolCalls, asks, copyText, usePoll, type Bridge } from "../bridge";
 import {

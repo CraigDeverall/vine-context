@@ -2,19 +2,19 @@
 // machine: Undo removes it without trace. After that it has been sent to the
 // other members, and the button becomes Withdraw (it stays in the history).
 
-import { Alert } from "@squonk/ui/alert";
-import { Badge } from "@squonk/ui/badge";
-import { Button } from "@squonk/ui/button";
-import { Card } from "@squonk/ui/card";
-import { Code } from "@squonk/ui/code";
-import { Grid } from "@squonk/ui/grid";
-import { HStack } from "@squonk/ui/hstack";
+import { Alert } from "@squonkstack/ui/alert";
+import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
+import { Card } from "@squonkstack/ui/card";
+import { Code } from "@squonkstack/ui/code";
+import { Grid } from "@squonkstack/ui/grid";
+import { HStack } from "@squonkstack/ui/hstack";
 import { LinkButton } from "../linkbutton";
-import { Presentation } from "@squonk/ui/presentation";
-import { Split } from "@squonk/ui/split";
-import { Text } from "@squonk/ui/text";
-import { Tooltip } from "@squonk/ui/tooltip";
-import { VStack } from "@squonk/ui/vstack";
+import { Presentation } from "@squonkstack/ui/presentation";
+import { Split } from "@squonkstack/ui/split";
+import { Text } from "@squonkstack/ui/text";
+import { Tooltip } from "@squonkstack/ui/tooltip";
+import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
 import { asks, type Bridge } from "../bridge";
 import type { Panel } from "../panel";

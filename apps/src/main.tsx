@@ -1,10 +1,10 @@
-import { Alert } from "@squonk/ui/alert";
-import { Button } from "@squonk/ui/button";
-import { HStack } from "@squonk/ui/hstack";
-import { Presentation } from "@squonk/ui/presentation";
-import { Spinner } from "@squonk/ui/spinner";
-import { Text } from "@squonk/ui/text";
-import { VStack } from "@squonk/ui/vstack";
+import { Alert } from "@squonkstack/ui/alert";
+import { Button } from "@squonkstack/ui/button";
+import { HStack } from "@squonkstack/ui/hstack";
+import { Presentation } from "@squonkstack/ui/presentation";
+import { Spinner } from "@squonkstack/ui/spinner";
+import { Text } from "@squonkstack/ui/text";
+import { VStack } from "@squonkstack/ui/vstack";
 import { useState } from "react";
 import { createRoot } from "react-dom/client";
 import { NoToolCalls, asks, useBridge, type Bridge } from "./bridge";
