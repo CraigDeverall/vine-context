@@ -27,8 +27,9 @@
 //
 // It needs the tags (in CI: a checkout with fetch-depth 0) and npm's registry.
 // In GitHub Actions it sets the step outputs `version`, `publish`, `embedder`
-// (whether any embedder package is to be published) and `embedder_missing`
-// (those packages, as name@version separated by spaces).
+// (whether any embedder package is to be published), `embedder_missing`
+// (those packages, as name@version separated by spaces) and
+// `embedder_versions` (the pinned versions, separated by spaces).
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -148,7 +149,7 @@ async function main() {
     if (!file) throw new Error("--notes needs a file to write");
     writeFileSync(file, `${notes}\n`);
   }
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\npublish=${plan.publish}\nembedder=${missing.length > 0}\nembedder_missing=${missing.join(" ")}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\npublish=${plan.publish}\nembedder=${missing.length > 0}\nembedder_missing=${missing.join(" ")}\nembedder_versions=${[...new Set(pins.map((pin) => pin.version))].join(" ")}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();
