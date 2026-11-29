@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.2.4 (2026-11-30)
+
+### Settle a conflict with a new claim
+
+A conflict could only be settled by keeping one of its two sides. Its card now
+also has *Neither: replace both*, in the `/contexts` panel and in the Contexts
+view: you say what is right instead, and your agent records it as one claim
+that replaces both. *Keep this one* works as before.
+
 ## 0.2.3 (2026-11-29)
 
 ### UI library from npm

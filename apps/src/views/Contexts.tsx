@@ -330,6 +330,8 @@ function ContextsPanel({ b }: { b: Bridge }) {
   const [detail, setDetail] = useState<string | null>(null);
   /** The claim (by key) a correction is being written for. */
   const [composing, setComposing] = useState<string | null>(null);
+  /** The two sides of a conflict being settled with a new claim that replaces both. */
+  const [replacing, setReplacing] = useState<[string, string] | null>(null);
   const [creating, setCreating] = useState<{ error: string | null } | null>(null);
   /** A context that's off for this chat (by name), shown on its own page: it can't be opened. */
   const [managing, setManaging] = useState<string | null>(null);
@@ -401,7 +403,7 @@ function ContextsPanel({ b }: { b: Bridge }) {
       document.body.prepend(mark);
     }
     mark.scrollIntoView({ block: "nearest" });
-  }, [tab, detail, composing, creating !== null, managing, deleting?.name, editing, switching, renaming, inviting !== null, confirmRemove]);
+  }, [tab, detail, composing, replacing !== null, creating !== null, managing, deleting?.name, editing, switching, renaming, inviting !== null, confirmRemove]);
 
   useEffect(() => {
     if (!notice) return;
@@ -473,6 +475,7 @@ function ContextsPanel({ b }: { b: Bridge }) {
   /** Hands the person's words to the agent, as their own prompt. */
   const ask = async (text: string) => {
     setComposing(null);
+    setReplacing(null);
     openItem(null);
     setError(null);
     try {
@@ -1015,6 +1018,37 @@ function ContextsPanel({ b }: { b: Bridge }) {
         <Meta>The old claim stays in the history, marked as replaced, so anyone can see what was believed before.</Meta>
       </VStack>,
       { label: "Cancel", onClick: () => setComposing(null) },
+    );
+  }
+
+  // Settling a conflict with neither side: what's right instead. The agent records it as one claim that replaces both.
+  const [sideA, sideB] = replacing && rel ? replacing.map((k) => rel.byKey.get(k)) : [];
+  if (sideA && sideB) {
+    const send = (v: string) => v.trim() && void ask(prompts.replaceBoth(sideA, sideB, v.trim(), named));
+    return modal(
+      "Replace both claims",
+      "Neither side is right as it stands. Say what is, and your agent records it as one claim that replaces both.",
+      <VStack gap="md">
+        {[sideA, sideB].map((n) => (
+          <VStack gap="none" key={n.key}>
+            <Text>{short(n.title, 300)}</Text>
+            <Meta>
+              {byline(n)} · {n.key}
+            </Meta>
+          </VStack>
+        ))}
+        <Field
+          key={`replace-${sideA.key}-${sideB.key}`}
+          label="What’s right instead?"
+          placeholder="In your own words: your agent records it as a claim that replaces both"
+          rows={3}
+          submit="Send to agent"
+          autoFocus
+          onSubmit={send}
+        />
+        <Meta>Both claims stay in the history, marked as replaced, so anyone can see what was believed before.</Meta>
+      </VStack>,
+      { label: "Cancel", onClick: () => setReplacing(null) },
     );
   }
 
@@ -1666,6 +1700,11 @@ function ContextsPanel({ b }: { b: Bridge }) {
               {side(x, y)}
               <Text tone="muted">— or —</Text>
               {side(y, x)}
+              {canWrite && (
+                <Cluster>
+                  <Button onClick={() => setReplacing([x.key, y.key])}>Neither: replace both with a new claim</Button>
+                </Cluster>
+              )}
             </VStack>
           </Box>
         ))}

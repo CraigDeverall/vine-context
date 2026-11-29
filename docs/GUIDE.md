@@ -268,7 +268,7 @@ In Claude Code the plugin adds to Claude Code's own interface:
 |---|---|
 | **Overview** | What needs you (conflicts, replies to your questions, open questions, a missing description, being offline), what others' changes meant for you, and recent activity. *Catch me up* and *Save what this chat learned* ask your agent to do just that |
 | **Questions** | Open, answered or yours, each with its thread. *Answer* hands your answer to your agent to record as a claim, and *Ask my agent to look into it* sets it to work |
-| **Claims** | Current, yours, in conflict, or history. A conflict shows both sides with *Keep this one*. A claim opens with everything linked to it, and *Correct it* records a claim that replaces it |
+| **Claims** | Current, yours, in conflict, or history. A conflict shows both sides with *Keep this one*, and *Neither: replace both* to record a new claim in place of the two. A claim opens with everything linked to it, and *Correct it* records a claim that replaces it |
 | **People** | Who is in, what each has recorded and when they were last active; roles and *Remove* for admins; the join codes still waiting, with *Copy* and *Cancel*; *Invite someone*; *Go offline* and *Go online* |
 
 Both lists filter by words, a person or an id.

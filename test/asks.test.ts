@@ -2,7 +2,7 @@
 // tools: it lands in the chat as the person's own message, so it reads like one.
 
 import { describe, expect, it } from "vitest";
-import { asks } from "../apps/src/contexts/logic.js";
+import { asks, prompts } from "../apps/src/contexts/logic.js";
 
 describe("what a view asks the agent", () => {
   it("is a plain request, not a tool call spelled out", () => {
@@ -54,5 +54,15 @@ describe("what a view asks the agent", () => {
 
   it("still says what to run for a tool it has no words for", () => {
     expect(asks("history", { id: "c1" })).toBe('Run the Vine Context tool history with {"id":"c1"}.');
+  });
+});
+
+describe("settling a conflict with a new claim", () => {
+  const node = (key: string, title: string) => ({ id: `Claim:${key}`, key, label: "Claim" as const, title, ended: false, props: {} });
+  it("asks for one claim that replaces both sides, in the person's words", () => {
+    const text = prompts.replaceBoth(node("c_a", "The deploy caused it"), node("c_b", "The cache caused it"), "A config push caused it", "team");
+    expect(text).toContain(`c_a ("The deploy caused it") and c_b ("The cache caused it") contradict each other in the context 'team', and neither is right`);
+    expect(text).toContain("What's right: A config push caused it");
+    expect(text).toContain("replaces: [c_a, c_b] (context: team)");
   });
 });

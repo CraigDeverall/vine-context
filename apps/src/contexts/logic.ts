@@ -289,6 +289,10 @@ export const prompts = {
   settle: (keep: GraphNode, drop: GraphNode, context?: string) =>
     `The claims ${keep.key} ("${short(keep.title, 200)}") and ${drop.key} ("${short(drop.title, 200)}") contradict each other${context ? ` in the context '${context}'` : ""}. ${keep.key} is the one that's right.\n\n` +
     `Settle it so only one stands: withdraw ${drop.key} with that as the reason if you may, otherwise record a claim that replaces it (replaces: [${drop.key}])${context ? ` (context: ${context})` : ""}. Then tell me what you did.`,
+  /** Settling a conflict with neither side: one new claim that replaces both. */
+  replaceBoth: (a: GraphNode, b: GraphNode, text: string, context?: string) =>
+    `The claims ${a.key} ("${short(a.title, 200)}") and ${b.key} ("${short(b.title, 200)}") contradict each other${context ? ` in the context '${context}'` : ""}, and neither is right as it stands. What's right: ${text}\n\n` +
+    `Record it: paraphrase it as one claim that stands alone, and add it with replaces: [${a.key}, ${b.key}]${context ? ` (context: ${context})` : ""}. Then tell me what you did.`,
 };
 
 /** What the agent is asked when the person answers a question, or picks a reply as the answer. */
