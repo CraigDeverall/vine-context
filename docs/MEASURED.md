@@ -25,7 +25,7 @@ Each run is a process of its own, which starts five hosts. They join with real j
 
 Run on 27 Nov 2026 on a Mac (macOS, arm64, Node 22.17) with seed 1. The full results are in [`measured/churn.json`](measured/churn.json).
 
-**What it does not show.** The five hosts share one machine and one clock, and their links never cross a real network, so this says nothing about NAT, relays or slow links. A context is sized for about 20 members, and this used five. An earlier version ran all 100 runs inside one process, and after about 80 of them new members could not connect for a while. No copies differed, and it did not happen with a process for each run, which is how hosts run, but what a host does after thousands of links in one lifetime has not been looked into. The writes are random, not a team's real work.
+**What it does not show.** The five hosts share one machine and one clock, and their links never cross a real network, so this says nothing about NAT, relays or slow links. A context is sized for about 20 members, and this used five. With all 100 runs inside one process, new members cannot connect for a while after about 80 of them. No copies differ, and it does not happen with a process for each run, which is how hosts run, but what a host does after thousands of links in one lifetime has not been looked into. The writes are random, not a team's real work.
 
 ## What can one person answer alone?
 

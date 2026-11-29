@@ -1,6 +1,6 @@
 # How Vine Context works
 
-The moving parts, in the order a change travels through them. The reasoning behind the design, and the alternatives that were dropped, are in [REPLICATION.md](REPLICATION.md).
+The moving parts, in the order a change travels through them. The reasoning behind the design, and the alternatives not chosen, are in [REPLICATION.md](REPLICATION.md).
 
 Back to the [README](../README.md).
 
