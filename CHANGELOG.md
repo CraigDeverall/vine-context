@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.2 (2026-11-29)
+
+### Relate 1.3.0
+
+Vine now embeds `@relate/relate` 1.3.0 (it was 1.0.1). A store written by
+1.0.1 opens, searches and takes writes under 1.3.0, and vine 0.2.1 still reads
+a store after 1.3.0 has written to it.
+
+### Dependency updates
+
+nostr-tools 2.26.1, and for the build: vitest 5.1.2, `@types/react` 19.3.3,
+`@types/node` 26, napi 3.16.3 in the embedder's lockfile, and newer GitHub
+Actions. The embedder packages on npm stay at 0.1.0.
+
+### README
+
+The try-it prompts no longer use people's names.
+
 ## 0.2.1 (2026-11-29)
 
 ### The repo moved to github.com/vine-context/vine-context
