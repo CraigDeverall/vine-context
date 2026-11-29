@@ -74,15 +74,10 @@ It keeps working offline, and when the person who created it is away.
 - **What the graph models.** `Claim`, `Question` and `Reply` nodes, linked by `SUPPORTS`, `CONTRADICTS`, `REPLACES`, `ANSWERS`, `ABOUT` and `REPLIES_TO`. Every node and relationship records when it entered the graph and who recorded it, so any read can answer *as of* a past moment. Nothing is deleted.
 - **Every member has their own Relate store.** Each one is built by applying the same log of signed changes, so the same changes give the same graph on every machine, whatever order they arrived in.
 
-```mermaid
-flowchart LR
-  C1[Claim] -- SUPPORTS --> C2[Claim]
-  C3[Claim] -- CONTRADICTS --> C2
-  C4[Claim] -- REPLACES --> C2
-  C4 -- ANSWERS --> Q[Question]
-  Q -- ABOUT --> C1
-  R[Reply] -- REPLIES_TO --> Q
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/graph-model-dark.png">
+  <img src="docs/images/graph-model-light.png" alt="Claim, Question and Reply nodes linked by SUPPORTS, CONTRADICTS, REPLACES, ANSWERS, ABOUT and REPLIES_TO" width="784">
+</picture>
 
 The Relate features in use: an embedded directory store, uniqueness constraints, a vector index and a full-text index, hybrid search (`SEARCH … COMBINE (VECTOR …, FULLTEXT …)`), temporal values with `EXISTS {}` subqueries, pattern comprehensions, and transactions around every read and write. [docs/RELATE.md](docs/RELATE.md) shows where each one is used, with the Cypher.
 
@@ -230,27 +225,10 @@ Both can be rerun (`npm run bench:churn`, `npm run bench:recall`). [docs/MEASURE
 
 ## How it works
 
-```mermaid
-flowchart LR
-  subgraph alice["Alice's machine"]
-    A1[Claude Code session] -- MCP --> S1[vine mcp]
-    S1 -- local socket --> H1[(host: change log +<br/>Relate store)]
-  end
-  subgraph bob["Bob's machine"]
-    B1[his agent] -- MCP --> S2[vine mcp]
-    S2 -- local socket --> H2[(host: change log +<br/>Relate store)]
-  end
-  subgraph carol["Carol's machine"]
-    C1[her agent] -- MCP --> S3[vine mcp]
-    S3 -- local socket --> H3[(host: change log +<br/>Relate store)]
-  end
-  H1 <-- "WebRTC (DTLS): swap missing changes" --> H2
-  H2 <--> H3
-  H1 <--> H3
-  N{{public Nostr relays:<br/>sealed handshakes only}} -.-> H1
-  N -.-> H2
-  N -.-> H3
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/how-it-works-dark.png">
+  <img src="docs/images/how-it-works-light.png" alt="Three members' machines, each with an agent, vine mcp and a host holding the change log and Relate store. The machines swap missing changes over WebRTC, and public Nostr relays carry only sealed handshakes." width="784">
+</picture>
 
 - **Every member has a full copy:** a log of signed changes and the Relate store built from it. Reads and writes always work, offline too.
 - **A write is a signed change.** It is checked, applied locally, held for 10 seconds so *Undo* can truly remove it, then signed with the author's key and sent.

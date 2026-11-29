@@ -61,7 +61,8 @@ export type Activity = {
   digest: { at: string; lines: string[] }[]
   /** An admin's open join codes, newest first (absent for other roles). */
   invites?: Invite[]
-  snapshot?: { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean }
+  /** The context's items and links, when asked for. The server gives it in pages (`page` of `pages`, the same `stamp` on each); the panel holds it whole. */
+  snapshot?: { nodes: GraphNode[]; edges: GraphEdge[]; truncated: boolean; page?: number; pages?: number; stamp?: string }
 }
 
 /** A join code waiting for its one person. */
