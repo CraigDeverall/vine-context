@@ -187,7 +187,7 @@ Four hosts start in this process, one each for Craig, Craigslist, Craigosaurus R
 
 The browser page that opens is Craig's view:
 
-1. **Console** shows the four members, their keys, roles and live links.
+1. **Contexts** shows the four members with their keys and roles on its *People* tab, and their live links on its *Settings* tab, under *Connection*.
 2. **Explorer** fills in as the changes arrive. Once the story is over, drag the time slider back to replay it.
 3. **Conflicts** shows two claims side by side while they contradict each other. The story ends with one still open.
 

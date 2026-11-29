@@ -181,7 +181,7 @@ There are four views: the contexts panel, the graph explorer, a receipt (with *U
 
    Send it privately, to that one person. Others see you by your git name until you change it (*"set my name to …"*, or *Rename* by your name on the contexts panel’s *People* tab).
 2. **Them:** run that command, or paste the code into their agent, while your machine is online (it answers the code). They are in straight away, with a full copy, and their agent gives them a briefing: what the context holds, the open questions, the conflicts, the latest.
-3. **Everyone in the context is told** who joined, on their agent's next action: name, role, which invite, who let them in, key fingerprint, agent and version, operating system. The console's *People* list shows the same. If it isn't who you expected, remove them (*"remove sam"*, or *Remove* in the console).
+3. **Everyone in the context is told** who joined, on their agent's next action: name, role, which invite, who let them in, key fingerprint, agent and version, operating system. The contexts panel's *People* tab shows the same. If it isn't who you expected, remove them (*"remove sam"*, or *Remove* on that tab).
 
 From then on everyone works on their own copy, limited by their role. The role is contributor unless you say otherwise (*"invite Sam as a reader"*). Whatever anyone writes reaches the others the next time their machines are both online, directly or through any other member.
 

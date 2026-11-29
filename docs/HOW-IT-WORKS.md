@@ -87,7 +87,7 @@ Online members meet in a signalling room named and sealed with the group secret,
 
 Links and relay connections are pinged and replaced when they go quiet, and reconnect for as long as the host runs. Changes are forwarded, so members who are never online together still get each other's writes through anyone who is.
 
-Each machine learns its public address from public STUN servers (Google's and Cloudflare's by default). If two machines can't reach each other directly, a TURN server carries their link: `vine setup` or `vine turn set --provider cloudflare` sets up Cloudflare's on your own account (Vine mints short-lived credentials from your key at connect time), or `vine turn set` stores one you run, and `vine status` and the console say which links are relayed. See [Strict networks](GUIDE.md#turn-and-stun-on-strict-networks).
+Each machine learns its public address from public STUN servers (Google's and Cloudflare's by default). If two machines can't reach each other directly, a TURN server carries their link: `vine setup` or `vine turn set --provider cloudflare` sets up Cloudflare's on your own account (Vine mints short-lived credentials from your key at connect time), or `vine turn set` stores one you run, and `vine status` and the contexts panel’s *Settings* tab say which links are relayed. See [Strict networks](GUIDE.md#turn-and-stun-on-strict-networks).
 
 ## Join codes
 
