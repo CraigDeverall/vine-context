@@ -152,6 +152,25 @@ jobs:
           for package in $MISSING; do
             npm publish "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
           done
+      # Marks this commit as the one each pinned embedder version was released
+      # with (embedder-v1.2.3). scripts/embedder-moved.mjs compares later
+      # changes with it: the embedder may not change again under the same pin.
+      # A version that has no tag yet gets one here, whether or not this run
+      # published it: that covers a run cut short, and the versions released
+      # before this workflow.
+      - name: Tag the embedder release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSIONS: ${{ steps.plan.outputs.embedder_versions }}
+        run: |
+          for version in $VERSIONS; do
+            if git rev-parse --quiet --verify "refs/tags/embedder-v$version" > /dev/null; then
+              echo "embedder-v$version exists already."
+            else
+              gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/embedder-v$version" -f "sha=$GITHUB_SHA" --silent
+              echo "Tagged embedder-v$version."
+            fi
+          done
       # prepack builds. Skipped when npm has the version already (a run cut short).
       - name: Publish to npm
         if: steps.plan.outputs.publish == 'true'

@@ -116,6 +116,31 @@ describe("the embedder packages", () => {
   });
 });
 
+describe("the embedder pin check", async () => {
+  const { embedderMoved } = (await import("../scripts/embedder-moved.mjs" as string)) as {
+    embedderMoved(facts: { released: string; pins: Record<string, string>; changed: string[] }): { ok?: string; fail?: string };
+  };
+  const pins = (mac: string, linux = mac) => ({ "vine-context-embedder-darwin-arm64": mac, "vine-context-embedder-linux-x64": linux });
+
+  it("passes while the embedder is as it was released", () => {
+    expect(embedderMoved({ released: "0.1.0", pins: pins("0.1.0"), changed: [] }).ok).toBeTruthy();
+  });
+
+  it("passes when the embedder changed and every pin moved", () => {
+    expect(embedderMoved({ released: "0.1.0", pins: pins("0.2.0"), changed: ["native/embedder/Cargo.lock"] }).ok).toBeTruthy();
+  });
+
+  it("fails when the embedder changed and a pin still has the released version", () => {
+    expect(embedderMoved({ released: "0.1.0", pins: pins("0.1.0"), changed: ["native/embedder/src/lib.rs"] }).fail).toContain("native/embedder/src/lib.rs");
+    expect(embedderMoved({ released: "0.1.0", pins: pins("0.2.0", "0.1.0"), changed: ["scripts/pack-embedder.mjs"] }).fail).toBeTruthy();
+  });
+
+  it("is part of the version check, and has a tag to compare with after a release", () => {
+    expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["versions:check"]).toContain("scripts/embedder-moved.mjs --strict");
+    expect(readFileSync(join(root, ".github/workflows/release.yml"), "utf8")).toContain("refs/tags/embedder-v$version");
+  });
+});
+
 describe("the release workflow", () => {
   // A Windows checkout may have CRLF line ends.
   const workflow = readFileSync(join(root, ".github/workflows/release.yml"), "utf8").replace(/\r\n/g, "\n");
