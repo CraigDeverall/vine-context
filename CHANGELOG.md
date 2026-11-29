@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.3 (2026-11-29)
+
+### UI library from npm
+
+The views now take their component library from npm as `@squonkstack/ui`
+1.0.1, in place of the vendored `@squonk/ui` 9.1.0 tarball. It is the same
+build under its public name, so the views look and behave as before.
+
 ## 0.2.2 (2026-11-29)
 
 ### Relate 1.3.0
