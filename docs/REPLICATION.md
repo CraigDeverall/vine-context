@@ -1,10 +1,7 @@
 # Replicated graphs: design
 
-Status: built, 2026-11-17 (all three stages, the model cut, and section 9),
-and brought up to date with the code on 2026-11-29, when the group secret
-change on removal (section 7) was also built. The sections below say
-what the code does. The few places where it does less than the design
-intended are listed in section 12.
+The sections below say what the code does, and why. Its known limits are
+listed in section 10.
 
 ## 1. Goal
 
@@ -13,20 +10,16 @@ knows every other member's machine. Whoever is online keeps everyone else in
 step: if the person who made the graph is offline, the rest still sync with
 each other, and anyone coming back catches up from whoever answers.
 
-Before this it was a star: one host held the only copy, members worked
-through it, and when the host was gone (asleep, offline, sharing off) nobody
-could read or write.
-
-## 2. Decisions already made
+## 2. Decisions
 
 | Decision | Consequence |
 | --- | --- |
-| **Claims and Questions is the only model.** Other packs, the model studio, `install_model` / `validate_model` and `vine model …` are removed. | The changes are four fixed kinds, not arbitrary Cypher from a pack. |
-| **Ids are UUIDs** (v7: time-ordered, 128-bit) instead of today's 8 random characters. | Two machines never make the same id, so the only unique key in the model can't clash. |
+| **Claims and Questions is the only model.** There are no other model packs. | The changes are four fixed kinds, not arbitrary Cypher from a pack. |
+| **Ids are UUIDs** (v7: time-ordered, 128-bit). | Two machines never make the same id, so the only unique key in the model can't clash. |
 | **Machine clocks are assumed correct and in sync.** | Changes are ordered by their timestamp, ties broken by author key. No vector clocks for ordering. |
 | **Up to 20 members.** | Every member can connect to every other member (at most 190 links in the group). |
-| **A new member downloads everything.** A snapshot plus what came after is a later optimisation, not built. | Simple first version. |
-| **This week's failures stay fixed** (section 9). | Silent relay drops and sharing switched off would stop a mesh just as they stopped the star. |
+| **A new member downloads everything.** A snapshot plus what came after is a later optimisation, not built. | Simple, and slower for a large graph (section 5). |
+| **Connections are kept alive** (section 8). | A silent relay drop, or sharing switched off, would otherwise stop the mesh without anyone noticing. |
 | **A join code is answered only by the machine that made it.** | That machine must be online when the code is used; the newcomer is told to try again later otherwise. |
 | **Every member, readers too, gets the full history.** | One kind of copy for everyone. |
 | **A member is their machine's key; the name is just a label.** | Names can change freely (a `rename` change); everything records the key. |
@@ -56,7 +49,7 @@ claim as ended, keeping it in the history.
   id:      UUIDv7            unique
   graph:   UUIDv7            the graph's id: the id of its `create` change
   kind:    "claim" | "question" | "reply" | "link" | "withdraw" | membership kinds (section 6)
-  author:  Ed25519 public key (the member's existing identity)
+  author:  Ed25519 public key (the member's identity)
   seq:     1, 2, 3 …         this author's own counter, no gaps
   lane?:   random label      only from a machine that fetched the graph again (section 5)
   at:      ISO time          when it was made (clocks assumed in sync)
@@ -69,7 +62,7 @@ claim as ended, keeping it in the history.
 | --- | --- | --- |
 | `claim` | `node` (`c_…`), `text`, `source?`, `about_from?`, `about_to?`, `supports[]`, `contradicts[]`, `replaces[]`, `answers[]` | Create the Claim node, then its links (each link waits for its target, below). |
 | `question` | `node` (`q_…`), `text`, `about[]` | Create the Question node and its ABOUT links. |
-| `reply` | `node` (`r_…`), `text`, `question` | Create the Reply node and its REPLIES_TO link (section 13). |
+| `reply` | `node` (`r_…`), `text`, `question` | Create the Reply node and its REPLIES_TO link (section 11). |
 | `link` | `from`, `relation`, `to` | Create the link. If the same link already exists, keep the earlier one. |
 | `withdraw` | `node`, `reason?` | Set `withdrawn_at/by/reason`. If it's already withdrawn, the earliest withdrawal wins. |
 
@@ -102,14 +95,14 @@ that time ends up refused everywhere (`receiveNow` in `src/host/host.ts`).
 
 **Authors:** nodes record the author's key. The name shown is the member's
 current name, from the membership log. A member is one machine's key: the same
-person on two machines is two members (as today).
+person on two machines is two members.
 
 ### 4.1 Undo and the send delay
 
 Undo on the receipt is for "that shouldn't have gone in there", such as
 personal details typed in the wrong chat. A withdrawal doesn't do that job:
 it hides the claim from searches, but the text stays in the history on every
-copy. (That's true today as well: the receipt's Undo is `withdraw`.)
+copy.
 
 So a new change is **held on the author's machine for 10 seconds** before it
 is sent to anyone:
@@ -171,7 +164,7 @@ picks a random `lane`, kept in its `group.json`, and numbers its changes from
 1 again inside it. A number counts within the author's lane, "what I have" has
 one entry per author and lane, and the apply order breaks ties by author, then
 lane, then number. A data folder restored from a backup can't be told apart
-from the original, so that case isn't covered (section 12).
+from the original, so that case isn't covered (section 10).
 
 **A joined graph is a local graph.** `join_context` puts the copy on this
 machine under the graph's own name, or `name-2`, `name-3` … if that name is
@@ -184,7 +177,7 @@ copy from this machine.
 
 ## 6. Members and roles
 
-Membership becomes changes in the same log, signed by an admin:
+Membership is changes in the same log, signed by an admin:
 
 | Kind | Who can make it | Body |
 | --- | --- | --- |
@@ -193,7 +186,7 @@ Membership becomes changes in the same log, signed by an admin:
 | `set_role` | admin | key, new role |
 | `remove_member` | admin | key |
 | `rename` | the member themselves | new name |
-| `describe` | admin | what the context is for (section 13) |
+| `describe` | admin | what the context is for (section 11) |
 | `rekey` | admin | the hash of a new group secret, and the keys of the members it is for (section 7) |
 
 - A change is valid if its author was a member with a suitable role **at the
@@ -211,7 +204,7 @@ Membership becomes changes in the same log, signed by an admin:
   the removal first, so their machine learns of it), refuses their key at the
   link handshake, and refuses their later changes; the join code they used
   stops working, and the group moves to a new secret they don't have
-  (section 7). This is weaker than the star, where the host cut access, and
+  (section 7). This is weaker than a single host that can cut access, and
   the README and `docs/HOW-IT-WORKS.md` say so.
 
 **Invites:** a code is answered only by the machine that made it. That
@@ -228,8 +221,8 @@ again later. Nothing retries on its own.
   again (for example after losing its copy). It then numbers its changes in a
   new lane (section 5).
 - **Both ends must be on the current handshake.** A newcomer or an inviting
-  machine on a vine from before proofs were tied to the connection (section 7)
-  is told to update.
+  machine on an older vine, whose proofs aren't tied to the connection
+  (section 7), is told to update.
 - **A member can't use up a code made for someone else:** an unused code is
   refused to a machine that is already in the graph, and stays good.
 
@@ -243,7 +236,7 @@ Considered and not chosen:
 ## 7. Finding each other
 
 - Every member holds a **group secret**. From it they derive the Nostr room
-  (like an invite room today) where online members announce themselves and
+  (like an invite room) where online members announce themselves and
   set up WebRTC with each other: full mesh, at most 19 links per machine.
 - Of two members, the one with the smaller key makes the offer. Each link
   starts with both sides proving the group secret (an HMAC over the other's
@@ -257,9 +250,9 @@ Considered and not chosen:
   along; each member signs the fingerprints of the connection it is really
   on, so a passed-on proof doesn't verify. For the same reason a hello or
   offer in a member's name never closes a proven link to that member: a new
-  link replaces the old one only once it is proven. A machine on the earlier
+  link replaces the old one only once it is proven. A machine on an older
   handshake can't link, and is reported as needing an update.
-- **The `v` in the handshake is the sync protocol number**, now 2
+- **The `v` in the handshake is the sync protocol number**, 2
   (`SYNC_PROTOCOL` in `src/core/versions.ts`). It says which machines can sync
   with each other, and changes only when a change to syncing breaks older
   machines. It is not the package version, which moves with every release:
@@ -283,54 +276,42 @@ Considered and not chosen:
 - **Two admins removing people while apart** each make a secret without
   knowing of the other's removal, so the later `rekey` names someone who has
   since turned out to be removed. Whenever the latest `rekey` names a
-  non-member (or a graph from before this has removals and no `rekey`), the
+  non-member (or a graph made by an older vine has removals and no `rekey`), the
   admin who made it, or else the creator, changes the secret once more after
   a short wait (when their machine is next running). Every machine ends on
   the same one.
 - **Bootstrapping:** a new member knows only the inviting machine at first,
   then gets the group secret and the member list in the log.
 
-## 8. Stages
+Considered and not chosen:
+- **Sealing the new secret to each member's key in the log.** It needs keys
+  that can encrypt (Ed25519 keys can't), and the links have to be trustworthy
+  either way.
 
-Each stage is useful on its own and builds on the last.
+## 8. Keeping connections alive
 
-1. **Log, replicas, catch-up, still a star.** Writes become signed changes;
-   every member keeps a full copy and can read and write offline; the host
-   is the meeting point, and a returning member syncs with it. Ids become
-   UUIDs. *Most of the work is here.*
-2. **Mesh.** The group room and member-to-member sync (section 7). Any
-   online members keep each other in step; the host is no longer special
-   except for answering invites.
-3. **Membership without a host.** Membership changes (section 6); any admin
-   can manage members, and a removal changes the group secret (section 7).
+What keeps the mesh connected, and makes a failure visible:
 
-The model cut (removing other packs and the studio) goes before stage 1, as
-its own change.
-
-## 9. Keeping connections alive
-
-The mesh needs the same protections as the star, and a few more:
-
-- **Done:** relays are pinged and replaced when they go silent, and
+- Relays are pinged and replaced when they go silent, and
   reconnection never gives up (`src/p2p/nostr.ts`).
-- **Done:** sharing is on by default and survives a restart; only
+- Sharing is on by default and survives a restart; only
   `sharing` with the action `off` turns it off (`on` turns it back on).
-- **Done:** member links are pinged every 15 seconds; one that says nothing
+- Member links are pinged every 15 seconds; one that says nothing
   for three pings is dropped and set up again through the room. A link that
   never finishes connecting is dropped after 45 seconds, and a member whose
   links fail twice in a row is reported as unreachable, with advice about a
   TURN server (`src/p2p/mesh.ts`).
-- **Done, macOS only:** `vine autostart on` runs `vine up` at login, so a
+- **macOS only:** `vine autostart on` runs `vine up` at login, so a
   reboot doesn't take a member offline until someone opens an agent.
   Elsewhere it has to be added to the login scripts by hand.
-- **Done:** `status` gives each relay's and each member link's state (and
+- `status` gives each relay's and each member link's state (and
   whether a link is direct or relayed); the console shows how many relays are
   connected and who is linked, so a silent failure is visible.
-- **Done:** tests for a machine that goes silent without closing anything, as
+- Tests cover a machine that goes silent without closing anything, as
   after a sleep: a relay in `test/nostr.test.ts`, a member link in
   `test/replica.test.ts`.
 
-## 10. Testing
+## 9. Testing
 
 | What | Where |
 | --- | --- |
@@ -346,15 +327,7 @@ Not written: the run of many replicas with random writes, random disconnects
 and random delivery order. The three-copy test and the any-order tests above
 cover parts of it.
 
-## 11. Open questions
-
-None at the moment. How the group secret changes on removal was decided on
-2026-11-29: over proven links, with its hash in the log (section 7). Sealing
-it to each member's key in the log was the alternative; it needs keys that
-can encrypt (Ed25519 keys can't), and the links had to be made trustworthy
-either way.
-
-## 12. Where the code does less than this design
+## 10. Known limits
 
 - **A removed member can still listen in the earlier room for a while**
   (section 7): until every member has the new secret, or 30 days. What they
@@ -363,24 +336,22 @@ either way.
   an old copy of its data folder (a backup) looks the same as before, so it
   gets no new lane (section 5) and can give a change a number other members
   already hold a different change for. They keep the one they have.
-- **Older vines can't link.** The handshake changed on 2026-11-29 with no
-  transition period: accepting the earlier one would have left it open to
-  being passed along. Members on an earlier vine have to update.
-- **A join isn't retried.** The design had the newcomer's agent retry quietly
-  while the inviting machine is offline; the agent is told to ask the person
-  to try again later.
-- **Autostart is macOS only** (section 9).
-- **The randomised many-replica test isn't written** (section 10).
+- **Older vines can't link.** Only the current handshake (sync protocol 2) is
+  accepted: accepting an older one would leave it open to being passed
+  along. Members on an older vine have to update.
+- **A join isn't retried.** While the inviting machine is offline, the
+  newcomer's agent is told to ask the person to try again later.
+- **Autostart is macOS only** (section 8).
+- **The randomised many-replica test isn't written** (section 9).
 
-## 13. Contexts, descriptions and the sync digest (2026-11-19)
+## 11. Contexts, descriptions and the sync digest
 
 - **Contexts.** What people and agents see calls each graph a *context*
-  (context graph); the code still says graph. Tools: `context_info`,
+  (context graph); the code says graph. Tools: `context_info`,
   `use_context`, `join_context`, `link_folder`, `share_context`,
   `open_view`, `recent` (with `activity`), `update_context`.
-- **A chat's contexts** (2026-11-20; before, a conversation had a set of
-  attached contexts from a `.p2p-context` file per folder). A chat usually
-  has one context and may add more (`use_context` with mode `add` or `remove`). The set
+- **A chat's contexts.** A chat usually has one context and may add more
+  (`use_context` with mode `add` or `remove`). The set
   and the write context are remembered in the data folder's `links.json`
   under the chat's id (`VINE_CHAT`, else `CLAUDE_CODE_SESSION_ID`), so a
   reopened chat gets them back. A new chat starts with its folder's linked
