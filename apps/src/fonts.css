@@ -1,5 +1,5 @@
-/* @squonk/ui's typefaces, Latin only, embedded in the views (each view is one
-   self-contained HTML file). The family names match @squonk/ui/fonts.css. */
+/* @squonkstack/ui's typefaces, Latin only, embedded in the views (each view is one
+   self-contained HTML file). The family names match @squonkstack/ui/fonts.css. */
 @font-face {
   font-family: "Inter Variable";
   font-style: normal;

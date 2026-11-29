@@ -1,13 +1,13 @@
-// The views' theme: @squonk/ui with the Vine Context brand, in the host's
+// The views' theme: @squonkstack/ui with the Vine Context brand, in the host's
 // colour mode. Inside an MCP Apps host the page colours (background, text,
 // borders) come from the host, so a view sits in the chat as if it belonged
-// there; everything else (type, controls, tones, spacing) is @squonk/ui's.
+// there; everything else (type, controls, tones, spacing) is @squonkstack/ui's.
 // In a plain browser tab (`vine ui`, `vine demo`) it follows the system.
 
-import "@squonk/ui/styles.css";
+import "@squonkstack/ui/styles.css";
 import "./base.css";
 import "./fonts.css";
-import { SquonkThemeProvider } from "@squonk/ui/theme-provider";
+import { SquonkThemeProvider } from "@squonkstack/ui/theme-provider";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 
 /** The part of an MCP Apps host context the theme reads. */
@@ -49,7 +49,7 @@ const BRAND = {
   dark: { primary: "#7fd39d", primaryGradientStart: "#5fbf86" },
 };
 
-// Host style variable → @squonk/ui colour primitive.
+// Host style variable → @squonkstack/ui colour primitive.
 const HOST_COLOURS: [string, keyof typeof BRAND.light | string][] = [
   ["--color-background-primary", "backgroundDefault"],
   ["--color-background-primary", "backgroundSurface"],

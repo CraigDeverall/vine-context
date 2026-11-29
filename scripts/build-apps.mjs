@@ -45,7 +45,7 @@ async function bundle(entry, file, icon = "") {
     logLevel: "warning",
     legalComments: "none",
     plugins: [englishOnly],
-    // The views are built on @squonk/ui (React 19); its Latin fonts are embedded.
+    // The views are built on @squonkstack/ui (React 19); its Latin fonts are embedded.
     loader: { ".woff2": "dataurl" },
   });
   const js = r.outputFiles.find((f) => f.path.endsWith(".js")).text.replaceAll("</script", "<\\/script");

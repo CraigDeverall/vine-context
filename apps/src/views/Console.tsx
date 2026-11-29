@@ -2,22 +2,22 @@
 // online or not), whether this machine is syncing, the signalling relays, and
 // (for admins) the join codes this machine answers.
 
-import { Alert } from "@squonk/ui/alert";
-import { Badge } from "@squonk/ui/badge";
-import { Button } from "@squonk/ui/button";
-import { Card } from "@squonk/ui/card";
-import { Code } from "@squonk/ui/code";
-import { Divider } from "@squonk/ui/divider";
-import { Heading } from "@squonk/ui/heading";
-import { HStack } from "@squonk/ui/hstack";
-import { CheckIcon, CopyIcon } from "@squonk/ui/icon";
+import { Alert } from "@squonkstack/ui/alert";
+import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
+import { Card } from "@squonkstack/ui/card";
+import { Code } from "@squonkstack/ui/code";
+import { Divider } from "@squonkstack/ui/divider";
+import { Heading } from "@squonkstack/ui/heading";
+import { HStack } from "@squonkstack/ui/hstack";
+import { CheckIcon, CopyIcon } from "@squonkstack/ui/icon";
 import { LinkButton } from "../linkbutton";
-import { Presentation } from "@squonk/ui/presentation";
-import { Select } from "@squonk/ui/select";
-import { Split } from "@squonk/ui/split";
-import { Text } from "@squonk/ui/text";
-import { TextField } from "@squonk/ui/text-field";
-import { VStack } from "@squonk/ui/vstack";
+import { Presentation } from "@squonkstack/ui/presentation";
+import { Select } from "@squonkstack/ui/select";
+import { Split } from "@squonkstack/ui/split";
+import { Text } from "@squonkstack/ui/text";
+import { TextField } from "@squonkstack/ui/text-field";
+import { VStack } from "@squonkstack/ui/vstack";
 import { useCallback, useEffect, useState } from "react";
 import { asks, copyText, usePoll, when, type Bridge } from "../bridge";
 
