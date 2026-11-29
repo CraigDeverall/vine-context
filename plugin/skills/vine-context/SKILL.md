@@ -127,8 +127,9 @@ Where the agent supports MCP Apps:
     questions with their threads, the claims (with conflicts and history),
     the people and join codes, and the chat's contexts to turn on and off.
     Open it when they ask to see the context or its panel.
-  - `console`: the context's people (fingerprints, agents, roles, who is
-    online), whether it's syncing, and the join codes.
+  - `console`: the same panel, opened on its Settings tab's connection
+    details: the signalling relays, the links to members (direct or relayed)
+    and the STUN and TURN servers. Open it when sharing isn't working.
   - `explorer`: the context as a picture, at any moment in its history (`at`).
 - Writes show a receipt with **Undo** while the write is still only on this
   machine, then **Withdraw**. `conflicts` shows the two sides together.

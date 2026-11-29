@@ -106,7 +106,7 @@ Agents only get the model's tools, never raw Cypher.
 
 ## The views
 
-Four [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) views ship in one bundle: the console, the explorer, the receipt with *Undo*, and conflicts.
+Four [MCP Apps](https://github.com/modelcontextprotocol/ext-apps) views ship in one bundle: the contexts panel, the explorer, the receipt with *Undo*, and conflicts.
 
 They are served as `ui://` resources to agents that can show them, and on 127.0.0.1 behind a one-time token for agents that can't. The views never write to the graph themselves: they hand the action to the agent.
 

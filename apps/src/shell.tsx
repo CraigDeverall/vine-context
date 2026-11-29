@@ -27,10 +27,9 @@ interface AppTool {
   uri: string;
 }
 
-/** open_view shows any of these, so it is a tab for each. */
+/** The views open_view shows, a tab for each. Its `console` is the Contexts view opened on its connection details, so it has no tab of its own. */
 const OPEN_VIEWS = [
   ["contexts", "Contexts"],
-  ["console", "Console"],
   ["explorer", "Explorer"],
 ] as const;
 

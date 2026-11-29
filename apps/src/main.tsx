@@ -12,7 +12,7 @@ import { LinkButton } from "./linkbutton";
 import type { Panel } from "./panel";
 import { VineTheme } from "./theme";
 import { Conflicts } from "./views/Conflicts";
-import { Console } from "./views/Console";
+import { Connection, isConnection } from "./views/Connection";
 import { Contexts } from "./views/Contexts";
 import { Explorer } from "./views/Explorer";
 import { Receipt } from "./views/Receipt";
@@ -21,6 +21,21 @@ declare global {
   interface Window {
     __VINE_VIEW__?: string;
   }
+}
+
+/**
+ * The `console` view is the Contexts view, opened on its Settings tab's
+ * Connection section. Where the host doesn't pass tool calls on, that view
+ * has nothing to read from, so the connection it was opened with is shown alone.
+ */
+function Console({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
+  if (b.canCall) return <Contexts b={b} open={open} start="connection" />;
+  return (
+    <VStack gap="md">
+      <Connection b={b} initial={isConnection(b.data) ? b.data : undefined} />
+      <Text tone="muted">For people, roles and join codes, ask your agent to open the contexts panel.</Text>
+    </VStack>
+  );
 }
 
 const VIEWS: Record<string, (p: { b: Bridge; open?: (p: Panel) => void }) => React.ReactNode> = {
@@ -75,7 +90,7 @@ function Root() {
       <VStack gap="sm">
         <HStack>
           <Button variant="ghost" onClick={back}>
-            ← Back to what was written
+            ← Back
           </Button>
         </HStack>
         <View b={{ ...b, data: panel.data }} />

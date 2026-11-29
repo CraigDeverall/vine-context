@@ -40,6 +40,8 @@ import {
   TransferIcon,
 } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
+import type { Panel } from "../panel";
+import { Connection, isConnection } from "./Connection";
 import { Presentation } from "@squonkstack/ui/presentation";
 import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
@@ -303,15 +305,19 @@ function Field(p: {
 }
 
 /** The panel, in the compact register: it sits inside a chat. */
-export function Contexts({ b }: { b: Bridge }) {
+export function Contexts({ b, open, start }: { b: Bridge; open?: (p: Panel) => void; start?: "connection" }) {
   return (
     <Presentation register="compact">
-      <ContextsPanel b={b} />
+      <ContextsPanel b={b} open={open} start={start} />
     </Presentation>
   );
 }
 
-function ContextsPanel({ b }: { b: Bridge }) {
+/**
+ * `start`: where it opens. "connection" is the Settings tab's Connection
+ * section, which is what the `console` view shows.
+ */
+function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => void; start?: "connection" }) {
   const [a, setA] = useState<Activity | null>(null);
   /** With no context in this chat: the contexts on this machine to choose from. */
   const [none, setNone] = useState<string[] | null>(null);
@@ -320,7 +326,7 @@ function ContextsPanel({ b }: { b: Bridge }) {
   const [trouble, setTrouble] = useState<string>();
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
-  const [tab, setTabState] = useState<Tab>("overview");
+  const [tab, setTabState] = useState<Tab>(start === "connection" ? "settings" : "overview");
   const [filters, setFilters] = useState<Filters>({ text: "", claims: "current", questions: "open" });
   /** The search behind the filter's text: the lists add its best matches to those that share its words. */
   const [found, setFound] = useState<Found | null>(null);
@@ -383,6 +389,16 @@ function ContextsPanel({ b }: { b: Bridge }) {
     if (b.data && typeof b.data === "object" && "your_contexts" in b.data) take(b.data as Activity | NoContext);
   }, [b.data]);
   usePoll(() => void (b.canCall && refresh()), POLL_MS, [b.canCall]);
+
+  // Opened as the console: once the Settings tab has drawn, its Connection section comes into sight.
+  const shownConnection = useRef(start !== "connection");
+  useEffect(() => {
+    if (shownConnection.current || tab !== "settings") return;
+    const el = document.getElementById("vine-connection");
+    if (!el) return;
+    shownConnection.current = true;
+    el.scrollIntoView?.({ block: "start" });
+  });
 
   // Each step starts at its top: without this, an item opened from far down a
   // list shows scrolled, its title against (or past) the top edge.
@@ -671,6 +687,12 @@ function ContextsPanel({ b }: { b: Bridge }) {
           )}
           {c && !isAdmin && <Meta>Only an admin can invite people.</Meta>}
         </VStack>
+        {c && inTab && (
+          <VStack gap="sm" id="vine-connection">
+            <SectionTitle>Connection</SectionTitle>
+            <Connection b={b} context={n} initial={isConnection(b.data) ? b.data : undefined} />
+          </VStack>
+        )}
         <VStack gap="sm">
           <SectionTitle>About</SectionTitle>
           {d ? (
@@ -1305,9 +1327,12 @@ function ContextsPanel({ b }: { b: Bridge }) {
     <VStack gap="sm">
       <Split align="start">
         <Heading as="h1" level={3}>{a.context}</Heading>
-        <Button onClick={() => setSwitching(true)}>
-          <TransferIcon /> {many ? `${a.contexts.length} contexts` : "Contexts"}
-        </Button>
+        <Cluster gap="xs">
+          {open && <Button onClick={() => open("explorer")}>Explorer</Button>}
+          <Button onClick={() => setSwitching(true)}>
+            <TransferIcon /> {many ? `${a.contexts.length} contexts` : "Contexts"}
+          </Button>
+        </Cluster>
       </Split>
       {many && (
         <Cluster>

@@ -324,8 +324,8 @@ The mesh needs the same protections as the star, and a few more:
   reboot doesn't take a member offline until someone opens an agent.
   Elsewhere it has to be added to the login scripts by hand.
 - **Done:** `status` gives each relay's and each member link's state (and
-  whether a link is direct or relayed); the console shows how many relays are
-  connected and who is linked, so a silent failure is visible.
+  whether a link is direct or relayed); the contexts panel’s Settings tab shows
+  which relays are connected and who is linked, so a silent failure is visible.
 - **Done:** tests for a machine that goes silent without closing anything, as
   after a sleep: a relay in `test/nostr.test.ts`, a member link in
   `test/replica.test.ts`.

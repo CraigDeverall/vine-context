@@ -22,7 +22,7 @@ Commands:
                                       Three members in one process replay the example, syncing peer to peer (nothing of yours changes; --join lets your agent join)
   example [DIR]                       Copy the example Relate store to DIR (default ./vine-entry), to open with Relate's own CLI
   ui [--context NAME] [--port N] [--open]
-                                      Show the console and explorer in a browser
+                                      Show the contexts panel and explorer in a browser
   status [--context NAME]             Show a context's host: sharing, members, links, relays, invites
   turn set --provider cloudflare [--key-id ID | --account ID]
                                       Use Cloudflare's TURN server, with a TURN key on your own Cloudflare account (kept in your keychain)
