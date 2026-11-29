@@ -1,0 +1,92 @@
+name: bundle
+
+# Builds the standalone bundle (vine with its own Node, scripts/build-bundle.mjs)
+# for each platform, installs it with scripts/install.sh where no other Node is
+# in reach, and keeps it as an artifact. When a release is published it also
+# attaches the bundles to that release, which is where install.sh downloads
+# them from. Pull requests build and test only.
+on:
+  release:
+    types: [published]
+  pull_request:
+    paths:
+      - scripts/build-bundle.mjs
+      - scripts/install.sh
+      - scripts/embedder-version.mjs
+      - package.json
+      - package-lock.json
+      - .github/workflows/bundle.yml
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag to build and attach the bundles to (e.g. v0.2.4). It must already hold scripts/build-bundle.mjs. Empty builds this branch and attaches nothing.
+        required: false
+
+permissions:
+  contents: read
+
+env:
+  # The release the bundles are for; empty on a pull request.
+  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: darwin-arm64, os: macos-latest, node-arch: arm64 }
+          # An x64 Node under Rosetta, so npm picks the x64 native packages.
+          - { name: darwin-x64, os: macos-latest, node-arch: x64 }
+          - { name: linux-x64, os: ubuntu-latest, node-arch: x64 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, node-arch: arm64 }
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.RELEASE_TAG }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          architecture: ${{ matrix.node-arch }}
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      # Packs vine, adds Node, and runs `vine doctor` from the result.
+      - run: node scripts/build-bundle.mjs
+      - name: The bundle is named for this job's platform
+        run: test -f "bundle/vine-context-${{ matrix.name }}.tar.gz" && test -f "bundle/vine-context-${{ matrix.name }}.tar.gz.sha256"
+      # The installer, with a PATH that holds no Node: what a machine without one sees.
+      - name: Install the bundle and run it without Node
+        run: |
+          home="$RUNNER_TEMP/home"
+          mkdir -p "$home"
+          clean() { env -i HOME="$home" PATH=/usr/bin:/bin VINE_DATA_DIR="$RUNNER_TEMP/data" "$@"; }
+          if clean sh -c 'command -v node'; then echo "a Node is on the test PATH"; exit 1; fi
+          clean VINE_NO_SETUP=1 VINE_BUNDLE="$PWD/bundle/vine-context-${{ matrix.name }}.tar.gz" sh scripts/install.sh
+          clean "$home/.local/bin/vine" --version
+          clean "$home/.local/bin/vine" doctor
+      - uses: actions/upload-artifact@v7
+        with:
+          name: vine-context-${{ matrix.name }}
+          path: bundle/vine-context-${{ matrix.name }}.tar.gz*
+          if-no-files-found: error
+
+  # Only this job may write to the release, and it runs none of the repo's code.
+  attach:
+    if: github.event_name == 'release' || inputs.tag != ''
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Attach the bundles to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "${{ github.run_id }}" --dir bundles
+          ls -l bundles/*/
+          gh release upload "$RELEASE_TAG" bundles/*/vine-context-*.tar.gz bundles/*/vine-context-*.tar.gz.sha256 --clobber
