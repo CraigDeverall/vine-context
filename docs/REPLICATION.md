@@ -1,7 +1,7 @@
 # Replicated graphs: design
 
 The sections below say what the code does, and why. Its known limits are
-listed in section 11.
+listed in section 10.
 
 ## 1. Goal
 
@@ -62,7 +62,7 @@ claim as ended, keeping it in the history.
 | --- | --- | --- |
 | `claim` | `node` (`c_…`), `text`, `source?`, `about_from?`, `about_to?`, `supports[]`, `contradicts[]`, `replaces[]`, `answers[]` | Create the Claim node, then its links (each link waits for its target, below). |
 | `question` | `node` (`q_…`), `text`, `about[]` | Create the Question node and its ABOUT links. |
-| `reply` | `node` (`r_…`), `text`, `question` | Create the Reply node and its REPLIES_TO link (section 12). |
+| `reply` | `node` (`r_…`), `text`, `question` | Create the Reply node and its REPLIES_TO link (section 11). |
 | `link` | `from`, `relation`, `to` | Create the link. If the same link already exists, keep the earlier one. |
 | `withdraw` | `node`, `reason?` | Set `withdrawn_at/by/reason`. If it's already withdrawn, the earliest withdrawal wins. |
 
@@ -164,7 +164,7 @@ picks a random `lane`, kept in its `group.json`, and numbers its changes from
 1 again inside it. A number counts within the author's lane, "what I have" has
 one entry per author and lane, and the apply order breaks ties by author, then
 lane, then number. A data folder restored from a backup can't be told apart
-from the original, so that case isn't covered (section 11).
+from the original, so that case isn't covered (section 10).
 
 **A joined graph is a local graph.** `join_context` puts the copy on this
 machine under the graph's own name, or `name-2`, `name-3` … if that name is
@@ -186,7 +186,7 @@ Membership is changes in the same log, signed by an admin:
 | `set_role` | admin | key, new role |
 | `remove_member` | admin | key |
 | `rename` | the member themselves | new name |
-| `describe` | admin | what the context is for (section 12) |
+| `describe` | admin | what the context is for (section 11) |
 | `rekey` | admin | the hash of a new group secret, and the keys of the members it is for (section 7) |
 
 - A change is valid if its author was a member with a suitable role **at the
@@ -283,6 +283,11 @@ Considered and not chosen:
 - **Bootstrapping:** a new member knows only the inviting machine at first,
   then gets the group secret and the member list in the log.
 
+Considered and not chosen:
+- **Sealing the new secret to each member's key in the log.** It needs keys
+  that can encrypt (Ed25519 keys can't), and the links have to be trustworthy
+  either way.
+
 ## 8. Keeping connections alive
 
 What keeps the mesh connected, and makes a failure visible:
@@ -322,14 +327,7 @@ Not written: the run of many replicas with random writes, random disconnects
 and random delivery order. The three-copy test and the any-order tests above
 cover parts of it.
 
-## 10. Open questions
-
-None. The group secret changes on removal over proven links, with its hash
-in the log (section 7). Sealing it to each member's key in the log is the
-alternative not chosen: it needs keys that can encrypt (Ed25519 keys can't),
-and the links have to be trustworthy either way.
-
-## 11. Known limits
+## 10. Known limits
 
 - **A removed member can still listen in the earlier room for a while**
   (section 7): until every member has the new secret, or 30 days. What they
@@ -346,7 +344,7 @@ and the links have to be trustworthy either way.
 - **Autostart is macOS only** (section 8).
 - **The randomised many-replica test isn't written** (section 9).
 
-## 12. Contexts, descriptions and the sync digest
+## 11. Contexts, descriptions and the sync digest
 
 - **Contexts.** What people and agents see calls each graph a *context*
   (context graph); the code says graph. Tools: `context_info`,
