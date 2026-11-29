@@ -45,8 +45,8 @@ For each person, the script takes only the changes that person signed, from the 
 | Craiginator's own notes | 6 | 0 | 12 |
 | The shared graph | 18 | 0 | 0 |
 
-The best any one person can do alone is 8 of 18, and between them they hold 8 answers that are out of date. Of the nine times in the story that a claim was replaced or contradicted, six were by someone other than the claim's author: corrections that a memory kept by one person's agent would never receive.
+The full results are in [`measured/recall.json`](measured/recall.json). The best any one person can do alone is 8 of 18, and between them they hold 8 answers that are out of date. Of the nine times in the story that a claim was replaced or contradicted, six were by someone other than the claim's author: corrections that a memory kept by one person's agent would never receive.
 
 **What it does not show.** No model answered anything here: the table is worked out from who wrote what, so it says what each person's notes *could* support, not what an agent would actually say. The story was written to show the features, with made-up people, so the split of who knows what is ours, not a real team's. That the shared graph holds every answer is true by construction. What the run checks is that the store really returns them, with nothing out of date in the current view.
 
-**Asking a model.** `npm run bench:recall -- --ask` gives the same notes to a Claude model through the `claude` command (which must be logged in), once for each person and once for the shared graph, and marks its answers against the key. This has not been run yet, so there is no result to report.
+**Asking a model.** `npm run bench:recall -- --ask` gives the same notes to a Claude model through the `claude` command (which must be logged in), once for each person and once for the shared graph, and marks its answers against the key. No result from it is reported here.

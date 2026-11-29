@@ -15,14 +15,14 @@ import { fingerprints, gathered } from "./invites.js";
 import { b64u, proof, type Link } from "./link.js";
 import type { SignalFactory } from "./signal.js";
 
-export interface Welcome {
+interface Welcome {
   host: string;
   graph: { id: string; name: string; secret: string };
   role: string;
   changes: Change[];
 }
 
-export interface JoinOptions {
+interface JoinOptions {
   signal: SignalFactory;
   ice: IceSource;
   about?: Record<string, string | undefined>;
@@ -31,7 +31,7 @@ export interface JoinOptions {
   log?(msg: string): void;
 }
 
-export class JoinRefused extends Error {}
+class JoinRefused extends Error {}
 
 export async function joinWithCode(link: Link, identity: Identity, o: JoinOptions): Promise<Welcome> {
   // Minted TURN credentials (Cloudflare) are fetched first, if due.

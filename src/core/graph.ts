@@ -41,23 +41,23 @@ export interface Caller {
 export class ToolError extends Error {}
 
 /** Relate refused a tool's Cypher: a bug in the model, not in the caller's input. */
-export class QueryError extends ToolError {}
+class QueryError extends ToolError {}
 
 export { defaultDataDir } from "./paths.js";
 
 /** A node id: the kind's letter and a time-ordered UUID, e.g. c_0193…. Two machines never make the same one. */
-export function newId(prefix: string): string {
+function newId(prefix: string): string {
   return `${prefix}_${uuidv7()}`;
 }
 
 /** What a write tool will do, once checked: a change's kind and body. */
-export interface Prepared {
+interface Prepared {
   kind: "claim" | "question" | "reply" | "link" | "withdraw";
   body: Record<string, unknown>;
 }
 
 /** Applying a change: done, waiting for something it refers to, or never (with why). */
-export type Applied = { status: "applied"; result: Record<string, unknown> } | { status: "pending"; waiting: string[] } | { status: "refused"; reason: string };
+type Applied = { status: "applied"; result: Record<string, unknown> } | { status: "pending"; waiting: string[] } | { status: "refused"; reason: string };
 
 /** What apply needs to know about the change's author, from the membership. */
 export interface ApplyContext {
@@ -68,7 +68,7 @@ export interface ApplyContext {
 }
 
 /** A calendar day, checked strictly (a real date, YYYY-MM-DD). */
-export const isoDay = () => z.iso.date({ error: "must be a real calendar date as YYYY-MM-DD, for example 2026-03-01" });
+const isoDay = () => z.iso.date({ error: "must be a real calendar date as YYYY-MM-DD, for example 2026-03-01" });
 /** A moment, checked strictly (ISO 8601 with seconds and a time zone). */
 export const isoMoment = () => z.iso.datetime({ offset: true, error: "must be an ISO 8601 date-time with a time zone, for example 2026-03-01T09:00:00Z" });
 
@@ -134,7 +134,7 @@ interface Meta {
   applied?: string;
 }
 
-// @relate/relate 1.0.1 cannot close a store, and opening one twice in a
+// @relate/relate cannot close a store, and opening one twice in a
 // process fails, so each store stays open for the life of the process.
 interface Store {
   db: Database;
@@ -161,7 +161,7 @@ export interface SnapshotSchema {
   relationships: { type: string; description: string; from: string[]; to: string[] }[];
   time: { recorded: string; ended?: string } | null;
 }
-export interface SnapshotNode {
+interface SnapshotNode {
   /** Label:key, unique across labels. */
   id: string;
   key: string;
@@ -171,7 +171,7 @@ export interface SnapshotNode {
   ended: boolean;
   props: Record<string, unknown>;
 }
-export interface SnapshotEdge {
+interface SnapshotEdge {
   type: string;
   source: string;
   target: string;
@@ -330,14 +330,13 @@ export class Graph {
     }
   }
 
-  private tool(toolName: string, caller: Caller): { tool: ToolSpec; input: Record<string, unknown> } & { parse(args: unknown): Record<string, unknown> } {
+  private tool(toolName: string, caller: Caller): { tool: ToolSpec; parse(args: unknown): Record<string, unknown> } {
     const tool = this.pack.tools.find((t) => t.name === toolName);
     if (!tool) throw new ToolError(`No tool '${toolName}' in the model '${this.model.name}'.`);
     if (RANK[caller.role] < RANK[tool.role]) throw new ToolError(`'${toolName}' needs the ${tool.role} role; you are a ${caller.role}.`);
     const validator = this.validators.get(tool.name)!;
     return {
       tool,
-      input: {},
       parse(args: unknown) {
         const parsed = validator.safeParse(args ?? {});
         if (!parsed.success)

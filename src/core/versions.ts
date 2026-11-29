@@ -54,7 +54,7 @@ export function versionMismatch(plugin: string | undefined, vine: string, agent?
   return `${whose} vine-context plugin is ${plugin}, but the vine command it runs is ${vine}, which is newer. Update the plugin (${how}), then restart the agent.`;
 }
 
-export interface InstalledPlugin {
+interface InstalledPlugin {
   agent: "Claude Code" | "Codex";
   version: string;
 }

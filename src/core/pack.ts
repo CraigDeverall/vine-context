@@ -41,7 +41,7 @@ const RelSpec = z.object({
   to: z.array(identifier).min(1),
 });
 
-export const ModelSchema = z
+const ModelSchema = z
   .object({
     name: z.string().regex(/^[a-z][a-z0-9-]*$/),
     version: z.number().int().positive(),
@@ -105,7 +105,7 @@ const Step = z.object({
   single: z.boolean().default(false),
 });
 
-export const ToolSchema = z.object({
+const ToolSchema = z.object({
   name: toolName,
   title: z.string().optional(),
   description: z.string().min(10),
@@ -123,7 +123,7 @@ export const ToolSchema = z.object({
 });
 
 /** Parameter names the server sets on every call. */
-export const SERVER_PARAMS = ["now", "by", "key", "role"] as const;
+const SERVER_PARAMS = ["now", "by", "key", "role"] as const;
 
 /** Tool names the server provides itself. */
 export const RESERVED_TOOL_NAMES = [
@@ -142,7 +142,7 @@ export const RESERVED_TOOL_NAMES = [
   "open_view",
 ] as const;
 
-export const ToolsFileSchema = z.object({
+const ToolsFileSchema = z.object({
   fragments: z.record(identifier, z.string()).default({}),
   tools: z.array(ToolSchema).min(1),
 });
@@ -159,7 +159,7 @@ export interface Pack {
   migrations: { name: string; cypher: string }[];
 }
 
-export class PackError extends Error {}
+class PackError extends Error {}
 
 /** Expands {{fragment arg1 arg2}}: the fragment's text with %1, %2 … replaced by the arguments. */
 export function expandFragments(text: string, fragments: Record<string, string>, depth = 0): string {
@@ -185,7 +185,7 @@ function formatIssues(file: string, error: z.ZodError): string {
   return `${file}:\n` + error.issues.map((i) => `  - ${i.path.join(".") || "(root)"}: ${i.message}`).join("\n");
 }
 
-export function loadPack(dir: string): Pack {
+function loadPack(dir: string): Pack {
   const abs = resolve(dir);
   if (!existsSync(join(abs, "model.yaml"))) throw new PackError(`${abs} has no model.yaml`);
   const modelResult = ModelSchema.safeParse(readYaml(join(abs, "model.yaml")));
@@ -237,7 +237,7 @@ export function loadPack(dir: string): Pack {
 }
 
 /** The packs that ship with vine-context. */
-export function builtinPacksDir(): string {
+function builtinPacksDir(): string {
   return join(packageRoot(), "models");
 }
 

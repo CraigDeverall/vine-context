@@ -106,7 +106,6 @@ interface PeerLink {
   them: string;
   state: "connecting" | "active";
   nonce: string;
-  proven: { me: boolean; them: boolean };
   lastHeard: number;
   since: string;
   answer?: { sdp: string; sdpType: string };
@@ -121,7 +120,7 @@ interface PeerLink {
 const UNREACHABLE_AFTER = 2;
 
 /** A member found through the relays whose links never connect. */
-export interface Unreachable {
+interface Unreachable {
   key: string;
   fingerprint: string;
   attempts: number;
@@ -129,7 +128,7 @@ export interface Unreachable {
   since: string;
 }
 
-export interface LinkInfo {
+interface LinkInfo {
   key: string;
   fingerprint: string;
   state: "connecting" | "active";
@@ -205,11 +204,6 @@ export class Mesh {
   private open(link: Link): Room {
     const room: Room = { link, signaller: this.o.signal(link, (m) => void this.onSignal(m, room)) };
     return room;
-  }
-
-  /** How many rooms of earlier secrets this machine is still in. */
-  earlierRooms(): number {
-    return Math.max(0, this.rooms.length - 1);
   }
 
   /** Members last seen answering with another sync protocol than this vine's. */
@@ -378,7 +372,6 @@ export class Mesh {
       key,
       state: "connecting",
       nonce: b64u(randomBytes(16)),
-      proven: { me: false, them: false },
       lastHeard: Date.now(),
       since: new Date().toISOString(),
       initiator,
@@ -479,7 +472,6 @@ export class Mesh {
         if (!this.o.isMember(l.key) && m.joined) await this.o.receive([m.joined], l.key);
         if (!this.o.isMember(l.key)) return this.close(l, "not a member");
         if (this.links.get(l.id) !== l) return;
-        l.proven.them = true;
         l.state = "active";
         this.failures.delete(l.key);
         this.outdated.delete(l.key);

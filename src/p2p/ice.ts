@@ -30,10 +30,10 @@ const REFRESH_BEFORE_MS = 3600_000;
 const RETRY_AFTER_MS = 30_000;
 const KEYCHAIN_SERVICE = "vine-context-turn";
 
-export type TurnTransport = "udp" | "tcp" | "tls";
-export const TURN_TRANSPORTS: TurnTransport[] = ["udp", "tcp", "tls"];
+type TurnTransport = "udp" | "tcp" | "tls";
+const TURN_TRANSPORTS: TurnTransport[] = ["udp", "tcp", "tls"];
 
-export interface TurnSetting {
+interface TurnSetting {
   host: string;
   port: number;
   username: string;
@@ -44,7 +44,7 @@ export interface TurnSetting {
 }
 
 /** Cloudflare Realtime TURN: a key whose secret is in the keychain (or an env var), never in network.json. */
-export interface CloudflareTurnSetting {
+interface CloudflareTurnSetting {
   provider: "cloudflare";
   keyId: string;
   store: "keychain" | "env";
@@ -52,10 +52,10 @@ export interface CloudflareTurnSetting {
   name?: string;
 }
 
-export type AnyTurnSetting = TurnSetting | CloudflareTurnSetting;
+type AnyTurnSetting = TurnSetting | CloudflareTurnSetting;
 
 /** What a PeerConnection is given. */
-export interface IceConfig {
+interface IceConfig {
   servers: (string | IceServer)[];
   /** "relay": use only a TURN server's addresses (tests, and `vine turn test`). */
   policy?: "all" | "relay";
@@ -137,7 +137,7 @@ export function readTurn(dataDir: string): TurnSetting | undefined {
   return t && !isCloudflare(t) ? t : undefined;
 }
 
-export const isCloudflare = (t: AnyTurnSetting | undefined): t is CloudflareTurnSetting => (t as CloudflareTurnSetting | undefined)?.provider === "cloudflare";
+const isCloudflare = (t: AnyTurnSetting | undefined): t is CloudflareTurnSetting => (t as CloudflareTurnSetting | undefined)?.provider === "cloudflare";
 
 /** The stored Cloudflare TURN key, if that's the setting. */
 export function readCloudflare(dataDir: string): CloudflareTurnSetting | undefined {
@@ -155,7 +155,7 @@ function dropOldSecret(before: AnyTurnSetting | undefined, now: AnyTurnSetting) 
   keychainDelete(KEYCHAIN_SERVICE, keychainAccount(before));
 }
 
-export interface TurnInput {
+interface TurnInput {
   host: string;
   port?: number;
   username: string;
@@ -197,7 +197,7 @@ export function saveTurn(dataDir: string, input: TurnInput): TurnSetting {
   return t;
 }
 
-export interface CloudflareInput {
+interface CloudflareInput {
   keyId: string;
   /** The key's secret. Required for the keychain store; refused for env. */
   secret?: string;
@@ -360,7 +360,7 @@ export function forgetMinted(dataDir?: string): void {
 
 const relayType = { udp: "TurnUdp", tcp: "TurnTcp", tls: "TurnTls" } as const;
 
-export function turnServer(t: TurnSetting, password: string): IceServer {
+function turnServer(t: TurnSetting, password: string): IceServer {
   return { hostname: t.host, port: t.port, username: t.username, password, relayType: relayType[t.transport] };
 }
 
@@ -410,7 +410,7 @@ export const CLOUDFLARE_LABEL = "Cloudflare Realtime TURN (turn.cloudflare.com)"
 /** The setting as a live source: each new link reads it, after minting credentials if they're due. */
 export const storedIce = (dataDir: string): IceSource => Object.assign(() => resolveIce(dataDir).config, { prepare: () => refreshIce(dataDir) });
 
-export interface TurnCheck {
+interface TurnCheck {
   ok: boolean;
   /** The address the server lent, when ok. */
   relay?: string;

@@ -55,7 +55,7 @@ export class LocalHost extends EventEmitter {
   }
 }
 
-export interface EnsureOptions {
+interface EnsureOptions {
   dataDir: string;
   graph: string;
   /** Seconds the background host waits with no clients before it exits. */

@@ -17,7 +17,7 @@ export type Response = { t: "res"; id: number; result?: unknown; error?: { messa
 export type Event = { t: "evt"; event: string; data?: unknown };
 export type Message = Request | Response | Event;
 
-export interface ToolDescriptor {
+interface ToolDescriptor {
   name: string;
   title?: string;
   description: string;
@@ -39,7 +39,7 @@ export interface GraphDescription {
   you: { id: string; role: Role };
 }
 
-export class RemoteError extends Error {}
+class RemoteError extends Error {}
 
 /** Matches responses to requests, for any transport that delivers whole messages. */
 export class RpcClient {

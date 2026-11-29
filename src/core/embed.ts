@@ -146,9 +146,9 @@ export class ModelEmbedder implements Embedder {
 }
 
 /** The model `auto` picks when its package is installed. */
-export const DEFAULT_MODEL = "bge-small";
+const DEFAULT_MODEL = "bge-small";
 
-export interface EmbedderChoice {
+interface EmbedderChoice {
   embedder: Embedder;
   /** Why this one, when it wasn't named outright: the words `vine doctor` shows. */
   why?: string;

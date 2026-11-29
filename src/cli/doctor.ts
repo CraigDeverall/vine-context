@@ -5,9 +5,9 @@ import { packageInfo } from "../core/package-root.js";
 import { latestRelease, NO_UPDATE_CHECK_ENV, updateCheckOff, updateLine } from "../core/update.js";
 import { compareVersions, installedPlugins, versionMismatch } from "../core/versions.js";
 
-export type CheckLevel = "ok" | "warn" | "fail";
+type CheckLevel = "ok" | "warn" | "fail";
 
-export interface CheckResult {
+interface CheckResult {
   name: string;
   level: CheckLevel;
   detail: string;
@@ -21,7 +21,7 @@ export interface DoctorResult {
 }
 
 /** A check that passes but wants a word said: shown as "warn", not counted as failed. */
-export class Warn extends Error {}
+class Warn extends Error {}
 
 const tag: Record<CheckLevel, string> = { ok: "ok   ", warn: "warn ", fail: "FAIL " };
 

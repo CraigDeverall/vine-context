@@ -21,12 +21,12 @@ export const VIEWS = {
   receipt: "Receipt: what your agent just wrote, with Undo while it is still on this machine",
   conflicts: "Conflicts: items that contradict each other, side by side",
 } as const;
-export type ViewName = keyof typeof VIEWS;
+type ViewName = keyof typeof VIEWS;
 
-export const viewUri = (v: ViewName) => `ui://vine/${v}`;
+const viewUri = (v: ViewName) => `ui://vine/${v}`;
 
 /** The built views file, or undefined if `npm run build` hasn't made it. */
-export function viewsFile(): string | undefined {
+function viewsFile(): string | undefined {
   const f = join(packageRoot(), "dist", "apps", "views.html");
   return existsSync(f) ? f : undefined;
 }
@@ -43,7 +43,7 @@ function viewsHtml(): string {
 }
 
 /** The HTML for one view. */
-export function viewHtml(view: ViewName): string {
+function viewHtml(view: ViewName): string {
   // The view name is one of a fixed set, so it can go into the page as is.
   return viewsHtml().replace("<!--VINE_VIEW-->", `<script>window.__VINE_VIEW__=${JSON.stringify(view)}</script>`);
 }

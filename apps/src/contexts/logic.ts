@@ -45,7 +45,7 @@ export type GraphEdge = { type: string; source: string; target: string };
 /** A join code waiting for its one person. */
 export type Invite = { id: string; label: string | null; role: Role; code: string; created_at: string; expires_at: string };
 
-export type ChatContext = { name: string; description: string | null; role: Role | null; writes_here: boolean };
+type ChatContext = { name: string; description: string | null; role: Role | null; writes_here: boolean };
 
 /** What `recent` with `activity` (and `open_view`'s contexts panel) return for a chat that has a context. */
 export type Activity = {

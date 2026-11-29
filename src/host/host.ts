@@ -65,7 +65,7 @@ export interface HostOptions {
   onStop?(): void;
 }
 
-export interface GroupInfo {
+interface GroupInfo {
   id: string;
   name: string;
   /** The group secret in use on this machine, base64url. */
@@ -80,7 +80,7 @@ export interface GroupInfo {
 const KEEP_EARLIER_MS = 30 * 24 * 3600_000;
 
 /** The hash of a group secret, as a `rekey` change records it. */
-export const commitOf = (secret: string): string => b64u(createHash("sha256").update(unb64u(secret)).digest());
+const commitOf = (secret: string): string => b64u(createHash("sha256").update(unb64u(secret)).digest());
 
 export class HostRunningError extends Error {}
 

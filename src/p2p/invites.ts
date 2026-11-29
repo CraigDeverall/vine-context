@@ -35,7 +35,7 @@ export interface Newcomer {
 
 export type Admission = { welcome: Record<string, unknown> } | { deny: string };
 
-export interface DeskOptions {
+interface DeskOptions {
   hostName(): string;
   invites: InviteStore;
   signal: SignalFactory;

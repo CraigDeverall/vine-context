@@ -88,7 +88,7 @@ function openInBrowser(url: string): boolean {
   }
 }
 
-export interface SessionOptions {
+interface SessionOptions {
   /** A context named for this session (the CLI's --context or VINE_CONTEXT), used when the chat has none yet. */
   local?: () => Promise<LocalHost>;
   /** Connects to (and if needed starts) this machine's host for a context by name. */

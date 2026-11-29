@@ -51,8 +51,8 @@ const WIDE = 100
  * Height isn't used: a change of height alone doesn't redraw the pane, so the
  * body scrolls instead.
  */
-export type Fit = 'glance' | 'narrow' | 'regular' | 'wide'
-export const paneFit = (p: { bodyColumns?: number; placement?: string }): Fit => {
+type Fit = 'glance' | 'narrow' | 'regular' | 'wide'
+const paneFit = (p: { bodyColumns?: number; placement?: string }): Fit => {
   if (p.placement === 'widget') return 'glance'
   const cols = p.bodyColumns ?? 80
   return cols < NARROW ? 'narrow' : cols >= WIDE ? 'wide' : 'regular'
@@ -118,7 +118,7 @@ const TABS: { tab: Tab; icon: string; label: string }[] = [
 const plain = (s: string) => s.replace(/\s*\b[cqr]_[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/g, '').replace(/\breplied to:/, 'replied:')
 const short = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s)
 /** A path cut from the front, so its last folders (the telling part) stay. */
-export const tail = (s: string, n: number) => (s.length > n ? `…${s.slice(s.length - n + 1)}` : s)
+const tail = (s: string, n: number) => (s.length > n ? `…${s.slice(s.length - n + 1)}` : s)
 const ago = (iso: string, now: number) => {
   const s = Math.max(0, (now - Date.parse(iso)) / 1000)
   if (s < 60) return 'just now'
@@ -129,10 +129,10 @@ const ago = (iso: string, now: number) => {
 const prop = (n: GraphNode, k: string) => (typeof n.props[k] === 'string' ? (n.props[k] as string) : '')
 
 /** A question with its thread and the claims that answer it, from the snapshot. */
-export type Thread = { q: GraphNode; replies: GraphNode[]; answers: GraphNode[] }
+type Thread = { q: GraphNode; replies: GraphNode[]; answers: GraphNode[] }
 
 /** Builds the questions' threads and the current claims from a snapshot. */
-export function threads(nodes: GraphNode[], edges: GraphEdge[]): { open: Thread[]; answered: Thread[]; claims: GraphNode[]; withdrawn: number } {
+function threads(nodes: GraphNode[], edges: GraphEdge[]): { open: Thread[]; answered: Thread[]; claims: GraphNode[]; withdrawn: number } {
   const byId = new Map(nodes.map(n => [n.id, n]))
   const live = (n: GraphNode | undefined): n is GraphNode => !!n && !n.ended
   // A claim is current unless withdrawn or replaced by a current claim.
@@ -161,7 +161,7 @@ export function threads(nodes: GraphNode[], edges: GraphEdge[]): { open: Thread[
 }
 
 /** How a snapshot's items relate: what replaced what, what contradicts what, and each item's links. */
-export function relations(nodes: GraphNode[], edges: GraphEdge[]) {
+function relations(nodes: GraphNode[], edges: GraphEdge[]) {
   const byId = new Map(nodes.map(n => [n.id, n]))
   const byKey = new Map(nodes.map(n => [n.key, n]))
   const live = (n: GraphNode | undefined): n is GraphNode => !!n && !n.ended
@@ -193,7 +193,7 @@ export function relations(nodes: GraphNode[], edges: GraphEdge[]) {
 }
 
 /** Whether an item matches the filter's words: all of them, anywhere in its text, author, source or id. */
-export function matches(n: GraphNode, text: string): boolean {
+function matches(n: GraphNode, text: string): boolean {
   const words = text.toLowerCase().split(/\s+/).filter(Boolean)
   if (!words.length) return true
   const hay = `${n.title} ${prop(n, 'recorded_by')} ${prop(n, 'source')} ${n.key}`.toLowerCase()
@@ -201,14 +201,14 @@ export function matches(n: GraphNode, text: string): boolean {
 }
 
 /** How many items a filter adds because they're close in meaning, past those that share its words. */
-export const RELATED = 5
+const RELATED = 5
 
 /**
  * A list under the filter: the items that match its words, then up to RELATED
  * more that the search found close in meaning (`near`, best first), which are
  * marked so the list can say so.
  */
-export function filtered<T>(items: T[], key: (x: T) => string, words: (x: T) => boolean, near: string[] | null | undefined): { list: T[]; byMeaning: Set<string> } {
+function filtered<T>(items: T[], key: (x: T) => string, words: (x: T) => boolean, near: string[] | null | undefined): { list: T[]; byMeaning: Set<string> } {
   const list = items.filter(words)
   const byMeaning = new Set<string>()
   if (!near?.length) return { list, byMeaning }
@@ -245,7 +245,7 @@ async function findRelated($: Engine, text: string, context: string, ctx: Record
 }
 
 /** What the agent is asked from the panel's other buttons: the person steers, the agent records. */
-export const prompts = {
+const prompts = {
   catchUp: (context: string) =>
     `Catch me up on the context '${context}': what changed lately and who changed it, which questions are still open, and any claims that contradict each other. Keep it short, and end with what needs me.`,
   saveChat: (context: string) =>
@@ -262,7 +262,7 @@ export const prompts = {
  * what the agent is to do, the item, and a last line for the person to finish
  * in their own words before they send it.
  */
-export const drafts = {
+const drafts = {
   answer: (q: GraphNode, context?: string) =>
     `Record my answer to the open question ${q.key}${context ? ` in the context '${context}'` : ''}: paraphrase it as a claim that stands alone, with answers: [${q.key}].\n` +
     `Q: ${short(q.title, 300)}\nA: `,
@@ -276,7 +276,7 @@ export const drafts = {
 }
 
 /** What the agent is asked when the person picks a reply as a question's answer. */
-export function answerPrompt(q: GraphNode, answer: { reply: GraphNode }, context?: string): string {
+function answerPrompt(q: GraphNode, answer: { reply: GraphNode }, context?: string): string {
   const question = `the open question ${q.key} ("${short(q.title, 200)}")${context ? ` in the context '${context}'` : ''}`
   const where = context ? ` (context: ${context})` : ''
   const r = answer.reply
@@ -344,7 +344,7 @@ async function clearError($: Engine) {
 }
 
 /** Why the server didn't answer, in words that say what to do about it. */
-export function trouble(message: string): string {
+function trouble(message: string): string {
   if (/unknown tool|not found|no such tool|invalid arguments for tool/i.test(message))
     return 'This chat is still running an older vine-context server. Start a new chat (or restart this one) to pick up the new one.'
   if (/not connected|no server|disconnected|closed/i.test(message)) return 'The vine-context server isn’t connected in this chat. Check it’s enabled, then start a new chat.'
@@ -489,7 +489,7 @@ async function manage($: Engine, name: string | null) {
 }
 
 /** What's wrong with a new context's name and description, or null. */
-export function newContextProblem(name: string, description: string, existing: string[]): string | null {
+function newContextProblem(name: string, description: string, existing: string[]): string | null {
   if (!name) return 'Give it a name.'
   if (!NAME_RE.test(name)) return 'A context name is lower-case letters, digits and dashes, such as "checkout-incident".'
   if (existing.includes(name)) return `There's already a context '${name}' on this machine: turn it on in the list.`
