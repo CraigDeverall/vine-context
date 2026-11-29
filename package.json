@@ -43,6 +43,7 @@
     "pack:check": "node scripts/pack-check.mjs",
     "prepack": "npm run build",
     "version": "node scripts/sync-versions.mjs && git add plugin/.claude-plugin/plugin.json plugin/.codex-plugin/plugin.json plugin/.mcp.json",
+    "diagrams": "node scripts/render-diagrams.mjs",
     "versions:check": "node scripts/sync-versions.mjs --check && node scripts/version-moved.mjs --strict",
     "build:apps": "node scripts/build-apps.mjs",
     "build:embedder": "node scripts/build-embedder.mjs",

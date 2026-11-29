@@ -1,0 +1,22 @@
+flowchart LR
+  subgraph alice["Alice's machine"]
+    direction TB
+    A1[Claude Code session] -- MCP --> S1[vine mcp]
+    S1 -- local socket --> H1[(host: change log +<br/>Relate store)]
+  end
+  subgraph bob["Bob's machine"]
+    direction TB
+    B1[his agent] -- MCP --> S2[vine mcp]
+    S2 -- local socket --> H2[(host: change log +<br/>Relate store)]
+  end
+  subgraph carol["Carol's machine"]
+    direction TB
+    C1[her agent] -- MCP --> S3[vine mcp]
+    S3 -- local socket --> H3[(host: change log +<br/>Relate store)]
+  end
+  alice <-- "WebRTC (DTLS): swap missing changes" --> bob
+  bob <--> carol
+  alice <--> carol
+  N{{public Nostr relays:<br/>sealed handshakes only}} -.-> alice
+  N -.-> bob
+  N -.-> carol

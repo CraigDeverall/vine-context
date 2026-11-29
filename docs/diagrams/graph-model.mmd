@@ -1,0 +1,7 @@
+flowchart LR
+  C1[Claim] -- SUPPORTS --> C2[Claim]
+  C3[Claim] -- CONTRADICTS --> C2
+  C4[Claim] -- REPLACES --> C2
+  C4 -- ANSWERS --> Q[Question]
+  Q -- ABOUT --> C1
+  R[Reply] -- REPLIES_TO --> Q
