@@ -2,7 +2,9 @@ name: embedder
 
 # Builds the optional semantic embedder (native/embedder) for every platform
 # vine supports, runs it there, and keeps each platform's npm package as an
-# artifact. It does not publish.
+# artifact. It does not publish: the release workflow (release.yml) calls this
+# one when the embedder's pinned version moved, and publishes the artifacts
+# itself, because npm trusts release.yml by name.
 on:
   push:
     branches: [main]
@@ -24,6 +26,7 @@ on:
       - test/embed.test.ts
       - .github/workflows/embedder.yml
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read

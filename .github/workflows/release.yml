@@ -1,0 +1,183 @@
+name: release
+
+# Releases the version main carries: publishes it to npm, tags the commit
+# (v1.2.3) and makes the GitHub release from that version's changelog section.
+# Started by hand: Actions > release > Run workflow, on main.
+#
+# It changes no file. The version bump and the changelog section land in a
+# pull request first (`npm version patch`); scripts/release-plan.mjs stops the
+# run when this commit can't be released, and says why.
+#
+# npm takes the publish through trusted publishing (OIDC): no token is stored.
+# On npmjs.com the package names this repository, this file (release.yml) and
+# the environment below as its trusted publisher.
+#
+# The embedder packages have their own version, the one pinned in
+# optionalDependencies (scripts/embedder-version.mjs), and are released only
+# when that pin moved: each pinned package npm lacks is built by embedder.yml
+# and published here, before vine-context. Each of them names the same trusted
+# publisher on npmjs.com as vine-context does.
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Dry run: check and pack everything, publish and tag nothing"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# One release at a time; a second run waits for the first.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    name: Check
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      publish: ${{ steps.plan.outputs.publish }}
+      embedder: ${{ steps.plan.outputs.embedder }}
+      embedder_missing: ${{ steps.plan.outputs.embedder_missing }}
+    steps:
+      - name: Releases are cut from main
+        if: github.ref != 'refs/heads/main'
+        run: |
+          echo "::error title=Not released::Run this workflow on main, not on $GITHUB_REF_NAME."
+          exit 1
+      - uses: actions/checkout@v7
+        with:
+          # The tags too: the plan and the version check compare with them.
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          # Node 24 brings npm 11: trusted publishing needs npm 11.5.1 or later.
+          node-version: 24
+          package-manager-cache: false
+      - id: plan
+        run: node scripts/release-plan.mjs
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run versions:check
+      # A TURN server (coturn) for test/turn.test.ts, as in ci.yml.
+      - run: |
+          node scripts/turn-server.mjs start
+          echo "VINE_TEST_TURN=127.0.0.1:3478" >> "$GITHUB_ENV"
+      - run: npm test
+      - run: npm run build
+      - run: node dist/cli.js doctor
+      # The package as npm would publish it, installed into an empty folder.
+      - run: node scripts/pack-check.mjs
+      # What npm would upload. Already built, so prepack is skipped.
+      - if: steps.plan.outputs.publish == 'true'
+        run: npm publish --dry-run --ignore-scripts
+      - if: inputs.dry_run
+        run: echo "Dry run of ${{ steps.plan.outputs.version }} passed. Nothing was published or tagged." >> "$GITHUB_STEP_SUMMARY"
+
+  # Builds and tests every platform's embedder package, when npm lacks a
+  # pinned one. The packages come back as this run's artifacts.
+  embedder:
+    name: Embedder
+    needs: check
+    if: needs.check.outputs.embedder == 'true'
+    uses: ./.github/workflows/embedder.yml
+
+  embedder-dry-run:
+    name: Embedder dry run
+    needs: [check, embedder]
+    if: ${{ inputs.dry_run && needs.check.outputs.embedder == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vine-context-embedder-*
+          path: ${{ runner.temp }}/embedder
+          merge-multiple: true
+      # What npm would upload for each package it lacks.
+      - env:
+          MISSING: ${{ needs.check.outputs.embedder_missing }}
+        run: |
+          for package in $MISSING; do
+            npm publish --dry-run "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+          done
+          echo "Dry run of the embedder packages passed ($MISSING). Nothing was published." >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: Publish and tag
+    needs: [check, embedder]
+    # Runs when the embedder job was skipped (nothing to publish) as well as when it passed.
+    if: ${{ !cancelled() && !inputs.dry_run && needs.check.result == 'success' && (needs.embedder.result == 'success' || needs.embedder.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    # npm accepts the publish only from this environment; a required reviewer
+    # on it makes every release wait for an approval.
+    environment: npm
+    permissions:
+      # The tag and the GitHub release.
+      contents: write
+      # The OIDC token npm trusts.
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - run: npm ci
+      # Again, in case something was released while this job waited for approval.
+      - id: plan
+        run: node scripts/release-plan.mjs --notes "$RUNNER_TEMP/release-notes.md"
+      - if: steps.plan.outputs.embedder == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: vine-context-embedder-*
+          path: ${{ runner.temp }}/embedder
+          merge-multiple: true
+      # First, so vine-context never names an embedder version npm lacks. Only
+      # the packages npm lacks: a run cut short carries on where it stopped.
+      - name: Publish the embedder packages
+        if: steps.plan.outputs.embedder == 'true'
+        env:
+          MISSING: ${{ steps.plan.outputs.embedder_missing }}
+        run: |
+          for package in $MISSING; do
+            npm publish "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+          done
+      # prepack builds. Skipped when npm has the version already (a run cut short).
+      - name: Publish to npm
+        if: steps.plan.outputs.publish == 'true'
+        run: npm publish
+      - name: Tag and GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" > /dev/null 2>&1; then
+            echo "The GitHub release v$VERSION exists already."
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "vine-context $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+          fi
+      # The registry lists a version a few minutes before its tarball downloads.
+      - name: Installs from npm
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        working-directory: ${{ runner.temp }}
+        run: |
+          for attempt in $(seq 1 30); do
+            if installed=$(npx --yes --prefer-online "vine-context@$VERSION" --version 2> /dev/null) && [ "$installed" = "$VERSION" ]; then
+              echo "vine-context $VERSION installs from npm." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Published, not installable yet::vine-context@$VERSION did not install from npm within 5 minutes. It is published and tagged; try the install again later."
+          exit 1
