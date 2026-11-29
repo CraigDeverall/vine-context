@@ -12,8 +12,11 @@ name: release
 # On npmjs.com the package names this repository, this file (release.yml) and
 # the environment below as its trusted publisher.
 #
-# The embedder packages are not released here: they have their own version
-# (see scripts/embedder-version.mjs).
+# The embedder packages have their own version, the one pinned in
+# optionalDependencies (scripts/embedder-version.mjs), and are released only
+# when that pin moved: each pinned package npm lacks is built by embedder.yml
+# and published here, before vine-context. Each of them names the same trusted
+# publisher on npmjs.com as vine-context does.
 on:
   workflow_dispatch:
     inputs:
@@ -37,6 +40,8 @@ jobs:
     outputs:
       version: ${{ steps.plan.outputs.version }}
       publish: ${{ steps.plan.outputs.publish }}
+      embedder: ${{ steps.plan.outputs.embedder }}
+      embedder_missing: ${{ steps.plan.outputs.embedder_missing }}
     steps:
       - name: Releases are cut from main
         if: github.ref != 'refs/heads/main'
@@ -72,10 +77,43 @@ jobs:
       - if: inputs.dry_run
         run: echo "Dry run of ${{ steps.plan.outputs.version }} passed. Nothing was published or tagged." >> "$GITHUB_STEP_SUMMARY"
 
+  # Builds and tests every platform's embedder package, when npm lacks a
+  # pinned one. The packages come back as this run's artifacts.
+  embedder:
+    name: Embedder
+    needs: check
+    if: needs.check.outputs.embedder == 'true'
+    uses: ./.github/workflows/embedder.yml
+
+  embedder-dry-run:
+    name: Embedder dry run
+    needs: [check, embedder]
+    if: ${{ inputs.dry_run && needs.check.outputs.embedder == 'true' }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: vine-context-embedder-*
+          path: ${{ runner.temp }}/embedder
+          merge-multiple: true
+      # What npm would upload for each package it lacks.
+      - env:
+          MISSING: ${{ needs.check.outputs.embedder_missing }}
+        run: |
+          for package in $MISSING; do
+            npm publish --dry-run "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+          done
+          echo "Dry run of the embedder packages passed ($MISSING). Nothing was published." >> "$GITHUB_STEP_SUMMARY"
+
   publish:
     name: Publish and tag
-    needs: check
-    if: ${{ !inputs.dry_run }}
+    needs: [check, embedder]
+    # Runs when the embedder job was skipped (nothing to publish) as well as when it passed.
+    if: ${{ !cancelled() && !inputs.dry_run && needs.check.result == 'success' && (needs.embedder.result == 'success' || needs.embedder.result == 'skipped') }}
     runs-on: ubuntu-latest
     # npm accepts the publish only from this environment; a required reviewer
     # on it makes every release wait for an approval.
@@ -98,6 +136,22 @@ jobs:
       # Again, in case something was released while this job waited for approval.
       - id: plan
         run: node scripts/release-plan.mjs --notes "$RUNNER_TEMP/release-notes.md"
+      - if: steps.plan.outputs.embedder == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          pattern: vine-context-embedder-*
+          path: ${{ runner.temp }}/embedder
+          merge-multiple: true
+      # First, so vine-context never names an embedder version npm lacks. Only
+      # the packages npm lacks: a run cut short carries on where it stopped.
+      - name: Publish the embedder packages
+        if: steps.plan.outputs.embedder == 'true'
+        env:
+          MISSING: ${{ steps.plan.outputs.embedder_missing }}
+        run: |
+          for package in $MISSING; do
+            npm publish "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+          done
       # prepack builds. Skipped when npm has the version already (a run cut short).
       - name: Publish to npm
         if: steps.plan.outputs.publish == 'true'

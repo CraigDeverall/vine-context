@@ -19,8 +19,16 @@
 // When npm already has the version and the tag is missing or on this commit,
 // the release was cut short: only the tag and the GitHub release are left.
 //
+// The embedder packages (optionalDependencies) are released only when their
+// pin moved: each one whose pinned version npm lacks is built and published
+// before vine-context, so vine never names an embedder that isn't on npm. It
+// stops when such a pin is not an exact version, or not newer than that
+// package's latest on npm.
+//
 // It needs the tags (in CI: a checkout with fetch-depth 0) and npm's registry.
-// In GitHub Actions it sets the step outputs `version` and `publish`.
+// In GitHub Actions it sets the step outputs `version`, `publish`, `embedder`
+// (whether any embedder package is to be published) and `embedder_missing`
+// (those packages, as name@version separated by spaces).
 
 import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
@@ -65,8 +73,39 @@ export function releasePlan({ version, notes, head, tagCommit, published, latest
   return { publish: false };
 }
 
+/** The embedder packages vine pins, as `{ name, version }`. */
+export function embedderPins(pkg) {
+  return Object.entries(pkg.optionalDependencies ?? {})
+    .filter(([name]) => name.startsWith("vine-context-embedder-"))
+    .map(([name, version]) => ({ name, version }));
+}
+
+/**
+ * The pinned embedder packages npm lacks: `{ missing }` or `{ stop }`.
+ * `registry` has, for each package name, npm's `{ versions, latest }`.
+ */
+export function embedderPlan(pins, registry) {
+  const missing = [];
+  for (const { name, version } of pins) {
+    if (!/^\d+\.\d+\.\d+$/.test(version)) return { stop: `${name} is pinned to ${version}: pin an exact version (1.2.3).` };
+    const { versions = [], latest } = registry[name] ?? {};
+    if (versions.includes(version)) continue;
+    if (latest && compareReleases(version, latest) <= 0) return { stop: `${name} is pinned to ${version}, which npm lacks and which is not newer than its latest there, ${latest}. Pin a newer version.` };
+    missing.push({ name, version });
+  }
+  return { missing };
+}
+
+/** npm's record of a package, or {} if it has none. */
+async function packument(name) {
+  const response = await fetch(`https://registry.npmjs.org/${name}`);
+  if (!response.ok && response.status !== 404) throw new Error(`npm's registry answered ${response.status} for ${name}`);
+  return response.ok ? await response.json() : {};
+}
+
 async function main() {
-  const { name, version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const { name, version } = pkg;
   const notes = changelogSection(readFileSync(join(root, "CHANGELOG.md"), "utf8"), version);
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
   const head = git("rev-parse", "HEAD");
@@ -77,17 +116,28 @@ async function main() {
     // No such tag.
   }
 
-  const response = await fetch(`https://registry.npmjs.org/${name}`);
-  if (!response.ok && response.status !== 404) throw new Error(`npm's registry answered ${response.status} for ${name}`);
-  const registry = response.ok ? await response.json() : {};
+  const registry = await packument(name);
   const latest = registry["dist-tags"]?.latest;
   const published = registry.versions?.[version];
 
+  const pins = embedderPins(pkg);
+  const embedderRegistry = {};
+  for (const pin of pins) {
+    const record = await packument(pin.name);
+    embedderRegistry[pin.name] = { versions: Object.keys(record.versions ?? {}), latest: record["dist-tags"]?.latest };
+  }
+
   const plan = releasePlan({ version, notes, head, tagCommit, published, latest });
-  if (plan.stop) {
-    console.log(process.env.GITHUB_ACTIONS ? `::error title=Not released::${plan.stop}` : `FAIL  ${plan.stop}`);
+  const embedder = embedderPlan(pins, embedderRegistry);
+  const stop = plan.stop ?? embedder.stop;
+  if (stop) {
+    console.log(process.env.GITHUB_ACTIONS ? `::error title=Not released::${stop}` : `FAIL  ${stop}`);
     process.exit(1);
   }
+  const missing = embedder.missing.map((pin) => `${pin.name}@${pin.version}`);
+  console.log(missing.length
+    ? `ok    embedder: build and publish ${missing.join(", ")} first`
+    : `ok    embedder: npm has every pinned package (${[...new Set(pins.map((pin) => pin.version))].join(", ")}), nothing to publish`);
   console.log(plan.publish
     ? `ok    ${name} ${version} at ${head.slice(0, 7)}: publish to npm (latest there is ${latest ?? "none"}), then tag v${version} and make the GitHub release`
     : `ok    ${name} ${version} is on npm already: only the tag v${version} and the GitHub release are left`);
@@ -98,7 +148,7 @@ async function main() {
     if (!file) throw new Error("--notes needs a file to write");
     writeFileSync(file, `${notes}\n`);
   }
-  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\npublish=${plan.publish}\n`);
+  if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `version=${version}\npublish=${plan.publish}\nembedder=${missing.length > 0}\nembedder_missing=${missing.join(" ")}\n`);
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) await main();

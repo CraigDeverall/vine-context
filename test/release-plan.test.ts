@@ -16,10 +16,16 @@ interface Facts {
   published?: { gitHead?: string };
   latest?: string;
 }
-const { changelogSection, compareReleases, releasePlan } = (await import("../scripts/release-plan.mjs" as string)) as {
+interface Pin {
+  name: string;
+  version: string;
+}
+const { changelogSection, compareReleases, releasePlan, embedderPins, embedderPlan } = (await import("../scripts/release-plan.mjs" as string)) as {
   changelogSection(changelog: string, version: string): string;
   compareReleases(a: string, b: string): number;
   releasePlan(facts: Facts): { publish?: boolean; stop?: string };
+  embedderPins(pkg: unknown): Pin[];
+  embedderPlan(pins: Pin[], registry: Record<string, { versions?: string[]; latest?: string }>): { missing?: Pin[]; stop?: string };
 };
 
 const HEAD = "a".repeat(40);
@@ -80,14 +86,53 @@ describe("the release plan", () => {
   });
 });
 
+describe("the embedder packages", () => {
+  const mac = "vine-context-embedder-darwin-arm64";
+  const linux = "vine-context-embedder-linux-x64";
+  const pins = (version: string): Pin[] => [{ name: mac, version }, { name: linux, version }];
+  const has = (...versions: string[]) => ({ versions: ["0.0.0-stage", ...versions], latest: versions.at(-1) });
+
+  it("are the five package.json pins", () => {
+    const found = embedderPins(JSON.parse(readFileSync(join(root, "package.json"), "utf8")));
+    expect(found.map((pin) => pin.name).sort()).toEqual(["darwin-arm64", "darwin-x64", "linux-arm64", "linux-x64", "win32-x64"].map((key) => `vine-context-embedder-${key}`));
+    expect(embedderPins({ optionalDependencies: { [mac]: "1.0.0", fsevents: "2.0.0" } })).toEqual([{ name: mac, version: "1.0.0" }]);
+    expect(embedderPins({})).toEqual([]);
+  });
+
+  it("are left alone while npm has every pinned version", () => {
+    expect(embedderPlan(pins("0.1.0"), { [mac]: has("0.1.0"), [linux]: has("0.1.0") })).toEqual({ missing: [] });
+    expect(embedderPlan(pins("0.1.0"), { [mac]: has("0.1.0", "0.2.0"), [linux]: has("0.1.0", "0.2.0") })).toEqual({ missing: [] });
+  });
+
+  it("are published when the pin moved to a version npm lacks: all of them, or the ones a run cut short left", () => {
+    expect(embedderPlan(pins("0.2.0"), { [mac]: has("0.1.0"), [linux]: has("0.1.0") })).toEqual({ missing: pins("0.2.0") });
+    expect(embedderPlan(pins("0.2.0"), { [mac]: has("0.1.0", "0.2.0"), [linux]: has("0.1.0") })).toEqual({ missing: [{ name: linux, version: "0.2.0" }] });
+    expect(embedderPlan(pins("0.1.0"), {})).toEqual({ missing: pins("0.1.0") });
+  });
+
+  it("stop the release when a pin is a range, or a missing version older than npm's latest", () => {
+    expect(embedderPlan(pins("^0.1.0"), { [mac]: has("0.1.0"), [linux]: has("0.1.0") }).stop).toBeTruthy();
+    expect(embedderPlan(pins("0.1.5"), { [mac]: has("0.1.0", "0.2.0"), [linux]: has("0.1.0", "0.2.0") }).stop).toBeTruthy();
+  });
+});
+
 describe("the release workflow", () => {
-  const workflow = readFileSync(join(root, ".github/workflows/release.yml"), "utf8");
+  // A Windows checkout may have CRLF line ends.
+  const workflow = readFileSync(join(root, ".github/workflows/release.yml"), "utf8").replace(/\r\n/g, "\n");
 
   it("is started by hand only, and asks the plan before it publishes", () => {
     expect(workflow).toMatch(/^on:\n {2}workflow_dispatch:/m);
     expect(workflow).not.toMatch(/^ {2}(push|pull_request|schedule):/m);
     const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
     expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeGreaterThan(0);
-    expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeLessThan(publishJob.indexOf("run: npm publish"));
+    expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeLessThan(publishJob.indexOf("npm publish"));
+  });
+
+  it("publishes the embedder packages before vine-context, and from this file", () => {
+    const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
+    expect(publishJob.indexOf("Publish the embedder packages")).toBeGreaterThan(0);
+    expect(publishJob.indexOf("Publish the embedder packages")).toBeLessThan(publishJob.indexOf("Publish to npm"));
+    // npm trusts release.yml by name: a publish from the workflow it calls would be refused.
+    expect(readFileSync(join(root, ".github/workflows/embedder.yml"), "utf8")).not.toMatch(/npm publish/);
   });
 });
