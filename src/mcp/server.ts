@@ -19,6 +19,7 @@
 // contexts or a role change.
 
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { existsSync, renameSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -111,6 +112,39 @@ export interface SessionOptions {
 }
 
 const contextArg = z.string().regex(GRAPH_RE).optional();
+
+/** How many characters of items and links one page of a snapshot holds (an item longer than this has a page to itself). */
+export const SNAPSHOT_PAGE_CHARS = 20_000;
+
+/** One page of a snapshot, as `recent` gives it with `snapshot_page`. */
+export type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schema"]; page: number; pages: number; stamp: string };
+
+/**
+ * One page of a snapshot, for a host that caps the size of a tool's result
+ * (the Claude panel's calls are cut off somewhere under 110,000 characters).
+ * Items come before links, in the snapshot's order. `stamp` is the same on
+ * every page of one snapshot and changes when its items or links do, so a
+ * caller can tell pages of two different snapshots apart, and skip fetching
+ * the rest when it already holds that one. The schema is on page 0 only.
+ */
+export function snapshotPage(snap: Snapshot, page: number, budget = SNAPSHOT_PAGE_CHARS): SnapshotPage {
+  const pages: { nodes: Snapshot["nodes"]; edges: Snapshot["edges"] }[] = [{ nodes: [], edges: [] }];
+  let used = 0;
+  const put = (size: number) => {
+    if (used > 0 && used + size > budget) {
+      pages.push({ nodes: [], edges: [] });
+      used = 0;
+    }
+    used += size;
+    return pages[pages.length - 1]!;
+  };
+  for (const n of snap.nodes) put(JSON.stringify(n).length).nodes.push(n);
+  for (const e of snap.edges) put(JSON.stringify(e).length).edges.push(e);
+  if (page >= pages.length) throw new Error(`This snapshot has ${pages.length} page${pages.length === 1 ? "" : "s"}: there is no page ${page}.`);
+  const stamp = createHash("sha256").update(JSON.stringify([snap.nodes, snap.edges, snap.truncated])).digest("hex").slice(0, 16);
+  const { schema, nodes: _nodes, edges: _edges, ...rest } = snap;
+  return { ...rest, ...(page === 0 ? { schema } : {}), ...pages[page]!, page, pages: pages.length, stamp };
+}
 
 export class Session {
   readonly server: McpServer;
@@ -393,6 +427,7 @@ export class Session {
           since: z.string().meta({ format: "date-time" }).optional().describe("Changes after this time (ISO 8601). Required unless activity."),
           activity: z.boolean().optional(),
           snapshot: z.boolean().optional().describe("With activity: also its items and links"),
+          snapshot_page: z.number().int().min(0).optional().describe("With snapshot: one page of its items and links (0 first; `pages` says how many), for a host that caps a result's size"),
           context: contextArg,
         },
       };
@@ -411,7 +446,7 @@ export class Session {
   }
 
   /** The `activity` form of `recent`. It never takes the agent's notices: the panels poll it. */
-  private async activityCall(a: { limit?: number; snapshot?: boolean; context?: string }): Promise<Content> {
+  private async activityCall(a: { limit?: number; snapshot?: boolean; snapshot_page?: number; context?: string }): Promise<Content> {
     try {
       if (!this.contexts.size) {
         const none = { using: "no context", context: null, contexts: [], your_contexts: this.localNames(), next: this.noContext() };
@@ -498,10 +533,11 @@ export class Session {
         async (raw: Record<string, unknown>) => {
           const { context, ...args } = raw as Record<string, unknown> & { context?: string };
           if (tool.name === "recent") {
-            const { activity, snapshot } = args as { activity?: boolean; snapshot?: boolean };
-            if (activity) return this.activityCall({ limit: args.limit as number | undefined, snapshot, context });
+            const { activity, snapshot, snapshot_page } = args as { activity?: boolean; snapshot?: boolean; snapshot_page?: number };
+            if (activity) return this.activityCall({ limit: args.limit as number | undefined, snapshot, snapshot_page, context });
             delete args.activity;
             delete args.snapshot;
+            delete args.snapshot_page;
           }
           try {
             await this.followRenames();
@@ -779,9 +815,12 @@ export class Session {
   }
 
   /** One of this chat's contexts as the panels show it: recent changes, people, join codes and (with snapshot) its items. */
-  private async activity(a: { limit?: number; snapshot?: boolean; context?: string }): Promise<Record<string, unknown>> {
+  private async activity(a: { limit?: number; snapshot?: boolean; snapshot_page?: number; context?: string }): Promise<Record<string, unknown>> {
     // A context the chat no longer uses falls back to the write context (the panel may ask for one just removed).
     const c = await this.target(a.context && this.contexts.has(a.context) ? a.context : undefined);
+    // A later page of the snapshot is only that page: the caller already has the activity from page 0.
+    if (a.snapshot && a.snapshot_page)
+      return { context: c.name, snapshot: snapshotPage(await this.request<Snapshot>("snapshot", { limit: 300 }, c.name), a.snapshot_page) };
     const activity = await this.request<Record<string, unknown>>("activity", { limit: a.limit }, c.name);
     const out: Record<string, unknown> = {
       using: this.where(c.name),
@@ -796,7 +835,10 @@ export class Session {
       const s = await this.request<{ invites?: { state: string }[] }>("status", undefined, c.name);
       out.invites = (s.invites ?? []).filter((i) => i.state === "open");
     }
-    if (a.snapshot) out.snapshot = await this.request<Snapshot>("snapshot", { limit: 300 }, c.name);
+    if (a.snapshot) {
+      const snap = await this.request<Snapshot>("snapshot", { limit: 300 }, c.name);
+      out.snapshot = a.snapshot_page === undefined ? snap : snapshotPage(snap, a.snapshot_page);
+    }
     return out;
   }
 

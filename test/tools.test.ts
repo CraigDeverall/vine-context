@@ -10,7 +10,7 @@ import { loadIdentity } from "../src/core/identity.js";
 import { RESERVED_TOOL_NAMES } from "../src/core/pack.js";
 import { LocalHost } from "../src/host/client.js";
 import { Host } from "../src/host/host.js";
-import { Session } from "../src/mcp/server.js";
+import { Session, SNAPSHOT_PAGE_CHARS } from "../src/mcp/server.js";
 import { readTurn } from "../src/p2p/ice.js";
 import { memorySignaller } from "../src/p2p/signal.js";
 import { pause, tempDir } from "./helpers.js";
@@ -206,6 +206,35 @@ describe("recent: changes since a moment, or a context's activity", () => {
     expect(s.snapshot.nodes.map((n: any) => n.title)).toEqual(["Seen in the activity"]);
     // A context the chat doesn't use falls back to the one it does (the panel may ask for one just removed).
     expect(await me.call("recent", { activity: true, context: "gone" })).toMatchObject({ context: "main" });
+  });
+
+  it("gives the snapshot in pages when asked, so a host that caps a result's size can read a large context", async () => {
+    const me = await agent("alice");
+    const texts = Array.from({ length: 6 }, (_, i) => `Claim ${i}: ${"a long finding ".repeat(120)}`);
+    for (const text of texts) await me.raw("add_claim", { text });
+    const whole = (await me.call("recent", { activity: true, snapshot: true })).snapshot;
+    expect(whole).not.toHaveProperty("pages");
+    const first = await me.call("recent", { activity: true, snapshot: true, snapshot_page: 0 });
+    expect(first).toMatchObject({ context: "main", recent: expect.any(Array), snapshot: { page: 0, schema: expect.any(Object), stamp: expect.any(String) } });
+    expect(first.snapshot.pages).toBeGreaterThan(1);
+    const nodes = [...first.snapshot.nodes];
+    const edges = [...first.snapshot.edges];
+    for (let page = 1; page < first.snapshot.pages; page++) {
+      const more = await me.call("recent", { activity: true, snapshot: true, snapshot_page: page });
+      // A later page is that page alone, from the same snapshot.
+      expect(Object.keys(more).sort()).toEqual(["context", "snapshot"]);
+      expect(more.snapshot).toMatchObject({ page, pages: first.snapshot.pages, stamp: first.snapshot.stamp });
+      expect(more.snapshot).not.toHaveProperty("schema");
+      expect(JSON.stringify(more.snapshot).length).toBeLessThan(SNAPSHOT_PAGE_CHARS + 2_000);
+      nodes.push(...more.snapshot.nodes);
+      edges.push(...more.snapshot.edges);
+    }
+    expect(nodes).toEqual(whole.nodes);
+    expect(edges).toEqual(whole.edges);
+    await expect(me.call("recent", { activity: true, snapshot: true, snapshot_page: first.snapshot.pages })).rejects.toThrow(/there is no page/);
+    // A change gives the snapshot a new stamp.
+    await me.raw("add_claim", { text: "One more" });
+    expect((await me.call("recent", { activity: true, snapshot: true, snapshot_page: 0 })).snapshot.stamp).not.toBe(first.snapshot.stamp);
   });
 
   it("with activity, never takes the notices meant for the agent", async () => {
