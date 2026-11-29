@@ -124,7 +124,8 @@ function View({ client, tool: { name, args, title, uri }, onMessage }: { client:
           <span>Loading…</span>
         </HStack>
       )}
-      <iframe ref={frame} title={title} sandbox="allow-scripts" style={{ width: "100%", height, border: 0, display: "block" }} />
+      {/* Out of sight until it has its data: the view draws a loading line of its own meanwhile, which under this one read as loading twice. */}
+      <iframe ref={frame} title={title} sandbox="allow-scripts" style={{ width: "100%", height: ready || error ? height : 0, visibility: ready || error ? "visible" : "hidden", border: 0, display: "block" }} />
     </>
   );
 }
@@ -132,7 +133,7 @@ function View({ client, tool: { name, args, title, uri }, onMessage }: { client:
 function Shell() {
   const [client, setClient] = useState<Client>();
   const [tools, setTools] = useState<AppTool[]>([]);
-  const [active, setActive] = useState<string>(new URLSearchParams(location.search).get("view") ?? "console");
+  const [active, setActive] = useState<string>(new URLSearchParams(location.search).get("view") ?? "contexts");
   const [error, setError] = useState<string>();
   const [message, setMessage] = useState<string>();
   const [gen, setGen] = useState(0);
