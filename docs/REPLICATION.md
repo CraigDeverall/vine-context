@@ -220,7 +220,7 @@ Membership is changes in the same log, signed by an admin:
   - *An admin is trusted to state the cutoff honestly.* One who states it low
     refuses more of the removed member's earlier work than they should. An
     admin could already withdraw any item.
-  - *Older versions:* a removal with no cutoff (from vine 0.2.8 or earlier)
+  - *Older versions:* a removal with no cutoff (from vine 0.2.9 or earlier)
     cuts nothing, and those versions ignore the cutoff, so a context is only
     protected once every member's machine runs 0.2.10 or later.
   - *Not covered:* a current member can still date their own change in the
