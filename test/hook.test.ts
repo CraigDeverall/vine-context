@@ -4,8 +4,8 @@
 
 import { execFileSync, spawnSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
-import { delimiter, join } from "node:path";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { afterAll, describe, expect, it } from "vitest";
@@ -172,27 +172,12 @@ describe("vine hook on the command line", () => {
     }
   });
 
-  it("the plugin's wrapper passes on only a real answer, whatever the installed vine does", () => {
-    const wrapper = join("plugin", "hooks", "vine-hook.mjs");
-    const fake = (script: string) => {
-      const bin = tempDir();
-      mkdirSync(bin, { recursive: true });
-      const file = join(bin, "vine");
-      writeFileSync(file, `#!/bin/sh\n${script}\n`);
-      chmodSync(file, 0o755);
-      return { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` };
-    };
-    const run = (env: NodeJS.ProcessEnv) => execFileSync(process.execPath, [wrapper, "prompt"], { input: "{}", encoding: "utf8", env });
-
-    if (process.platform === "win32") return; // the stand-in vine is a shell script
-    // An older vine with no `hook` command prints its usage and exits 2.
-    expect(run(fake('echo "vine 0.1.0: usage"; exit 2'))).toBe("");
-    // Usage printed with a clean exit is still not an answer.
-    expect(run(fake('echo "Usage: vine <command>"'))).toBe("");
-    // No vine at all.
-    expect(execFileSync(process.execPath, [wrapper, "prompt"], { input: "{}", encoding: "utf8", env: { ...process.env, PATH: tempDir() } })).toBe("");
-    // A real answer goes through, with the hook's stdin.
-    const answer = '{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"hi"}}';
-    expect(run(fake(`cat >/dev/null; echo '${answer}'`)).trim()).toBe(answer);
+  it("the plugins' hooks run vine itself, so they need no Node of their own", () => {
+    // Someone who installed the standalone bundle has `vine` on the PATH and no `node`.
+    for (const file of [join("plugin", "hooks", "hooks.json"), join("plugin", "codex", "hooks.json")]) {
+      const { hooks } = JSON.parse(readFileSync(file, "utf8")) as { hooks: Record<string, { hooks: { command: string }[] }[]> };
+      expect(hooks.SessionStart!.map((group) => group.hooks.map((hook) => hook.command))).toEqual([["vine hook session-start"]]);
+      expect(hooks.UserPromptSubmit!.map((group) => group.hooks.map((hook) => hook.command))).toEqual([["vine hook prompt"]]);
+    }
   });
 });
