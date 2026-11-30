@@ -268,14 +268,17 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         working-directory: ${{ runner.temp }}
         run: |
-          for attempt in $(seq 1 30); do
-            if installed=$(npx --yes --prefer-online "vine-context@$VERSION" --version 2> /dev/null) && [ "$installed" = "$VERSION" ]; then
+          for attempt in $(seq 1 60); do
+            if installed=$(npx --yes --prefer-online "vine-context@$VERSION" --version 2> npx.log) && [ "$installed" = "$VERSION" ]; then
               echo "vine-context $VERSION installs from npm." | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 10
           done
-          echo "::error title=Published, not installable yet::vine-context@$VERSION did not install from npm within 5 minutes. It is published and tagged; try the install again later."
+          # What the last try said, so a failure here can be told from a slow registry.
+          echo "The last try printed \"$installed\" and this on stderr:"
+          cat npx.log
+          echo "::error title=Published, not installable yet::vine-context@$VERSION did not install from npm within 10 minutes. It is published and tagged; run the workflow again to repeat this check."
           exit 1
       # What a machine without Node gets from the command in the README: the
       # installer and this platform's bundle, both from the latest release.
