@@ -137,8 +137,9 @@ jobs:
   # publish` makes first. A trusted publisher that is missing on npmjs.com, or
   # names another workflow or environment, fails here, before anything is
   # public, and in a dry run too. The exchange is by package, so a package
-  # whose pin has not moved is checked as well. Only on main: the `npm`
-  # environment takes no other branch.
+  # whose pin has not moved is checked as well: refused, it fails a dry run but
+  # only warns in a release, which is stopped by a package it would publish.
+  # Only on main: the `npm` environment takes no other branch.
   trust:
     name: npm trusts this workflow
     # Not after the check: a dry run on a version that is already released
@@ -153,21 +154,41 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - run: |
+      - env:
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
           id_token=$(curl -fsS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=npm:registry.npmjs.org" | jq -r .value)
           echo "::add-mask::$id_token"
-          refused=""
+          blocking=""
+          later=""
           for package in vine-context $(jq -r '.optionalDependencies // {} | keys[] | select(startswith("vine-context-embedder-"))' package.json); do
             # The answer holds a publish token: it is not kept, only its status is read.
             status=$(curl -sS -o /dev/null -w '%{http_code}' -X POST -H "Authorization: Bearer $id_token" "https://registry.npmjs.org/-/npm/v1/oidc/token/exchange/package/$package")
             case "$status" in
-              2??) echo "ok    $package: npm trusts this workflow" | tee -a "$GITHUB_STEP_SUMMARY" ;;
-              *) echo "FAIL  $package: npm refused the token exchange ($status)" | tee -a "$GITHUB_STEP_SUMMARY"; refused="$refused $package" ;;
+              2??) echo "ok    $package: npm trusts this workflow" | tee -a "$GITHUB_STEP_SUMMARY"; continue ;;
             esac
+            # Would this run publish it? Only a version npm lacks: vine's own, or the embedder's pin.
+            if [ "$package" = vine-context ]; then version=$(jq -r .version package.json); else version=$(jq -r --arg name "$package" '.optionalDependencies[$name]' package.json); fi
+            if [ "$(curl -sS -o /dev/null -w '%{http_code}' "https://registry.npmjs.org/$package/$version")" = 200 ]; then
+              echo "FAIL  $package: npm refused the token exchange ($status); npm has $version already, so this run does not publish it" | tee -a "$GITHUB_STEP_SUMMARY"
+              later="$later $package"
+            else
+              echo "FAIL  $package: npm refused the token exchange ($status), and this run is to publish $version" | tee -a "$GITHUB_STEP_SUMMARY"
+              blocking="$blocking $package"
+            fi
           done
-          if [ -n "$refused" ]; then
-            echo "::error title=npm does not trust this workflow::On npmjs.com, each of these needs a trusted publisher naming $GITHUB_REPOSITORY, release.yml and the environment npm:$refused"
+          fix="On npmjs.com, each of these needs a trusted publisher naming $GITHUB_REPOSITORY, release.yml and the environment npm:"
+          # A release is stopped only by a package it would publish; a dry run is a test, and fails on any.
+          if [ -n "$blocking" ]; then
+            echo "::error title=npm does not trust this workflow::$fix$blocking$later"
             exit 1
+          fi
+          if [ -n "$later" ]; then
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "::error title=npm does not trust this workflow::$fix$later"
+              exit 1
+            fi
+            echo "::warning title=npm does not trust this workflow for a package not published now::$fix$later"
           fi
 
   embedder-dry-run:
