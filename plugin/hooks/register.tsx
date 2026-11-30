@@ -15,6 +15,8 @@
 //   of a context that's off for this chat, a deletion being confirmed) takes
 //   the whole panel until it's done or cancelled. An answer or a correction is
 //   written in the prompt box.
+// - /explorer, and the panel's "Explorer ›": the context drawn as a graph, in
+//   the person's browser (the server opens the tab; nothing goes to the agent).
 //
 // Agents write; people steer. The panel never writes a claim itself: "Answer
 // with this", "Keep this one", Look into it, Catch me up and "Save what this
@@ -581,6 +583,30 @@ async function ask($: Engine, text: string) {
   }
 }
 
+/**
+ * Opens the Explorer in the person's browser: the context drawn as a graph of
+ * its items and links, which keeps up with changes by itself. The server opens
+ * the tab, so no prompt goes to the agent. Answers with what happened, in words.
+ */
+async function openExplorer($: Engine): Promise<{ opened: boolean; text: string }> {
+  try {
+    const r = (await call($, 'open_view', { view: 'explorer', browser: true })) as { view?: string; opened?: boolean } | null
+    // A server with no browser page answers with the view's data instead of a link.
+    if (r?.view !== 'browser') return { opened: false, text: 'This chat’s vine-context server can’t open a browser page. Ask your agent to show the explorer instead.' }
+    if (!r.opened) return { opened: false, text: 'No browser tab could be opened on this machine. Ask your agent for the explorer’s link.' }
+    return { opened: true, text: 'Explorer opened in your browser. It updates by itself.' }
+  } catch (e) {
+    return { opened: false, text: trouble((e as Error).message) }
+  }
+}
+
+/** The panel's Explorer button: opens it, and says so (or why not) in the panel. */
+async function showExplorer($: Engine) {
+  const r = await openExplorer($)
+  if (r.opened) await clearError($).then(() => say($, r.text))
+  else await fail($, r.text)
+}
+
 /** Opens the panel: on the chat's contexts (to turn them on and off), or on a context. */
 async function openPane($: Engine, contexts = false) {
   wantSnapshot = true
@@ -601,6 +627,7 @@ async function openPane($: Engine, contexts = false) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await $.command.register({ name: 'contexts', description: "Open this chat's context: what needs you, its questions and threads, claims, people, and the chat's contexts" })
+    await $.command.register({ name: 'explorer', description: "Open this chat's context as a graph in your browser: its claims, questions and the links between them, updating as it changes" })
     poll?.cancel()
     loading?.cancel()
     seen = undefined
@@ -621,6 +648,8 @@ export const register: Register = on => {
     const r = await openPane($)
     return { text: r.isPlaced ? 'Context panel opened.' : `The panel couldn't open here: ${r.reason}` }
   })
+
+  on('command.run', { command: 'explorer' }, async $ => ({ text: (await openExplorer($)).text }))
 
   // The band above the prompt: always there.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
@@ -1791,7 +1820,11 @@ export const register: Register = on => {
               </Text>
             </Button>
           </Box>
-          <Button key="switch" label={many ? `⇄ ${a.contexts.length} contexts` : '⇄ Contexts'} plain dimColor onPress={() => void update($, switching, () => true)} />
+          <Box flexDirection="row" gap={1} alignItems="center" flexWrap="wrap">
+            {/* The context as a graph, in the browser: the panel has no room to draw one. */}
+            <Button key="explorer" label="Explorer ›" plain dimColor onPress={() => void showExplorer($)} />
+            <Button key="switch" label={many ? `⇄ ${a.contexts.length} contexts` : '⇄ Contexts'} plain dimColor onPress={() => void update($, switching, () => true)} />
+          </Box>
         </Box>
         <Text size="title" weight="semibold" bold wrap="wrap">
           {a.context}
