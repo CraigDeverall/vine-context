@@ -1,7 +1,7 @@
 // A vine host in a terminal for testing the browser client against: the same
 // Host class `vine` runs, node-datachannel, the public signalling relays.
 //   npx tsx apps/web/test-host.ts <folder>
-// It writes <folder>/code.txt (a join code; codes.txt has six) and keeps <folder>/state.json up
+// It writes <folder>/code.txt (a join code; codes.txt has thirty) and keeps <folder>/state.json up
 // to date (its claims, people and links). Each line appended to
 // <folder>/say.txt becomes a claim from this host. VINE_ICE and
 // VINE_TEST_RELAY_ONLY=1 set its ICE servers and allow only relayed links.
@@ -28,10 +28,12 @@ const host = await Host.start({
 });
 const local = await LocalHost.connect(host.socket);
 const call = (tool: string, args: Row = {}) => local.request<any>("call", { tool, args });
-for (const text of ["The release is scheduled for the first week of December.", "We chose Postgres over MongoDB for the billing service."]) await call("add_claim", { text });
+// On a folder used before, the context and its claims are already there.
+if (!((await call("beliefs", { limit: 1 })) as Row[]).length)
+  for (const text of ["The release is scheduled for the first week of December.", "We chose Postgres over MongoDB for the billing service."]) await call("add_claim", { text });
 // A code lets one machine in, so there is one for each browser that will be tried.
 const codes: string[] = [];
-for (let i = 1; i <= 6; i++) codes.push((await local.request<{ code: string }>("share", { label: `browser ${i}` })).code);
+for (let i = 1; i <= 30; i++) codes.push((await local.request<{ code: string }>("share", { label: `browser ${i}` })).code);
 writeFileSync(join(dir, "code.txt"), codes[0] + "\n", { mode: 0o600 });
 writeFileSync(join(dir, "codes.txt"), codes.join("\n") + "\n", { mode: 0o600 });
 console.log("CODE READY");

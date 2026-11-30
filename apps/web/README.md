@@ -13,7 +13,11 @@ context, add and search claims, make a join code), not the designed app.
     group, invites) in memory, saved to one OPFS file.
   - `platform/relate.ts`: the WASM build of Relate behind the native module's
     shape. It has no transactions and no hybrid search, so rollback puts back
-    property writes by hand and the two searches are fused in JS.
+    property writes by hand and the two searches are fused in JS. A store
+    that breaks is rebuilt from the change log.
+  - `platform/embed.ts`: the sentence model under transformers.js. vine asks
+    for a vector synchronously, so the worker makes it before a call and
+    fills in vectors for claims that arrive from other members.
   - `platform/net.ts`: the host's local socket as an in-memory pair.
   - `platform/crypto.ts`: `node:crypto` over the `@noble` libraries.
   - `platform/ws.ts`: the `ws` package over the browser's WebSocket.
@@ -27,41 +31,60 @@ context, add and search claims, make a join code), not the designed app.
 ## Test results, 1 Dec 2026
 
 Against a terminal host (`test-host.ts`: vine's `Host`, node-datachannel, the
-public relays), on one Mac.
+public relays), on one Mac. `selftest.html` runs by itself in any browser, as
+a first visit and then, after reloading itself, as a returning one.
 
 | What | Result |
 |---|---|
 | vine's whole host and graph in a browser | Works. 20 tool calls (every read tool, `what_if`, fused search) answered correctly in 346 ms |
-| Reload | The context reopens from OPFS with its claims; no rebuild |
-| Join a terminal host | 2.8 to 3.7 s |
+| Reload | The context reopens from OPFS with its claims and vectors; no rebuild. 0.8 s with 303 claims |
+| Join a terminal host | 2.8 to 3.8 s |
 | Mesh after joining | Links; a claim written in the tab reaches the terminal and the reverse, with the digest of what changed |
 | Closed, then reopened | Relinked and caught up with a claim written meanwhile in 10.9 s |
-| TURN only (both ends `relay`) | Joined in 2.8 s, linked in 4.9 s, route reported "relayed", claim synced. TURN was `node-turn` on the same LAN, not coturn behind a real NAT |
-| Sentence model under transformers.js | Loads in 5.2 s the first time, 29 ms a text. Cosine with the native embedder's vectors: 0.9988 to 1.0 |
-| Safari 26.1 | `selftest.html` passed 4 runs of 5. The first run failed writing to the second store: `storage error: uncertain WAL outcome … close and reopen` |
-| Chromium 156 (Claude's pane) | `selftest.html` passed |
-| Model tests on the WASM store, in Node | 33 of 34 (`vitest.wasm.config.ts`) |
+| TURN only (both ends `relay`) | Joined in 2.8 s, linked in 4.9 s, route "relayed", claim synced |
+| Browser to browser, no terminal | Works through TURN: one tab made the context and answered the join codes, two more joined, all three linked to each other. Not testable direct in Claude's pane (below) |
+| 300 claims | Written, shared and given vectors; a new member's welcome carried 306 changes. Search 37 ms, add 28 ms, `beliefs` (200) 180 ms, `basis` 98 ms, `what_if` 19 ms |
+| A forced storage failure | The store is emptied and rebuilt from the change log in 0.1 to 0.3 s, and the write that hit it goes through |
+| Search by meaning | The sentence model (transformers.js) loads in 1.3 to 5.2 s; a question with no word in common finds its claim, including claims that came from the host |
+| Sentence model against the native embedder | Cosine 0.9988 to 1.0 for the same texts; 29 ms a text |
+| Safari 26.1 | `selftest.html` passed first and returning visits in every run after recovery was added (four runs). Before, 4 runs of 5: one hit `storage error: uncertain WAL outcome … close and reopen` |
+| Chromium 156 (Claude's pane) | `selftest.html` passed, first and returning visit |
+| Model tests on the WASM store, in Node | 35 of 35 (`vitest.wasm.config.ts`) |
+
+## What testing found, and what was done
+
+- **Safari's storage error.** A broken store is now emptied and rebuilt from
+  the change log, and the failed call is made once more (`worker.ts`,
+  `recover`). The real error has not come back to prove it; the test forces
+  one with the same message.
+- **A change that fails part-way** (there are no transactions) marks the
+  store broken, with the same rebuild. At most three rebuilds a session.
+- **Saved files** go to two OPFS slots in turn. A slot the browser could not
+  size once stopped vine starting; the newest slot that reads whole is used.
+- **`thread`** sorted its replies by luck on the native build. It sorts them
+  in the query now.
+- **`review` took 17 s at 300 claims** on the native build and over a minute
+  on WASM. Its "shaky" list now finds the contradicted claims once, first:
+  0.2 s native, 0.8 s WASM.
+- **WebRTC is not in workers.** See "How it fits together".
+- **A background tab's page timers are slowed by the browser.** Tests driven
+  from a background tab looked hung; vine itself (in the worker) kept time.
 
 ## Known problems
 
-- **Safari storage error, once in five runs.** Relate's WASM build reported an
-  uncertain write-ahead-log outcome on Safari's first visit. The store has to
-  be closed, reopened and rebuilt from the change log when that happens;
-  nothing does that yet.
-- **`thread` returns replies in no fixed order** on the WASM build (newest
-  first, here). `tools.yaml` relies on the native build's order.
-- **Applying a change is not atomic** (no transactions): a failure part-way
-  needs a rebuild from the log.
-- **The sentence model is not wired in.** vine's `embed()` is synchronous and
-  transformers.js is async, so vectors have to be made before a tool call and
-  filled in later for changes from peers. The browser uses the built-in
-  word-matching embedder.
-- A link's route is read once when it forms; in a browser it is known a moment
-  later, so `info` can show none until the next read.
-- Not tested: a strict NAT, Firefox, a returning visit in Safari, two browser
-  tabs in one context with no terminal host, more than a few hundred changes.
-- `apps/web` is not type-checked by `npm run typecheck` yet, and its
-  dependencies are in its own `package.json`, not the root one.
+- **Two tabs can't link directly in Claude's pane.** It hides local addresses
+  and nothing resolves them, so even a bare WebRTC loopback on one page fails
+  there. Through TURN it works; direct browser-to-browser links on a real
+  network are untested.
+- **The TURN setting is a `localStorage` entry** (`vine-ice`), with no form.
+- **The sentence model and its runtime are fetched from huggingface.co and
+  jsdelivr** on first use (about 34 MB), then cached by the browser.
+- **The page is a test bench**, not the designed app: no explorer, no
+  conflicts view, no chat.
+- Not tested: a strict NAT, Firefox (not installed here), more than a few
+  hundred changes, several contexts open at once beyond two.
+- `apps/web` has its own `package.json` and is type-checked on its own
+  (`npx tsc -p apps/web`), not by `npm run typecheck`.
 
 ## Run it
 
@@ -81,5 +104,6 @@ node apps/web/serve.mjs --test-dir /tmp/vine-web-test
 open -a Safari http://localhost:4173/selftest.html        # then read /tmp/vine-web-test/report-safari.json
 ```
 
-`embed-test.ts` (the sentence model against the native embedder) needs
-`npm install @huggingface/transformers` in this folder, which is about 500 MB.
+`embed-test.ts` compares the sentence model with vectors from the native
+embedder (it needs an `embed-ref.json` made with `ModelEmbedder`).
+`npm install` here takes about 500 MB, most of it transformers.js's Node parts.

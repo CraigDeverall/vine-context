@@ -93,8 +93,29 @@ async function run() {
     return { claims_before: before, claims_after: after, store_reopened: stats.reopened, new_claim_found: found.some((f) => f.id === made.id) };
   });
 
+  /** Waits until every claim and question in a context has a search vector (the worker fills them in). */
+  const vectorsFilled = async (context: string) => {
+    for (let i = 0; i < 240; i++) {
+      const v = (await ask("vectors", { context })) as Row;
+      if (v.items > 0 && v.have === v.items) return v;
+      await wait(250);
+    }
+    throw new Error(`not every item got a vector: ${JSON.stringify(await ask("vectors", { context }))}; model ${JSON.stringify(((await ask("stats")) as Row).model)}`);
+  };
+  if (only !== "sync") await step("search by meaning with the sentence model", async () => {
+    await call("selftest", "add_claim", { text: "The launch party is on the last Friday of March." });
+    await call("selftest", "add_claim", { text: "Invoices are paid within thirty days." });
+    // The store was rebuilt a step ago, so its older items have no vector until the worker fills them in.
+    const vectors = await vectorsFilled("selftest");
+    // No word in common with the claim it should find.
+    const found = (await call("selftest", "search", { query: "When is the celebration?", kind: "claim" })) as Row[];
+    if (!/launch party/.test(found[0]?.text ?? "")) throw new Error(`top result was: ${found[0]?.text}`);
+    const model = ((await ask("stats")) as Row).model;
+    return { top: found[0]!.text, vectors, model_load_ms: model.load_ms, vectors_made: model.made };
+  });
+
   const code = firstVisit ? "returning" : await fetch("./test/code").then((r) => (r.ok ? r.text() : "")).catch(() => "");
-  if (!code.trim()) return void (report.sync = "no join code on the test server: the sync steps were not run");
+  if (!code.trim() || (firstVisit && !boot.contexts?.includes("mesh-test"))) return void (report.sync = "no join code on the test server: the sync steps were not run");
   let context = "";
   await step("join a terminal host with its code", async () => {
     if (boot.contexts?.includes("mesh-test")) {
@@ -135,6 +156,12 @@ async function run() {
       await wait(500);
     }
     throw new Error("it did not arrive within 60 s");
+  });
+  await step("claims from the host are found by meaning too", async () => {
+    const vectors = await vectorsFilled(context);
+    const found = (await call(context, "search", { query: "which datastore was picked?", kind: "claim" })) as Row[];
+    if (!/Postgres/.test(found[0]?.text ?? "")) throw new Error(`top result was: ${found[0]?.text}`);
+    return { top: found[0]!.text, vectors };
   });
 }
 

@@ -215,6 +215,21 @@ export async function reopenStore(dir: string): Promise<void> {
   counts.reopened++;
 }
 
+/**
+ * A statement straight on a store, beside vine's own connection: for the worker to fill in
+ * vectors (see embed.ts). One thread runs everything, so it can't cut into a vine statement.
+ */
+export function onStore(dir: string, cypher: string, params: Row = {}): Row[] {
+  const h = open.get(dir);
+  if (!h || h.broken) return [];
+  const env = JSON.parse(h.db.execute(cypher, JSON.stringify(params)));
+  if (env.error) {
+    if (STORAGE.test(env.error)) h.break(env.error);
+    throw new RelateError(env.error);
+  }
+  return env.rows;
+}
+
 /** Tests: makes the next statement on a store fail as a storage error does. */
 export function failNext(dir: string): void {
   const h = open.get(dir);

@@ -91,6 +91,26 @@ describe("graph queries", () => {
     expect([r.shaky, r.reopened]).toEqual([[], []]);
   });
 
+  it("review stays quick with a few hundred claims", async () => {
+    const g = await openGraph();
+    let prev: string | undefined;
+    for (let i = 0; i < 300; i++) {
+      const r = (await act(g, "add_claim", { text: `Claim ${i}: the value on day ${i} was ${(i * 7) % 101}.`, ...(prev && i % 3 ? { supports: [prev] } : {}) }, alice)) as Row;
+      prev = r.id;
+    }
+    // One claim in the middle of a chain is contradicted: what rests on it is shaky.
+    const mid = ((await act(g, "beliefs", { limit: 200 }, reader)) as Row[]).find((c) => c.supports.length)!;
+    await act(g, "add_claim", { text: "That value was misread.", contradicts: [mid.id] }, bob);
+    const t0 = performance.now();
+    const r = (await act(g, "review", {}, reader)) as Row;
+    // It took 17 seconds when "contradicted" was asked of each row; allow plenty for a slow machine.
+    expect(performance.now() - t0).toBeLessThan(5000);
+    // Every claim listed rests on the contradicted one, and the claim it supports directly is among them.
+    expect(ids(r.shaky)).toContain(mid.supports[0]);
+    for (const c of r.shaky) expect(c.weak).toEqual([expect.objectContaining({ id: mid.id, why: "contradicted" })]);
+    expect(r.assumptions).toHaveLength(20);
+  }, 60_000);
+
   it("belief_diff compares two moments", async () => {
     const { g, q, decision, quote, lunch } = await venue();
     await pause();

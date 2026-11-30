@@ -19,7 +19,8 @@ import { nostrSignaller } from "../../src/p2p/signal.js";
 import { fromPage } from "./platform/datachannel.js";
 import { existsSync, readdirSync, seed } from "./platform/fs.js";
 import { persist } from "./platform/persist.js";
-import { counts, failNext, onBroken, prepareStore, reopenStore } from "./platform/relate.js";
+import { loadModel, modelState, ready } from "./platform/embed.js";
+import { counts, failNext, onBroken, onStore, prepareStore, reopenStore } from "./platform/relate.js";
 
 const DATA = "/data";
 let profile = "main";
@@ -37,9 +38,19 @@ interface Ice {
   policy?: "all" | "relay";
 }
 
-async function boot(p: { profile?: string; user?: string }) {
+/** Search by meaning (the sentence model) or by words (the built-in embedder). */
+let useModel = true;
+
+/** The STUN and TURN servers this browser was told to use (the page keeps them), for every context and join. */
+let defaultIce: Ice | undefined;
+
+async function boot(p: { profile?: string; user?: string; embedder?: "model" | "words"; ice?: Ice }) {
+  defaultIce = p.ice?.servers?.length ? p.ice : undefined;
   profile = /^[a-z0-9]{1,12}$/.test(p.profile ?? "") ? p.profile! : "main";
-  process.env.VINE_EMBEDDER = "hash";
+  useModel = p.embedder !== "words";
+  process.env.VINE_EMBEDDER = useModel ? "model" : "hash";
+  // Fetched now, in the background: by the first search it is usually there.
+  if (useModel) void loadModel().catch((e) => log("model", `the sentence model didn't load (${e.message ?? e}): search matches words until it does`));
   process.env.VINE_NO_UPDATE_CHECK = "1";
   if (p.user) process.env.VINE_USER = p.user;
   // What vine ships with, where it looks for it (src/core/package-root.ts walks up from this script to package.json).
@@ -56,7 +67,7 @@ async function boot(p: { profile?: string; user?: string }) {
 
 const contexts = (): string[] => (existsSync(`${DATA}/hosts`) ? readdirSync(`${DATA}/hosts`) : []);
 
-async function start(name: string, ice?: Ice) {
+async function start(name: string, ice: Ice | undefined = defaultIce) {
   if (hosts.has(name)) return info(name);
   // Relate's OPFS database opens async and vine opens its store synchronously: so, first.
   await prepareStore(storeDir(name), `vine-${profile}-${name}`.slice(0, 64), new URL("./relate_bg.wasm", self.location.href));
@@ -66,7 +77,42 @@ async function start(name: string, ice?: Ice) {
   const local = await LocalHost.connect(host.socket);
   local.on("event", (e: { event: string; data: unknown }) => post({ event: e.event, data: { context: name, ...(e.data as object) } }));
   hosts.set(name, { host, local, ice });
+  local.on("event", (e: { event: string }) => e.event === "changed" && backfill(name));
+  backfill(name);
   return info(name);
+}
+
+/** The inputs a vector is made from, by tool: made ready before the call, since vine asks for them synchronously. */
+const EMBEDS: Record<string, string> = { add_claim: "text", ask_question: "text", search: "query" };
+const filling = new Set<string>();
+
+/**
+ * Gives a vector to each claim and question saved without one: those that came from
+ * other members, and all of them after a store is rebuilt or first takes the model.
+ */
+function backfill(name: string) {
+  if (!useModel || filling.has(name)) return;
+  filling.add(name);
+  void (async () => {
+    const dir = storeDir(name);
+    const tried = new Set<string>();
+    try {
+      for (;;) {
+        const rows = onStore(dir, "MATCH (n:Claim|Question) WHERE n.embedding IS NULL AND n.text IS NOT NULL AND NOT n.id IN $tried RETURN n.id AS id, n.text AS text LIMIT 25", { tried: [...tried] });
+        if (!rows.length) break;
+        for (const r of rows) {
+          tried.add(r.id);
+          const v = await ready(r.text);
+          // The store may have been rebuilt, or the item given a vector, while the model ran.
+          if (v) onStore(dir, "MATCH (n:Claim|Question {id: $id}) WHERE n.embedding IS NULL SET n.embedding = $v", { id: r.id, v });
+        }
+      }
+    } catch (e) {
+      log(name, `couldn't fill in search vectors: ${(e as Error).message}`);
+    } finally {
+      filling.delete(name);
+    }
+  })();
 }
 
 /**
@@ -104,6 +150,7 @@ onBroken((dir, why) => {
 const info = (name: string) => hosts.get(name)!.local.request("info");
 
 async function join(p: { code: string; ice?: Ice }) {
+  p.ice ??= defaultIce;
   const me = loadIdentity(DATA);
   const started = performance.now();
   const welcome = await joinWithCode(parseCode(p.code), me, {
@@ -127,6 +174,9 @@ const methods: Record<string, (p: any) => unknown> = {
   // Anything the host answers on its local socket: call (a model tool), info, share, set_role, remove …
   request: async (p: { context: string; method: string; params?: unknown }) => {
     const once = async () => {
+      const call = p.method === "call" ? (p.params as { tool?: string; args?: Record<string, unknown> }) : undefined;
+      const input = useModel && call?.tool ? EMBEDS[call.tool] : undefined;
+      if (input) await ready(call!.args?.[input]);
       await recovering.get(p.context);
       const h = hosts.get(p.context);
       if (!h) throw new Error(`'${p.context}' is not open in this tab.`);
@@ -142,7 +192,9 @@ const methods: Record<string, (p: any) => unknown> = {
       return once();
     }
   },
-  stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries) }),
+  stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries), model: { ...modelState } }),
+  // How many items in a context's store have a search vector, and how many are waiting for one.
+  vectors: (p: { context: string }) => onStore(storeDir(p.context), "MATCH (n:Claim|Question) RETURN count(n.embedding) AS have, count(n) AS items, size(collect(n.embedding)[0]) AS dim")[0],
   // Tests: the next statement on a context's store fails as a storage error does.
   fail_store: (p: { context: string }) => failNext(storeDir(p.context)),
 };

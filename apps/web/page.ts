@@ -101,7 +101,16 @@ onEvent = (e) => {
   void refresh();
 };
 
-void ask<Row>("boot", { profile }).then(async (b) => {
+// A TURN server, for networks that block direct links: kept in this browser, as `vine turn set` keeps one in a terminal.
+//   localStorage.setItem("vine-ice", JSON.stringify({ servers: ["turn:user:password@host:3478"], policy: "relay" }))
+let ice: Row | undefined;
+try {
+  ice = JSON.parse(localStorage.getItem("vine-ice") ?? "null") ?? undefined;
+} catch {
+  ice = undefined;
+}
+
+void ask<Row>("boot", { profile, ice }).then(async (b) => {
   show("status", `vine ${b.version} in this tab: ${b.name} (${b.fingerprint}), profile '${b.profile}'`);
   if (b.contexts.length) {
     await ask("open", { name: b.contexts[0] });

@@ -31,6 +31,9 @@ await build({
   outdir: join(here, "dist"),
   bundle: true,
   format: "esm",
+  // The sentence model's runtime is loaded when first wanted, as a file of its own.
+  splitting: true,
+  chunkNames: "chunks/[name]-[hash]",
   platform: "browser",
   target: "es2022",
   minify: process.env.NODE_ENV !== "development",
@@ -47,8 +50,10 @@ await build({
         });
         // The store: src/core/relate.ts loads the native module; here it is the WASM one.
         b.onResolve({ filter: /^\.\/relate\.js$/ }, (a) => (/[\\/]src[\\/]core$/.test(a.resolveDir) ? { path: at("relate.ts") } : undefined));
+        // The search embedder: src/core/embed.ts loads a native addon; here the model runs under transformers.js.
+        b.onResolve({ filter: /^\.\/embed\.js$/ }, (a) => (/[\\/]src[\\/]core$/.test(a.resolveDir) ? { path: at("embed.ts") } : undefined));
         // The platform's own packages are installed beside it, not beside src/.
-        b.onResolve({ filter: /^(buffer|events|@noble\/.*|@relate\/relate-wasm)$/ }, (a) => (a.pluginData === "here" ? undefined : b.resolve(a.path, { resolveDir: here, kind: a.kind, pluginData: "here" })));
+        b.onResolve({ filter: /^(buffer|events|@noble\/.*|@relate\/relate-wasm|@huggingface\/transformers)$/ }, (a) => (a.pluginData === "here" ? undefined : b.resolve(a.path, { resolveDir: here, kind: a.kind, pluginData: "here" })));
       },
     },
   ],
