@@ -375,3 +375,273 @@ tools:
                  n.withdrawn_at AS withdrawn_at, n.withdrawn_by AS withdrawn_by
           ORDER BY coalesce(n.withdrawn_at, n.recorded_at) DESC
           LIMIT $limit
+
+  - name: impact
+    title: What rests on a claim
+    kind: read
+    description: >-
+      Follow SUPPORTS forward from one claim to everything that rests on it,
+      however many steps away: the opposite of basis. Each row says how far it
+      is, whether it is current, which other current claims support it directly
+      (none means this was its only support) and which questions it answers.
+      Use it before replacing or withdrawing a claim, and when asked what is
+      affected if something turns out to be wrong.
+    input:
+      id: { type: id, required: true, description: The claim to trace forward from }
+      at: { type: datetime, description: Trace it as the graph stood at this time (ISO 8601). Default now. }
+      depth: { type: integer, min: 1, max: 6, default: 4, description: How many steps of support to follow forward }
+    steps:
+      - cypher: |
+          OPTIONAL MATCH (c:Claim {id: $id})
+          RETURN CASE WHEN c IS NULL THEN 'No claim ' + $id + '.' END AS _error
+      - cypher: |
+          WITH datetime(coalesce($at, $now)) AS T
+          MATCH p = (c:Claim {id: $id})-[:SUPPORTS*1..6]->(d:Claim)
+          WHERE length(p) <= $depth AND all(r IN relationships(p) WHERE r.recorded_at <= T)
+          WITH d, T, min(length(p)) AS steps
+          RETURN d.id AS id, d.text AS text,
+                 d.recorded_at AS recorded_at, d.recorded_by AS recorded_by,
+                 steps,
+                 {{current_claim d}} AS current,
+                 [(o:Claim)-[r:SUPPORTS]->(d) WHERE r.recorded_at <= T AND o.id <> $id AND {{current_claim o}} | o.id] AS other_support,
+                 [(d)-[r:ANSWERS]->(q:Question) WHERE r.recorded_at <= T AND {{live_question q}} | q.id] AS answers
+          ORDER BY steps, recorded_at
+
+  - name: what_if
+    title: What if a claim were withdrawn
+    kind: read
+    description: >-
+      Try withdrawing a current claim without doing it: the graph is changed
+      inside a transaction, read, and rolled back. Says which questions would
+      reopen, which claims it replaced would become current again, which
+      conflicts would go away, and which claims would lose its support (with the
+      support each has left). Nothing is recorded and no one else sees it.
+    input:
+      id: { type: id, required: true, description: The current claim to try withdrawing }
+    steps:
+      - cypher: |
+          WITH datetime($now) AS T
+          OPTIONAL MATCH (c:Claim {id: $id})
+          RETURN CASE
+            WHEN c IS NULL THEN 'No claim ' + $id + '.'
+            WHEN NOT ({{current_claim c}}) THEN $id + ' is not current: it was already replaced or withdrawn.'
+          END AS _error
+      - name: conflicts_settled
+        cypher: |
+          WITH datetime($now) AS T
+          MATCH (c:Claim {id: $id})-[r:CONTRADICTS]-(o:Claim)
+          WHERE {{current_claim o}}
+          RETURN DISTINCT o.id AS id, o.text AS text, o.recorded_by AS recorded_by
+      - cypher: |
+          MATCH (c:Claim {id: $id})
+          SET c.withdrawn_at = datetime($now)
+      - name: reopened_questions
+        cypher: |
+          WITH datetime($now) AS T
+          MATCH (c:Claim {id: $id})-[:ANSWERS]->(q:Question)
+          WHERE {{open_question q}}
+          RETURN q.id AS id, q.text AS text, q.recorded_by AS recorded_by
+      - name: current_again
+        cypher: |
+          WITH datetime($now) AS T
+          MATCH (c:Claim {id: $id})-[:REPLACES]->(old:Claim)
+          WHERE {{current_claim old}}
+          RETURN old.id AS id, old.text AS text, old.recorded_by AS recorded_by
+      - name: loses_support
+        cypher: |
+          WITH datetime($now) AS T
+          MATCH p = (c:Claim {id: $id})-[:SUPPORTS*1..6]->(d:Claim)
+          WHERE {{current_claim d}}
+          WITH d, T, min(length(p)) AS steps
+          RETURN d.id AS id, d.text AS text, d.recorded_by AS recorded_by, steps,
+                 [(o:Claim)-[:SUPPORTS]->(d) WHERE {{current_claim o}} | o.id] AS support_left
+          ORDER BY steps, d.recorded_at
+
+  - name: review
+    title: What needs another look
+    kind: read
+    description: >-
+      Four checks over the whole graph at a moment (default now), each a list:
+      `shaky` is current claims whose support, any number of steps back,
+      includes a claim that was replaced, withdrawn or is contradicted, most
+      such links first; `reopened` is open questions whose answer has since been
+      replaced or withdrawn; `assumptions` is current claims that nothing
+      supports, ranked by how many current claims rest on them; `single_source`
+      is current claims whose whole support comes from one member. Use it when
+      asked what is uncertain or what to check before relying on the context.
+    input:
+      at: { type: datetime, description: The moment to look at (ISO 8601). Default now. }
+      limit: { type: integer, min: 1, max: 100, default: 20, description: How many rows in each list }
+    steps:
+      - name: shaky
+        cypher: |
+          WITH datetime(coalesce($at, $now)) AS T
+          MATCH p = (e:Claim)-[:SUPPORTS*1..6]->(c:Claim)
+          WHERE all(r IN relationships(p) WHERE r.recorded_at <= T) AND {{current_claim c}}
+          WITH DISTINCT c, e, T
+          WITH c, e, T,
+               e.withdrawn_at IS NOT NULL AND e.withdrawn_at <= T AS withdrawn,
+               NOT ({{current_claim e}}) AS ended,
+               EXISTS { MATCH (o:Claim)-[rc:CONTRADICTS]-(e) WHERE rc.recorded_at <= T AND {{current_claim o}} } AS contradicted
+          WHERE ended OR contradicted
+          WITH c, e, CASE WHEN withdrawn THEN 'withdrawn' WHEN ended THEN 'replaced' ELSE 'contradicted' END AS why
+          ORDER BY e.recorded_at
+          WITH c, collect({id: e.id, text: e.text, why: why}) AS weak
+          RETURN c.id AS id, c.text AS text, c.recorded_at AS recorded_at, c.recorded_by AS recorded_by,
+                 size(weak) AS weak_links, weak
+          ORDER BY weak_links DESC, recorded_at DESC
+          LIMIT $limit
+      - name: reopened
+        cypher: |
+          WITH datetime(coalesce($at, $now)) AS T
+          MATCH (a:Claim)-[ra0:ANSWERS]->(q:Question)
+          WHERE ra0.recorded_at <= T AND {{open_question q}}
+          WITH q, a, T ORDER BY a.recorded_at
+          WITH q, collect({id: a.id, text: a.text, recorded_by: a.recorded_by,
+                           why: CASE WHEN a.withdrawn_at IS NOT NULL AND a.withdrawn_at <= T THEN 'withdrawn' ELSE 'replaced' END}) AS answers_lost
+          RETURN q.id AS id, q.text AS text, q.recorded_at AS recorded_at, q.recorded_by AS recorded_by, answers_lost
+          ORDER BY recorded_at DESC
+          LIMIT $limit
+      - name: assumptions
+        cypher: |
+          WITH datetime(coalesce($at, $now)) AS T
+          MATCH p = (a:Claim)-[:SUPPORTS*1..6]->(d:Claim)
+          WHERE all(r IN relationships(p) WHERE r.recorded_at <= T)
+            AND {{current_claim a}} AND {{current_claim d}}
+            AND NOT EXISTS { MATCH (s:Claim)-[rs:SUPPORTS]->(a) WHERE rs.recorded_at <= T }
+          WITH a, count(DISTINCT d) AS rests_on_it
+          RETURN a.id AS id, a.text AS text, a.source AS source,
+                 a.recorded_at AS recorded_at, a.recorded_by AS recorded_by, rests_on_it
+          ORDER BY rests_on_it DESC, recorded_at
+          LIMIT $limit
+      - name: single_source
+        cypher: |
+          WITH datetime(coalesce($at, $now)) AS T
+          MATCH p = (e:Claim)-[:SUPPORTS*1..6]->(c:Claim)
+          WHERE all(r IN relationships(p) WHERE r.recorded_at <= T) AND {{current_claim c}}
+          WITH c, collect(DISTINCT coalesce(e.author, e.recorded_by)) AS sources,
+               collect(DISTINCT e.recorded_by) AS names, count(DISTINCT e) AS evidence
+          WHERE size(sources) = 1
+          RETURN c.id AS id, c.text AS text, c.recorded_at AS recorded_at, c.recorded_by AS recorded_by,
+                 names[0] AS only_source, evidence,
+                 sources[0] = coalesce(c.author, c.recorded_by) AS own_evidence
+          ORDER BY evidence DESC, recorded_at DESC
+          LIMIT $limit
+
+  - name: belief_diff
+    title: What changed between two moments
+    kind: read
+    description: >-
+      Compare what the group believed at two moments: the claims believed at
+      the second that were not at the first, the claims no longer believed
+      (with what replaced each, or that it was withdrawn), the questions that
+      opened or reopened, and the questions that closed. Use it to catch
+      someone up ("what changed since Monday?") instead of reading every change.
+    input:
+      from: { type: datetime, required: true, description: The earlier moment (ISO 8601) }
+      to: { type: datetime, description: The later moment (ISO 8601). Default now. }
+      limit: { type: integer, min: 1, max: 200, default: 50, description: How many rows in each list }
+    steps:
+      - cypher: |
+          RETURN CASE WHEN datetime($from) > datetime(coalesce($to, $now)) THEN 'from is after to.' END AS _error
+      - name: now_believed
+        cypher: |
+          WITH datetime($from) AS T
+          OPTIONAL MATCH (b:Claim) WHERE {{current_claim b}}
+          WITH collect(b.id) AS before
+          WITH before, datetime(coalesce($to, $now)) AS T
+          MATCH (c:Claim) WHERE {{current_claim c}} AND NOT c.id IN before
+          RETURN c.id AS id, c.text AS text, c.recorded_at AS recorded_at, c.recorded_by AS recorded_by,
+                 [(c)-[r:REPLACES]->(x:Claim) WHERE r.recorded_at <= T | x.id] AS replaces
+          ORDER BY recorded_at DESC
+          LIMIT $limit
+      - name: no_longer_believed
+        cypher: |
+          WITH datetime(coalesce($to, $now)) AS T
+          OPTIONAL MATCH (a:Claim) WHERE {{current_claim a}}
+          WITH collect(a.id) AS after
+          WITH after, datetime($from) AS T, datetime(coalesce($to, $now)) AS T2
+          MATCH (c:Claim) WHERE {{current_claim c}} AND NOT c.id IN after
+          RETURN c.id AS id, c.text AS text, c.recorded_at AS recorded_at, c.recorded_by AS recorded_by,
+                 c.withdrawn_at IS NOT NULL AND c.withdrawn_at <= T2 AS withdrawn,
+                 [(n:Claim)-[r:REPLACES]->(c) WHERE r.recorded_at <= T2 | n.id] AS replaced_by
+          ORDER BY recorded_at DESC
+          LIMIT $limit
+      - name: questions_opened
+        cypher: |
+          WITH datetime($from) AS T
+          OPTIONAL MATCH (b:Question) WHERE {{open_question b}}
+          WITH collect(b.id) AS before, T AS T1
+          WITH before, T1, datetime(coalesce($to, $now)) AS T
+          MATCH (q:Question) WHERE {{open_question q}} AND NOT q.id IN before
+          RETURN q.id AS id, q.text AS text, q.recorded_at AS recorded_at, q.recorded_by AS recorded_by,
+                 q.recorded_at <= T1 AS reopened
+          ORDER BY recorded_at DESC
+          LIMIT $limit
+      - name: questions_closed
+        cypher: |
+          WITH datetime(coalesce($to, $now)) AS T
+          OPTIONAL MATCH (a:Question) WHERE {{open_question a}}
+          WITH collect(a.id) AS after
+          WITH after, datetime($from) AS T, datetime(coalesce($to, $now)) AS T2
+          MATCH (q:Question) WHERE {{open_question q}} AND NOT q.id IN after
+          RETURN q.id AS id, q.text AS text, q.recorded_at AS recorded_at, q.recorded_by AS recorded_by,
+                 q.withdrawn_at IS NOT NULL AND q.withdrawn_at <= T2 AS withdrawn,
+                 [(c:Claim)-[r:ANSWERS]->(q) WHERE r.recorded_at <= T2 AND c.recorded_at > T | c.id] AS answered_by
+          ORDER BY recorded_at DESC
+          LIMIT $limit
+
+  - name: connection
+    title: How two items are connected
+    kind: read
+    description: >-
+      Find the shortest chain of links between two claims or questions, across
+      every kind of link and in either direction: the items along the way and
+      the link between each pair, with who recorded it. Use it to explain how
+      two things in the context relate, or to check that they do at all.
+    input:
+      from: { type: id, required: true, description: A claim or question }
+      to: { type: id, required: true, description: Another claim or question }
+    steps:
+      - cypher: |
+          OPTIONAL MATCH (a:Claim|Question {id: $from})
+          OPTIONAL MATCH (b:Claim|Question {id: $to})
+          RETURN CASE
+            WHEN a IS NULL THEN 'No claim or question ' + $from + '.'
+            WHEN b IS NULL THEN 'No claim or question ' + $to + '.'
+            WHEN $from = $to THEN 'from and to are the same item.'
+          END AS _error
+      - cypher: |
+          MATCH (a:Claim|Question {id: $from}), (b:Claim|Question {id: $to})
+          OPTIONAL MATCH p = shortestPath((a)-[:SUPPORTS|CONTRADICTS|REPLACES|ANSWERS|ABOUT*..8]-(b))
+          RETURN p IS NOT NULL AS connected,
+                 length(p) AS steps,
+                 [n IN nodes(p) | {id: n.id, kind: CASE WHEN n:Claim THEN 'claim' ELSE 'question' END, text: n.text,
+                                   recorded_by: n.recorded_by, withdrawn: n.withdrawn_at IS NOT NULL}] AS items,
+                 [r IN relationships(p) | {from: startNode(r).id, type: type(r), to: endNode(r).id,
+                                           recorded_by: r.recorded_by, recorded_at: r.recorded_at}] AS links
+        single: true
+
+  - name: corrections
+    title: Who corrects and answers whom
+    kind: read
+    description: >-
+      Roll every REPLACES, CONTRADICTS and ANSWERS link up to the members at
+      each end: how often one member's claims replaced or contradicted
+      another's, and answered another's questions (a member's corrections of
+      their own claims are counted too). Use it to see who checks whose work
+      and whose questions go to whom. It counts links; it does not say who was right.
+    input:
+      at: { type: datetime, description: Count links recorded up to this time (ISO 8601). Default now. }
+    steps:
+      - cypher: |
+          WITH datetime(coalesce($at, $now)) AS T
+          MATCH (a:Claim)-[r:REPLACES|CONTRADICTS|ANSWERS]->(b:Claim|Question)
+          WHERE r.recorded_at <= T
+          WITH a.recorded_by AS member, b.recorded_by AS other, type(r) AS t
+          RETURN member, other,
+                 sum(CASE WHEN t = 'REPLACES' THEN 1 ELSE 0 END) AS replaced,
+                 sum(CASE WHEN t = 'CONTRADICTS' THEN 1 ELSE 0 END) AS contradicted,
+                 sum(CASE WHEN t = 'ANSWERS' THEN 1 ELSE 0 END) AS answered,
+                 count(*) AS links
+          ORDER BY links DESC, member, other

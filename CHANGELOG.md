@@ -2,6 +2,22 @@
 
 ## 0.2.9 (2026-12-01)
 
+### Six more ways to read the graph
+
+Each follows links further than one step, and needs no model key:
+
+- `impact`: what rests on a claim, any number of steps of support forward
+  (the opposite of `basis`), with the other support each has left.
+- `what_if`: what withdrawing a claim would do. The withdrawal is made in a
+  transaction, read and rolled back: questions that would reopen, replaced
+  claims that would be current again, conflicts that would go away.
+- `review`: claims whose support includes a replaced, withdrawn or
+  contradicted claim; open questions whose answer lapsed; unsupported claims
+  that others rest on; claims whose whole support comes from one member.
+- `belief_diff`: what changed between two moments.
+- `connection`: the shortest chain of links between two items.
+- `corrections`: who replaces, contradicts and answers whom.
+
 ### Search by meaning on older Linux
 
 The Linux embedder packages (0.1.0) were linked against the build machine's

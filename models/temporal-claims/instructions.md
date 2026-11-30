@@ -62,14 +62,24 @@ Each question has a thread of replies, where the group works it out.
 | Disagreements to settle | `conflicts` |
 | The full story of one item | `history` |
 | What a claim rests on, and whether that evidence still stands | `basis` |
+| What rests on a claim: what is affected if it is wrong | `impact` |
+| What would happen if a claim were withdrawn, without doing it | `what_if` |
+| What needs another look: claims on evidence that no longer stands, questions whose answer lapsed, unsupported claims others rest on, claims with one member's support only | `review` |
+| What the group believes now that it didn't at an earlier moment, and the reverse | `belief_diff` |
+| How two items are linked | `connection` |
+| Who replaces, contradicts and answers whom | `corrections` |
 | What changed since you last looked | `recent` |
 
 At the start of a session on a shared graph, call `recent` with a `since` of
 the last time you looked, or `open_questions`, so you work from what others
 have found.
 
-Every read tool takes `at`, an ISO 8601 time, to see the graph as it stood
-then. Use it for questions like "what did we think on Tuesday?". It reads
+Before you replace or withdraw a claim others may rely on, call `impact` (or
+`what_if`) and tell the person what rests on it. When asked how sure the
+group is of something, call `basis` on it, or `review` for the whole context.
+
+Most read tools take `at`, an ISO 8601 time, to see the graph as it stood
+then (`belief_diff` takes two, `from` and `to`). Use it for questions like "what did we think on Tuesday?". It reads
 record time: when the graph learned something, not when that thing happened.
 `about_from` and `about_to` describe when it happened.
 
