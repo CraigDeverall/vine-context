@@ -193,9 +193,15 @@ describe("the release workflow", () => {
     // It waits for the first job only, so it also runs when the plan stops a dry run (a version already released).
     expect(trustJob).toContain("needs: decide\n");
     expect(trustJob).toContain("if: needs.decide.outputs.go == 'true' && github.ref == 'refs/heads/main'");
-    expect(trustJob).not.toContain("inputs.dry_run");
+    // It runs in a dry run as well as a release: its condition doesn't ask which.
+    expect(trustJob.split("\n").find((line) => line.startsWith("    if:"))).not.toContain("dry_run");
     expect(trustJob).toContain("/-/npm/v1/oidc/token/exchange/package/$package");
     expect(trustJob).toContain("audience=npm:registry.npmjs.org");
+    // A package this run doesn't publish only warns in a release, and fails a dry run.
+    expect(trustJob).toContain("DRY_RUN: ${{ inputs.dry_run }}");
+    expect(trustJob.indexOf('if [ -n "$blocking" ]')).toBeGreaterThan(0);
+    expect(trustJob.indexOf('if [ -n "$blocking" ]')).toBeLessThan(trustJob.indexOf('if [ "$DRY_RUN" = "true" ]'));
+    expect(trustJob).toContain("::warning title=npm does not trust this workflow for a package not published now::");
     // The token npm answers with is never kept.
     expect(trustJob).toContain("-o /dev/null");
     const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
