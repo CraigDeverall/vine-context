@@ -144,13 +144,19 @@ jobs:
           merge-multiple: true
       # First, so vine-context never names an embedder version npm lacks. Only
       # the packages npm lacks: a run cut short carries on where it stopped.
+      #
+      # Each publish logs at verbose level, cut down to npm's notices, warnings
+      # and errors and its trusted-publishing (oidc) lines: when npm refuses
+      # the run's identity it says why only there, and then fails with a 404.
       - name: Publish the embedder packages
         if: steps.plan.outputs.embedder == 'true'
         env:
           MISSING: ${{ steps.plan.outputs.embedder_missing }}
+        # pipefail: a failed publish fails the step, not grep after it.
+        shell: bash
         run: |
           for package in $MISSING; do
-            npm publish "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+            npm publish --loglevel verbose "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz" 2>&1 | grep -iE "^npm (notice|warn|error)|oidc|trusted|provenance"
           done
       # Marks this commit as the one each pinned embedder version was released
       # with (embedder-v1.2.3). scripts/embedder-moved.mjs compares later
@@ -174,7 +180,8 @@ jobs:
       # prepack builds. Skipped when npm has the version already (a run cut short).
       - name: Publish to npm
         if: steps.plan.outputs.publish == 'true'
-        run: npm publish
+        shell: bash
+        run: npm publish --loglevel verbose 2>&1 | grep -iE "^npm (notice|warn|error)|oidc|trusted|provenance"
       - name: Tag and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
