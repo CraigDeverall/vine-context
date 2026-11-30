@@ -21,7 +21,7 @@ Back to the [README](../README.md).
    ```
 
 2. **Start a group.** Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. One person starts a context and invites the others, and what anyone records reaches everyone ([README](../README.md#start-a-group), with things to try together).
-3. **Or look first, with no agent.** `npx vine-context demo` replays an example between four members in one process, and shows it in your browser. It needs nothing installed and touches nothing of yours ([README](../README.md#look-first-with-no-agent)).
+3. **Or look first, with no agent.** `npx vine-context demo` (or `vine demo` after the installer) replays an example between four members in one process, and shows it in your browser. With Node 20 or later it needs nothing installed, and it touches nothing of yours ([README](../README.md#look-first-with-no-agent)).
 4. **Open the Relate store yourself.** It is a directory store that ships in the package and the repo, at [`examples/data/graphs/vine-entry`](../examples/data/graphs/vine-entry). `npx vine-context example /tmp/vine-entry` copies it out, and [Relate's CLI](https://relatedb.ai/docs/get-started/install/) opens the copy. [Ten queries to try](RELATE.md#explore-the-example-store), from *where did the team disagree?* to *what does the last decision rest on, and does it all still stand?*
 5. **See what was measured:** [MEASURED.md](MEASURED.md) has two measurements you can rerun, and what they don't show.
 6. **Read how Relate is used:** [README](../README.md#how-it-uses-relate) for the short form, [RELATE.md](RELATE.md) for each feature and its Cypher. The README also says [why Relate rather than Neo4j server](../README.md#why-relate-rather-than-neo4j-server).

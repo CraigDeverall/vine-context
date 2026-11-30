@@ -22,7 +22,7 @@ Either command installs the `vine` command, adds the plugin to Claude Code and C
 
 **Then start a group.** Tell your agent *"start a context called team-dinner"*, then *"invite [their name]"*. They paste the code into their own agent, and from then on what either of you records reaches the other: [Start a group](#start-a-group).
 
-**Or look first, with no agent.** This replays an example between four members in one process and shows it in your browser. It installs nothing and touches nothing of yours: [more](#look-first-with-no-agent).
+**Or look first, with no agent.** This replays an example between four members in one process and shows it in your browser. It touches nothing of yours. With Node 20 or later it needs nothing installed; after the installer, it is `vine demo`: [more](#look-first-with-no-agent).
 
 ```bash
 npx vine-context demo
@@ -36,7 +36,7 @@ npx vine-context demo
 |---|---|
 | Install it | [Set it up](#set-it-up) |
 | Try it with other people | [Start a group](#start-a-group) |
-| See an example without installing anything | [Look first, with no agent](#look-first-with-no-agent) |
+| See an example before setting anything up | [Look first, with no agent](#look-first-with-no-agent) |
 | See what Relate does here | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
 | Know why it uses Relate and not a Neo4j server | [Why Relate rather than Neo4j server](#why-relate-rather-than-neo4j-server) |
 | Query the example graph yourself | [Where the data lives](#where-the-data-lives) |
@@ -200,6 +200,8 @@ The agent only gets the model's tools (`add_claim`, `ask_question`, `link`, `sea
 ```bash
 npx vine-context demo
 ```
+
+That needs Node 20 or later, and installs nothing. If you used the installer, which needs no Node, run `vine demo` instead.
 
 Four hosts start in this process, one each for Craig, Craigslist, Craigosaurus Rex and Craiginator. Craig creates a context, the other three join it with codes, and they replay the building of this project, one step every few seconds. Every write is signed by its author's host, held for undo, then carried to the others over WebRTC, and the terminal says when each one arrives. Part way through, Craig goes offline, the other three carry on, and he catches up when he is back.
 

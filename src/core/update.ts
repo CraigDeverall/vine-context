@@ -1,3 +1,4 @@
+import { updateCommand } from "./install-kind.js";
 // Is there a newer vine-context release than the one running?
 //
 // Vine otherwise talks to nobody central, so this is kept small: one request
@@ -83,7 +84,7 @@ export async function latestRelease(o: UpdateOptions): Promise<string | undefine
 }
 
 export const updateLine = (latest: string, current: string): string =>
-  `vine-context ${latest} is out, and this machine runs ${current}. Update with \`npm install -g vine-context\`; \`vine doctor\` then says whether the agent's plugin needs updating too.`;
+  `vine-context ${latest} is out, and this machine runs ${current}. Update with \`${updateCommand()}\`; \`vine doctor\` then says whether the agent's plugin needs updating too.`;
 
 /**
  * What to tell the agent when a newer release is out: once a day per machine

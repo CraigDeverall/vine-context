@@ -22,6 +22,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
+import { updateCommand } from "../core/install-kind.js";
 import { compareChanges, DATA_KINDS, MEMBER_KINDS, ROLES, signChange, uuidv7, wellFormed, type Change, type Role, type Unsigned } from "../core/changes.js";
 import { Graph, ToolError, type ApplyContext, type Caller } from "../core/graph.js";
 import { defaultName, fingerprint, loadIdentity, NAME_RE, type Identity } from "../core/identity.js";
@@ -876,8 +877,8 @@ export class Host {
       onOutdated: (key, newer) => {
         const name = this.members.displayName(key);
         const message = newer
-          ? `${name}'s vine is newer than this one, so the two can't sync until this one is updated (npm install -g vine-context).`
-          : `${name}'s vine is older than this one, so the two can't sync until they update it (npm install -g vine-context).`;
+          ? `${name}'s vine is newer than this one, so the two can't sync until this one is updated (${updateCommand()}).`
+          : `${name}'s vine is older than this one, so the two can't sync until they update it.`;
         this.say(message);
         this.broadcastLocal({ t: "evt", event: "outdated", data: { name, message } });
       },

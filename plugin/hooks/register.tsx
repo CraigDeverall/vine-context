@@ -371,7 +371,7 @@ export function isActivity(r: unknown): r is Activity | { context: null; your_co
   return typeof a.context === 'string' && Array.isArray(a.recent) && Array.isArray(a.contexts) && Array.isArray(a.people)
 }
 
-const UNREADABLE = 'The vine-context server’s answer couldn’t be read here: it may be too large for this app. Update vine (npm i -g vine-context), then start a new chat.'
+const UNREADABLE = 'The vine-context server’s answer couldn’t be read here: it may be too large for this app. Update vine (`vine doctor` in a terminal says how), then start a new chat.'
 
 type Page = NonNullable<Activity['snapshot']> & { page?: number; pages?: number; stamp?: string }
 
