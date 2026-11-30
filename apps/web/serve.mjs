@@ -1,0 +1,45 @@
+// Serves the built page on http://localhost:4173 (OPFS and WebRTC need an http origin).
+//   node apps/web/serve.mjs [--test-dir <folder>]
+// With --test-dir, it also serves selftest.ts what it needs from a terminal host's
+// folder (test-host.ts): GET /test/code and /test/state, POST /test/say (a claim for
+// the host to add) and POST /test/report (written to <folder>/report-<browser>.json).
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import { dirname, extname, join, normalize } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const dist = join(dirname(fileURLToPath(import.meta.url)), "dist");
+const t = process.argv.indexOf("--test-dir");
+const testDir = t > 0 ? process.argv[t + 1] : undefined;
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".json": "application/json", ".map": "application/json", ".wasm": "application/wasm" };
+let handedOut = 0;
+const body = (req) => new Promise((resolve) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => resolve(s)); });
+
+createServer(async (req, res) => {
+  const path = normalize(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
+  try {
+    if (path.startsWith("test/")) {
+      if (!testDir) return void res.writeHead(404).end();
+      const what = path.slice(5);
+      if (req.method === "GET" && (what === "code" || what === "state")) {
+        res.writeHead(200, { "content-type": what === "state" ? "application/json" : "text/plain", "cache-control": "no-store" });
+        // A code lets one machine in: each browser that asks gets the next one.
+        if (what === "code") return void res.end(readFileSync(join(testDir, "codes.txt"), "utf8").split("\n").filter(Boolean)[handedOut++] ?? "");
+        return void res.end(readFileSync(join(testDir, "state.json")));
+      }
+      if (req.method === "POST" && what === "say") appendFileSync(join(testDir, "say.txt"), (await body(req)).replace(/\n/g, " ") + "\n");
+      else if (req.method === "POST" && what === "report") {
+        const text = await body(req);
+        const ua = JSON.parse(text).browser ?? "";
+        const name = /Version\/[\d.]+ .*Safari/.test(ua) ? "safari" : /Firefox/.test(ua) ? "firefox" : "chromium";
+        writeFileSync(join(testDir, `report-${name}.json`), text);
+      } else return void res.writeHead(404).end();
+      return void res.writeHead(204).end();
+    }
+    const file = readFileSync(join(dist, path));
+    res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", "cache-control": "no-store" });
+    res.end(file);
+  } catch {
+    res.writeHead(404).end("not found");
+  }
+}).listen(Number(process.env.PORT ?? 4173), "127.0.0.1", () => console.log(`vine web on http://localhost:${process.env.PORT ?? 4173}${testDir ? ` (test folder ${testDir})` : ""}`));
