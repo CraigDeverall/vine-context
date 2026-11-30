@@ -1,3 +1,4 @@
+import { updateCommand } from "./install-kind.js";
 // Vine has two numbers that are easy to confuse.
 //
 // The package version (package.json, and the same in both plugin manifests)
@@ -35,7 +36,6 @@ export function compareVersions(a: string, b: string): number {
   return 0;
 }
 
-const UPDATE_VINE = "npm install -g vine-context";
 const UPDATE_PLUGIN = {
   "Claude Code": "`claude plugin marketplace update vine-context`, then `claude plugin update vine-context@vine-context`",
   Codex: "`codex plugin marketplace upgrade`, then `codex plugin remove vine-context@vine-context` and `codex plugin add vine-context@vine-context`",
@@ -49,7 +49,7 @@ const UPDATE_PLUGIN = {
 export function versionMismatch(plugin: string | undefined, vine: string, agent?: keyof typeof UPDATE_PLUGIN): string | undefined {
   if (!plugin || plugin === vine) return undefined;
   const whose = agent ? `${agent}'s` : "The agent's";
-  if (compareVersions(plugin, vine) > 0) return `${whose} vine-context plugin is ${plugin}, but the vine command it runs is ${vine}, which is older. Update vine: \`${UPDATE_VINE}\`.`;
+  if (compareVersions(plugin, vine) > 0) return `${whose} vine-context plugin is ${plugin}, but the vine command it runs is ${vine}, which is older. Update vine: \`${updateCommand()}\`.`;
   const how = agent ? UPDATE_PLUGIN[agent] : `Claude Code: ${UPDATE_PLUGIN["Claude Code"]}; Codex: ${UPDATE_PLUGIN.Codex}`;
   return `${whose} vine-context plugin is ${plugin}, but the vine command it runs is ${vine}, which is newer. Update the plugin (${how}), then restart the agent.`;
 }

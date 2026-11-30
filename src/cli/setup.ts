@@ -16,6 +16,7 @@
 // checks, and prints what it would do instead of doing it.
 
 import { spawnSync } from "node:child_process";
+import { INSTALLER, bundleHome } from "../core/install-kind.js";
 import { packageInfo } from "../core/package-root.js";
 import type { Prompter } from "./prompt.js";
 
@@ -61,6 +62,8 @@ export interface SetupDeps {
   dataDir: string;
   /** Run through npx (so `vine` may not be installed yet). */
   viaNpx: boolean;
+  /** The standalone bundle's folder, when this vine runs from one (scripts/install.sh): npm didn't install it. */
+  bundle?: string;
   version: string;
   doctor(): Promise<import("./doctor.js").DoctorResult>;
   network(): Promise<import("../p2p/netcheck.js").NetCheck>;
@@ -158,7 +161,17 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
     const have = path ? d.query(path, ["--version"]).stdout.trim() : "";
     const commands: string[] = [];
     if (path && have && !older(have, d.version)) record({ step: "vine", status: "ok", detail: `vine ${have} is installed (${path})` });
-    else {
+    else if (d.bundle) {
+      // The installer's vine: npm can't repair it, and may not be on this machine at all.
+      const link = `${d.bundle}/bin/vine`;
+      record({
+        step: "vine",
+        status: "warn",
+        detail: path
+          ? `another vine comes first on your PATH (${path}, ${have || "unknown version"}), and it is older than this one (${d.version}). Remove it (\`npm uninstall -g vine-context\`, if npm installed it), or the plugin will keep running it`
+          : `vine isn't on your PATH, and the plugin needs it there. Run the installer again, which links it and says what to add to your PATH (\`${INSTALLER}\`), or link ${link} from a folder on your PATH`,
+      });
+    } else {
       const why = path
         ? `vine ${have || "(unknown version)"} is older than ${d.version}`
         : `vine isn't installed globally${d.viaNpx ? " (this is a temporary npx copy)" : ""}, and the plugin needs it on your PATH`;
@@ -330,7 +343,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   d.say('  Tell your agent:         "start a context called <name> for <what it\'s for>", then "invite Sam".');
   d.say("  Or see an example first: vine demo");
   const failed = steps.filter((s) => s.status === "failed").length;
-  d.say(failed ? `\n${failed} step(s) need attention (above). Run \`npx vine-context setup\` again to repair.` : dry ? "\nDry run done: nothing was changed." : "\nAll set.");
+  d.say(failed ? `\n${failed} step(s) need attention (above). Run \`${d.bundle ? "vine setup" : "npx vine-context setup"}\` again to repair.` : dry ? "\nDry run done: nothing was changed." : "\nAll set.");
   return { steps, exitCode: failed ? 1 : 0 };
 }
 
@@ -373,6 +386,7 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
     platform: process.platform,
     dataDir,
     viaNpx: process.env.npm_command === "exec" || /[\\/]_npx[\\/]/.test(process.argv[1] ?? ""),
+    bundle: bundleHome(),
     version: packageInfo().version,
     doctor: async () => {
       const { runDoctor } = await import("./doctor.js");
@@ -415,7 +429,7 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
 }
 
 const SETUP_USAGE = `Usage: vine setup [--yes] [--agent claude|codex|none] [--turn cloudflare|custom|none] [--json] [--dry-run]
-  (or, before vine is installed: npx vine-context setup)
+  (or, before vine is installed: npx vine-context setup, or the installer in the README)
 
 Sets this machine up for Vine Context, and repairs it when run again:
 installs the vine command and your agents' plugin, confirms your name, checks

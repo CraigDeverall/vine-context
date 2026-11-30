@@ -8,6 +8,7 @@ import { randomBytes } from "node:crypto";
 import nodeDataChannel from "node-datachannel";
 import type { Change } from "../core/changes.js";
 import type { Identity } from "../core/identity.js";
+import { updateCommand } from "../core/install-kind.js";
 import { SYNC_PROTOCOL } from "../core/versions.js";
 import { FramedChannel } from "./channel.js";
 import { prepareIce, rtcConfig, type IceSource } from "./ice.js";
@@ -100,8 +101,8 @@ function joinNow(link: Link, identity: Identity, o: JoinOptions): Promise<Welcom
           return fail(
             new JoinRefused(
               typeof m.v === "number" && m.v > SYNC_PROTOCOL
-                ? "The person who invited you runs a newer vine than yours. Update yours (npm install -g vine-context), then use the code again."
-                : "The person who invited you runs an older vine than yours. Ask them to update it (npm install -g vine-context) and send a new code.",
+                ? `The person who invited you runs a newer vine than yours. Update yours (${updateCommand()}), then use the code again.`
+                : "The person who invited you runs an older vine than yours. Ask them to update it and send a new code.",
             ),
           );
         const fp = fingerprints(pc);

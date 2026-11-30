@@ -6,17 +6,23 @@
 
 **Vine Context – P2P Shared Context Graphs.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
 
-**Set it up.** You need Node 20 or later, and an AI agent that can start a local MCP server: Claude Code, Codex, Cursor, VS Code with Copilot, Gemini CLI and others ([which agents](#which-agents-it-works-with)).
+**Set it up.** You need an AI agent that can start a local MCP server: Claude Code, Codex, Cursor, VS Code with Copilot, Gemini CLI and others ([which agents](#which-agents-it-works-with)). On macOS or Linux you need nothing else, because the installer brings its own Node:
+
+```bash
+curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
+```
+
+With Node 20 or later, on any platform including Windows:
 
 ```bash
 npx vine-context setup
 ```
 
-One command installs the `vine` command, adds the plugin to Claude Code and Codex, prints the lines to paste for any other agent, checks the machine and its network, and repairs it if you run it again. `--dry-run` shows what it would do without changing anything.
+Either command installs the `vine` command, adds the plugin to Claude Code and Codex, prints the lines to paste for any other agent, checks the machine and its network, and repairs it if you run it again. `--dry-run` shows what it would do without changing anything.
 
 **Then start a group.** Tell your agent *"start a context called team-dinner"*, then *"invite [their name]"*. They paste the code into their own agent, and from then on what either of you records reaches the other: [Start a group](#start-a-group).
 
-**Or look first, with no agent.** This replays an example between four members in one process and shows it in your browser. It installs nothing and touches nothing of yours: [more](#look-first-with-no-agent).
+**Or look first, with no agent.** This replays an example between four members in one process and shows it in your browser. It touches nothing of yours. With Node 20 or later it needs nothing installed; after the installer, it is `vine demo`: [more](#look-first-with-no-agent).
 
 ```bash
 npx vine-context demo
@@ -30,7 +36,7 @@ npx vine-context demo
 |---|---|
 | Install it | [Set it up](#set-it-up) |
 | Try it with other people | [Start a group](#start-a-group) |
-| See an example without installing anything | [Look first, with no agent](#look-first-with-no-agent) |
+| See an example before setting anything up | [Look first, with no agent](#look-first-with-no-agent) |
 | See what Relate does here | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
 | Know why it uses Relate and not a Neo4j server | [Why Relate rather than Neo4j server](#why-relate-rather-than-neo4j-server) |
 | Query the example graph yourself | [Where the data lives](#where-the-data-lives) |
@@ -95,15 +101,27 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 ## Set it up
 
-**You need** Node 20 or later, and an AI agent that can start a local MCP server. git only if you clone the repo. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. The native parts (Relate and node-datachannel) ship prebuilt binaries, so there is nothing to compile.
+**You need** an AI agent that can start a local MCP server. There are two ways to install, and both end in the same `vine setup`.
+
+**Without Node (macOS and Linux, arm64 and x64).** The installer downloads a bundle that carries its own Node, so the machine needs neither Node nor npm:
+
+```bash
+curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
+```
+
+It downloads the bundle for your platform from the latest GitHub release (about 85 MB, 235 MB unpacked), checks its sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it, and runs `vine setup`. Run it again to update. If `~/.local/bin` is not on your PATH, it prints the line to add. The script and its settings: [`scripts/install.sh`](scripts/install.sh).
+
+**With Node 20 or later (any platform, including Windows).**
 
 ```bash
 npx vine-context setup
 ```
 
-It says what it found at each step, and prints every command before it runs it:
+git is needed only if you clone the repo. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. The native parts (Relate and node-datachannel) ship prebuilt binaries, so there is nothing to compile.
 
-1. installs the `vine` command;
+Setup says what it found at each step, and prints every command before it runs it:
+
+1. installs the `vine` command, if the installer hasn't already;
 2. adds the plugin to Claude Code and Codex, if it finds them, and prints the lines to paste for any other agent;
 3. confirms the name others will see;
 4. checks the machine and its network, and sets up a TURN server only if the network looks like it needs one;
@@ -153,7 +171,7 @@ Vine is tested with Claude Code and Codex. The lines for the others follow each 
 
 ## Start a group
 
-Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. Everyone runs `npx vine-context setup` first. Then:
+Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. Everyone [sets it up](#set-it-up) first. Then:
 
 1. **One person starts a context.** *"Start a context called team-dinner, for planning Friday's dinner."*
 2. **They invite each person.** *"Invite [their name] to this context."* The agent gives a line to send to that person privately: `/vine-context:join vine1_…`. A code is for one person, so ask for one each.
@@ -182,6 +200,8 @@ The agent only gets the model's tools (`add_claim`, `ask_question`, `link`, `sea
 ```bash
 npx vine-context demo
 ```
+
+That needs Node 20 or later, and installs nothing. If you used the installer, which needs no Node, run `vine demo` instead.
 
 Four hosts start in this process, one each for Craig, Craigslist, Craigosaurus Rex and Craiginator. Craig creates a context, the other three join it with codes, and they replay the building of this project, one step every few seconds. Every write is signed by its author's host, held for undo, then carried to the others over WebRTC, and the terminal says when each one arrives. Part way through, Craig goes offline, the other three carry on, and he catches up when he is back.
 
@@ -247,7 +267,7 @@ Most shared memory for agents keeps a team's notes on somebody's server, which h
 | Members of the context | Everything. Each holds a full copy on their own disk, where it is not encrypted |
 | The Nostr relays that help machines find each other | Nothing: they carry sealed handshakes (AES-256-GCM, with a key made from the group's secret). They can see when one was sent |
 | A TURN server, when two machines can't link directly | Nothing: it passes on traffic that WebRTC has already encrypted (DTLS) |
-| npm's registry | Nothing of yours. Once a day vine asks it for vine-context's latest version number, to say when an update is out. `VINE_NO_UPDATE_CHECK=1` turns that off |
+| npm's registry, or GitHub if you used the installer | Nothing of yours. Once a day vine asks it for vine-context's latest version number, to say when an update is out. `VINE_NO_UPDATE_CHECK=1` turns that off |
 | A search service | There isn't one. Search runs on your machine, and the vectors it uses are worked out there and never sent |
 | Your AI provider | Whatever your agent reads from the graph, as with anything else in a chat |
 

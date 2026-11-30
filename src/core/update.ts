@@ -1,34 +1,59 @@
 // Is there a newer vine-context release than the one running?
 //
 // Vine otherwise talks to nobody central, so this is kept small: one request
-// to npm's public registry for the package's latest version, at most once a
-// day per machine (the answer is kept in the data folder), never waited for
-// when an agent starts, and sending nothing about the person or their
-// contexts. VINE_NO_UPDATE_CHECK=1 turns it off. It only says so: vine never
+// for the latest version to the place this vine updates from. That is npm's
+// public registry, or for the installer's bundle GitHub's releases, where a
+// release counts once it carries the bundle for this platform (the installer
+// would fetch nothing newer before then). It is asked at most once a day per
+// machine (the answer is kept in the data folder), never waited for when an
+// agent starts, and sending nothing about the person or their contexts. VINE_NO_UPDATE_CHECK=1 turns it off. It only says so: vine never
 // updates itself.
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { bundleHome, updateCommand } from "./install-kind.js";
 import { compareVersions } from "./versions.js";
 
 export const NO_UPDATE_CHECK_ENV = "VINE_NO_UPDATE_CHECK";
 const LATEST_URL = "https://registry.npmjs.org/vine-context/latest";
+const LATEST_RELEASE_URL = "https://api.github.com/repos/vine-context/vine-context/releases/latest";
 const DAY_MS = 24 * 3600_000;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/;
 
 export const updateCheckOff = (env: NodeJS.ProcessEnv = process.env): boolean => Boolean(env[NO_UPDATE_CHECK_ENV]) && env[NO_UPDATE_CHECK_ENV] !== "0";
 
-/** The latest version on npm, or nothing if the registry can't be reached in a few seconds. */
-export async function fetchLatest(): Promise<string | undefined> {
+/** Where this vine's updates come from, as doctor names it. */
+export const releaseSource = (): "npm" | "GitHub" => (bundleHome() ? "GitHub" : "npm");
+
+async function getJson(url: string, get: typeof fetch): Promise<unknown> {
   try {
-    const r = await fetch(LATEST_URL, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(4000) });
-    if (!r.ok) return undefined;
-    const v = ((await r.json()) as { version?: unknown }).version;
-    return typeof v === "string" && VERSION.test(v) ? v : undefined;
+    const r = await get(url, { headers: { accept: "application/json" }, signal: AbortSignal.timeout(4000) });
+    return r.ok ? await r.json() : undefined;
   } catch {
     return undefined;
   }
 }
+
+/** The latest version on npm, or nothing if the registry can't be reached in a few seconds. */
+export async function fetchLatestNpm(get: typeof fetch = fetch): Promise<string | undefined> {
+  const v = ((await getJson(LATEST_URL, get)) as { version?: unknown } | undefined)?.version;
+  return typeof v === "string" && VERSION.test(v) ? v : undefined;
+}
+
+/**
+ * The latest GitHub release's version, if it carries the bundle for this
+ * platform; nothing if it doesn't yet, or GitHub can't be reached.
+ */
+export async function fetchLatestBundle(platform = `${process.platform}-${process.arch}`, get: typeof fetch = fetch): Promise<string | undefined> {
+  const release = (await getJson(LATEST_RELEASE_URL, get)) as { tag_name?: unknown; assets?: unknown } | undefined;
+  if (typeof release?.tag_name !== "string" || !Array.isArray(release.assets)) return undefined;
+  const v = release.tag_name.replace(/^v/, "");
+  const has = release.assets.some((a) => (a as { name?: unknown } | null)?.name === `vine-context-${platform}.tar.gz`);
+  return has && VERSION.test(v) ? v : undefined;
+}
+
+/** The latest version this vine could update to, from where it updates. */
+export const fetchLatest = (): Promise<string | undefined> => (bundleHome() ? fetchLatestBundle() : fetchLatestNpm());
 
 interface Kept {
   latest?: string;
@@ -83,7 +108,7 @@ export async function latestRelease(o: UpdateOptions): Promise<string | undefine
 }
 
 export const updateLine = (latest: string, current: string): string =>
-  `vine-context ${latest} is out, and this machine runs ${current}. Update with \`npm install -g vine-context\`; \`vine doctor\` then says whether the agent's plugin needs updating too.`;
+  `vine-context ${latest} is out, and this machine runs ${current}. Update with \`${updateCommand()}\`; \`vine doctor\` then says whether the agent's plugin needs updating too.`;
 
 /**
  * What to tell the agent when a newer release is out: once a day per machine

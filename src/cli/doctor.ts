@@ -2,7 +2,7 @@
 // connect? Also run inline by `vine setup`.
 
 import { packageInfo } from "../core/package-root.js";
-import { latestRelease, NO_UPDATE_CHECK_ENV, updateCheckOff, updateLine } from "../core/update.js";
+import { latestRelease, NO_UPDATE_CHECK_ENV, releaseSource, updateCheckOff, updateLine } from "../core/update.js";
 import { compareVersions, installedPlugins, versionMismatch } from "../core/versions.js";
 
 type CheckLevel = "ok" | "warn" | "fail";
@@ -64,10 +64,11 @@ export async function runDoctor(
       if (updateCheckOff(env)) return `not checked (${NO_UPDATE_CHECK_ENV} is set)`;
       const { defaultDataDir } = await import("../core/graph.js");
       const latest = await latestRelease({ dataDir: defaultDataDir(), current: pkg.version, env, fresh: true, fetchLatest: o.fetchLatest });
-      if (!latest) return "couldn't reach npm's registry to compare";
+      const from = releaseSource();
+      if (!latest) return from === "npm" ? "couldn't reach npm's registry to compare" : "couldn't find a release with this platform's bundle on GitHub to compare";
       const order = compareVersions(latest, pkg.version);
       if (order > 0) throw new Warn(updateLine(latest, pkg.version));
-      return order === 0 ? `${pkg.version} is the latest` : `${pkg.version} is ahead of the latest on npm (${latest})`;
+      return order === 0 ? `${pkg.version} is the latest` : `${pkg.version} is ahead of the latest on ${from} (${latest})`;
     });
   }
   // The plugin runs whatever `vine` is on the PATH, so the two can be different versions.

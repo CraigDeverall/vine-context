@@ -180,6 +180,23 @@ describe("vine setup", () => {
     expect(f.ran).toEqual(["codex plugin add vine-context@vine-context"]);
   });
 
+  it("from the installer's bundle: never reaches for npm, and says how to put vine on the PATH", async () => {
+    const f = fake({ onPath: {} });
+    f.deps.bundle = "/home/sam/.local/share/vine-context";
+    const r = await f.run({ agents: "none" });
+    expect(f.ran.filter((c) => c.startsWith("npm"))).toEqual([]);
+    expect(step(r.steps, "vine").status).toBe("warn");
+    expect(step(r.steps, "vine").detail).toMatch(/isn't on your PATH.*install\.sh \| sh.*\/home\/sam\/\.local\/share\/vine-context\/bin\/vine/);
+  });
+
+  it("from the installer's bundle, behind an older vine on the PATH: says which one to remove", async () => {
+    const f = fake({ onPath: { vine: "/usr/local/bin/vine" }, vineVersion: "0.1.0" });
+    f.deps.bundle = "/home/sam/.local/share/vine-context";
+    const r = await f.run({ agents: "none" });
+    expect(f.ran.filter((c) => c.startsWith("npm"))).toEqual([]);
+    expect(step(r.steps, "vine").detail).toMatch(/another vine comes first on your PATH \(\/usr\/local\/bin\/vine, 0\.1\.0\).*npm uninstall -g vine-context/);
+  });
+
   it("upgrades an older vine", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
     await f.run({ agents: "none" });

@@ -159,8 +159,8 @@ export class InviteDesk {
         return this.drop(
           p,
           typeof m.v === "number" && m.v > SYNC_PROTOCOL
-            ? "Your vine is newer than the one that made this code. Ask the person who invited you to update theirs (npm install -g vine-context) and send a new code."
-            : "Your vine is older than the one that made this code. Update it (npm install -g vine-context), then use the code again.",
+            ? "Your vine is newer than the one that made this code. Ask the person who invited you to update theirs and send a new code."
+            : "Your vine is older than the one that made this code. Update it, then use the code again.",
         );
       const fp = fingerprints(p.pc);
       // The newcomer signs its own fingerprint, then ours: the same two this side sees, the other way round.
