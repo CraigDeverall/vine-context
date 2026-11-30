@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.9 (2026-12-01)
+
+### The Explorer opens from Claude Code
+
+- `/explorer` opens the chat's context as a graph in the browser: its claims,
+  questions and the links between them, with a key, a filter and a time
+  slider. It updates by itself.
+- The `/contexts` panel's header has *Explorer ›*, which does the same.
+- Neither sends a prompt to the agent: the server opens the tab.
+
 ## 0.2.8 (2026-11-30)
 
 ### A new context saves all claims and questions
