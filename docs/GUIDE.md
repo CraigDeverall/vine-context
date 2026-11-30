@@ -26,15 +26,21 @@ Back to the [README](../README.md).
 
 ## Install
 
-You need Node 20 or later. Then run:
+On macOS or Linux, with or without Node, run the installer. It downloads a bundle that carries its own Node, links `~/.local/bin/vine` to it, and then runs `vine setup`:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh
+```
+
+On any platform with Node 20 or later, including Windows, run setup straight from npm:
 
 ```bash
 npx vine-context setup
 ```
 
-It goes through eight steps, and says what it found at each one:
+Setup goes through eight steps, and says what it found at each one:
 
-1. **The `vine` command.** Installs it globally with npm if it's missing or older (the plugin runs it).
+1. **The `vine` command.** Installs it globally with npm if it's missing or older (the plugin runs it). After the installer it is already there, so this step only confirms it.
 2. **Your agents.** Finds Claude Code and Codex, and installs the plugin for each one that doesn't have it, printing the exact commands before running them. For any other agent it prints the command to give it and the entry most take in their MCP settings ([other MCP agents](#other-mcp-agents)).
 3. **Your name.** Confirms the name others see (your git name, by default).
 4. **This machine.** Runs the `vine doctor` checks.
@@ -55,9 +61,23 @@ Run it again at any time: each step checks what's there first, and only fixes wh
 
 Once `vine` is installed, `vine setup` is the same command.
 
+### The installer
+
+The installer is [`scripts/install.sh`](../scripts/install.sh). It has bundles for macOS and Linux, on arm64 and x64, and each is about 85 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
+
+| Variable | What it does |
+|---|---|
+| `VINE_VERSION` | Installs this release (for example `0.2.4`) instead of the latest. |
+| `VINE_BUNDLE` | Installs this local `.tar.gz` instead of downloading. Its `.sha256` is checked when it lies beside it. |
+| `VINE_HOME` | Where the bundle goes. Default: `~/.local/share/vine-context`. |
+| `VINE_BIN_DIR` | Where the `vine` link goes. Default: `~/.local/bin`. |
+| `VINE_NO_SETUP` | Set to `1` to skip `vine setup`. |
+
+A `vine` installed earlier with npm may come first on your PATH. The installer says so when it does; remove that one with `npm uninstall -g vine-context`.
+
 ### Install by hand
 
-The same steps, one at a time. Install the `vine` command from npm:
+The same steps, one at a time. Install the `vine` command from npm (this needs Node 20 or later), or with [the installer](#the-installer) and `VINE_NO_SETUP=1`:
 
 ```bash
 npm install -g vine-context
