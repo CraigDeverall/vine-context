@@ -40,6 +40,9 @@ Each follows links further than one step, and needs no model key:
 - `connection`: the shortest chain of links between two items.
 - `corrections`: who replaces, contradicts and answers whom.
 
+`thread` now sorts a question's replies and answers oldest first in the
+query itself; it had relied on the order the store happened to return them in.
+
 ### Search by meaning on older Linux
 
 The Linux embedder packages (0.1.0) were linked against the build machine's
