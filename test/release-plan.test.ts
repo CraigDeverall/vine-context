@@ -190,7 +190,9 @@ describe("the release workflow", () => {
     const trustJob = workflow.slice(workflow.indexOf("\n  trust:"), workflow.indexOf("\n  embedder-dry-run:"));
     expect(trustJob).toContain("environment: npm");
     expect(trustJob).toContain("id-token: write");
-    expect(trustJob).toContain("if: github.ref == 'refs/heads/main'");
+    // It waits for the first job only, so it also runs when the plan stops a dry run (a version already released).
+    expect(trustJob).toContain("needs: decide\n");
+    expect(trustJob).toContain("if: needs.decide.outputs.go == 'true' && github.ref == 'refs/heads/main'");
     expect(trustJob).not.toContain("inputs.dry_run");
     expect(trustJob).toContain("/-/npm/v1/oidc/token/exchange/package/$package");
     expect(trustJob).toContain("audience=npm:registry.npmjs.org");
