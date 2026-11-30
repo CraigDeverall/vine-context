@@ -11,7 +11,7 @@ Back to the [README](../README.md).
 1. **Set it up.** One command, and an AI agent that can start a local MCP server. It installs the `vine` command, adds the plugin to Claude Code and Codex, prints the lines to paste for any other agent, and checks the machine and its network ([README](../README.md#set-it-up)). On macOS or Linux, with no Node needed:
 
    ```bash
-   curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh
+   curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
    ```
 
    With Node 20 or later, on any platform:

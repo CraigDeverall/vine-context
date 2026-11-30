@@ -29,7 +29,7 @@ Back to the [README](../README.md).
 On macOS or Linux, with or without Node, run the installer. It downloads a bundle that carries its own Node, links `~/.local/bin/vine` to it, and then runs `vine setup`:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh
+curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
 On any platform with Node 20 or later, including Windows, run setup straight from npm:

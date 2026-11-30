@@ -7,7 +7,7 @@ import { packageRoot } from "./package-root.js";
 // They update differently, so what vine tells people to run depends on which.
 
 /** The command that installs the bundle, and updates it when run again. */
-export const INSTALLER = "curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh";
+export const INSTALLER = "curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh";
 const NPM = "npm install -g vine-context";
 
 /**

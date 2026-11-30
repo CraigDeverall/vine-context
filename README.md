@@ -9,7 +9,7 @@
 **Set it up.** You need an AI agent that can start a local MCP server: Claude Code, Codex, Cursor, VS Code with Copilot, Gemini CLI and others ([which agents](#which-agents-it-works-with)). On macOS or Linux you need nothing else, because the installer brings its own Node:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh
+curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
 With Node 20 or later, on any platform including Windows:
@@ -106,7 +106,7 @@ Vine Context needs a graph database on every member's machine, not one database 
 **Without Node (macOS and Linux, arm64 and x64).** The installer downloads a bundle that carries its own Node, so the machine needs neither Node nor npm:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh
+curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
 It downloads the bundle for your platform from the latest GitHub release (about 85 MB, 235 MB unpacked), checks its sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it, and runs `vine setup`. Run it again to update. If `~/.local/bin` is not on your PATH, it prints the line to add. The script and its settings: [`scripts/install.sh`](scripts/install.sh).
