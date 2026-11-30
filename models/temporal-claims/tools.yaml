@@ -273,15 +273,22 @@ tools:
       - cypher: |
           OPTIONAL MATCH (q:Question {id: $question})
           RETURN CASE WHEN q IS NULL THEN 'No question ' + $question + '.' END AS _error
+      # The replies and answers are sorted before they are collected: a pattern
+      # comprehension gives no order, and "oldest first" is what a thread means.
       - cypher: |
           WITH datetime(coalesce($at, $now)) AS T
           MATCH (q:Question {id: $question})
+          OPTIONAL MATCH (m:Reply)-[r:REPLIES_TO]->(q)
+            WHERE r.recorded_at <= T AND (m.withdrawn_at IS NULL OR m.withdrawn_at > T)
+          WITH q, T, m ORDER BY m.recorded_at, m.id
+          WITH q, T, collect(m {.id, .text, .recorded_at, .recorded_by}) AS replies
+          OPTIONAL MATCH (c:Claim)-[ra2:ANSWERS]->(q)
+            WHERE ra2.recorded_at <= T AND {{current_claim c}}
+          WITH q, T, replies, c ORDER BY c.recorded_at, c.id
+          WITH q, T, replies, collect(c {.id, .text, .recorded_at, .recorded_by}) AS answers
           RETURN q {.id, .text, .recorded_at, .recorded_by, .withdrawn_at} AS question,
                  NOT ({{open_question q}}) AND {{live_question q}} AS answered,
-                 [(m:Reply)-[r:REPLIES_TO]->(q) WHERE r.recorded_at <= T AND (m.withdrawn_at IS NULL OR m.withdrawn_at > T)
-                   | m {.id, .text, .recorded_at, .recorded_by}] AS replies,
-                 [(c:Claim)-[r:ANSWERS]->(q) WHERE r.recorded_at <= T AND {{current_claim c}}
-                   | c {.id, .text, .recorded_at, .recorded_by}] AS answers
+                 replies, answers
         single: true
 
   - name: conflicts

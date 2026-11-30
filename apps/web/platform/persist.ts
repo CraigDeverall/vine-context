@@ -1,10 +1,15 @@
-// Keeps the in-memory files (fs.ts) across reloads: one OPFS file holding
-// every file under a folder, rewritten a moment after any of them changes.
-// The files are small (a change log is a few hundred bytes per change), so
-// writing them all is simpler and safer than tracking each.
+// Keeps the in-memory files (fs.ts) across reloads: every file under a folder,
+// written to OPFS a moment after any of them changes. The files are small (a
+// change log is a few hundred bytes per change), so writing them all is
+// simpler and safer than tracking each.
 //
-// The sync access handle is exclusive: a second tab on the same profile can't
-// open it, which is also what stops two tabs writing one store.
+// There are two slots, written in turn. A tab can be closed in the middle of
+// a write, which would leave one slot cut short: the other still holds the
+// save before it, and the newest slot that reads whole is the one used. The
+// identity lives here, so losing it would lose who this browser is.
+//
+// The sync access handles are exclusive: a second tab on the same profile
+// can't open them, which is also what stops two tabs writing one store.
 import { onChange, seed, snapshot } from "./fs.js";
 
 interface SyncHandle {
@@ -15,43 +20,63 @@ interface SyncHandle {
   flush(): void;
   close(): void;
 }
+interface Saved {
+  seq: number;
+  files: Record<string, string>;
+}
 
 export class InUse extends Error {}
+const MAX = 512 * 1024 * 1024;
+
+function read(h: SyncHandle): Saved | undefined {
+  try {
+    const size = h.getSize();
+    // A slot that was never written, was cut short, or that the browser can't size, holds nothing usable.
+    if (!Number.isSafeInteger(size) || size <= 0 || size > MAX) return undefined;
+    const raw = new Uint8Array(size);
+    h.read(raw, { at: 0 });
+    const saved = JSON.parse(new TextDecoder().decode(raw)) as Saved;
+    return Number.isSafeInteger(saved.seq) && saved.files && typeof saved.files === "object" ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 /** Loads what an earlier visit saved under `folder`, and saves it again whenever it changes. */
-export async function persist(name: string, folder: string): Promise<{ files: number }> {
+export async function persist(name: string, folder: string): Promise<{ files: number; slots_readable: number }> {
   const root = await navigator.storage.getDirectory();
-  const file = await root.getFileHandle(`${name}.json`, { create: true });
-  let handle: SyncHandle;
+  const slots: SyncHandle[] = [];
   try {
-    handle = await (file as unknown as { createSyncAccessHandle(): Promise<SyncHandle> }).createSyncAccessHandle();
+    for (const slot of ["a", "b"]) {
+      const file = await root.getFileHandle(`${name}.${slot}.json`, { create: true });
+      slots.push(await (file as unknown as { createSyncAccessHandle(): Promise<SyncHandle> }).createSyncAccessHandle());
+    }
   } catch (e) {
+    for (const h of slots) h.close();
     throw new InUse(`This browser profile is already open in another tab (${(e as Error).message}).`);
   }
 
-  let saved: Record<string, string> = {};
-  const size = handle.getSize();
-  if (size) {
-    const raw = new Uint8Array(size);
-    handle.read(raw, { at: 0 });
-    try {
-      saved = JSON.parse(new TextDecoder().decode(raw));
-    } catch {
-      // a write cut short: start from nothing; the context comes back from its other members
-    }
-  }
+  const found = slots.map(read);
+  const readable = found.filter(Boolean).length;
+  // The newer of the two; the next save goes over the other.
+  let latest = found[0] && (!found[1] || found[0].seq >= found[1].seq) ? 0 : found[1] ? 1 : -1;
+  let seq = latest < 0 ? 0 : found[latest]!.seq;
+  const saved = latest < 0 ? {} : found[latest]!.files;
   seed(saved, "base64");
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
     timer = undefined;
-    const raw = new TextEncoder().encode(JSON.stringify(snapshot(folder)));
-    handle.truncate(0);
-    handle.write(raw, { at: 0 });
-    handle.flush();
+    const target = latest === 0 ? 1 : 0;
+    const raw = new TextEncoder().encode(JSON.stringify({ seq: ++seq, files: snapshot(folder) } satisfies Saved));
+    const h = slots[target]!;
+    h.truncate(0);
+    h.write(raw, { at: 0 });
+    h.flush();
+    latest = target;
   };
   onChange((path) => {
     if (path.startsWith(folder) && !timer) timer = setTimeout(save, 50);
   });
-  return { files: Object.keys(saved).length };
+  return { files: Object.keys(saved).length, slots_readable: readable };
 }

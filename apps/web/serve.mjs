@@ -32,7 +32,9 @@ createServer(async (req, res) => {
         const text = await body(req);
         const ua = JSON.parse(text).browser ?? "";
         const name = /Version\/[\d.]+ .*Safari/.test(ua) ? "safari" : /Firefox/.test(ua) ? "firefox" : "chromium";
+        // The first visit's report is kept until the returning visit's replaces it with both.
         writeFileSync(join(testDir, `report-${name}.json`), text);
+        if (JSON.parse(text).finished) appendFileSync(join(testDir, "runs.jsonl"), JSON.stringify({ browser: name, visit: JSON.parse(text).visit, passed: JSON.parse(text).passed, at: JSON.parse(text).finished }) + "\n");
       } else return void res.writeHead(404).end();
       return void res.writeHead(204).end();
     }

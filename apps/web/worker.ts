@@ -19,11 +19,16 @@ import { nostrSignaller } from "../../src/p2p/signal.js";
 import { fromPage } from "./platform/datachannel.js";
 import { existsSync, readdirSync, seed } from "./platform/fs.js";
 import { persist } from "./platform/persist.js";
-import { counts, prepareStore } from "./platform/relate.js";
+import { counts, failNext, onBroken, prepareStore, reopenStore } from "./platform/relate.js";
 
 const DATA = "/data";
 let profile = "main";
-const hosts = new Map<string, { host: Host; local: LocalHost }>();
+const hosts = new Map<string, { host: Host; local: LocalHost; ice?: Ice }>();
+/** A context whose store is being rebuilt: requests for it wait for this. */
+const recovering = new Map<string, Promise<void>>();
+const recoveries = new Map<string, number>();
+const MAX_RECOVERIES = 3;
+const storeDir = (name: string) => `${DATA}/graphs/${name}`;
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 const log = (context: string, msg: string) => post({ event: "log", data: { context, msg } });
 
@@ -54,15 +59,47 @@ const contexts = (): string[] => (existsSync(`${DATA}/hosts`) ? readdirSync(`${D
 async function start(name: string, ice?: Ice) {
   if (hosts.has(name)) return info(name);
   // Relate's OPFS database opens async and vine opens its store synchronously: so, first.
-  await prepareStore(`${DATA}/graphs/${name}`, `vine-${profile}-${name}`.slice(0, 64), new URL("./relate_bg.wasm", self.location.href));
+  await prepareStore(storeDir(name), `vine-${profile}-${name}`.slice(0, 64), new URL("./relate_bg.wasm", self.location.href));
   const options: HostOptions = { dataDir: DATA, graph: name, idleSeconds: 0, signal: nostrSignaller, log: (m) => log(name, m) };
   if (ice?.servers) options.ice = Object.assign(() => ({ servers: ice.servers as never, ...(ice.policy ? { policy: ice.policy } : {}) }), {});
   const host = await Host.start(options);
   const local = await LocalHost.connect(host.socket);
   local.on("event", (e: { event: string; data: unknown }) => post({ event: e.event, data: { context: name, ...(e.data as object) } }));
-  hosts.set(name, { host, local });
+  hosts.set(name, { host, local, ice });
   return info(name);
 }
+
+/**
+ * A store that broke (a storage error, or a change that failed part-way with no
+ * transaction to undo it) is not repaired: the host is stopped, the store emptied,
+ * and the host started again, which rebuilds the store from vine's change log.
+ */
+function recover(name: string, why: string): Promise<void> {
+  const running = recovering.get(name);
+  if (running) return running;
+  const h = hosts.get(name);
+  if (!h) return Promise.resolve();
+  const n = (recoveries.get(name) ?? 0) + 1;
+  recoveries.set(name, n);
+  if (n > MAX_RECOVERIES) return Promise.reject(new Error(`The store for '${name}' keeps failing (${why}). Reload the page.`));
+  log(name, `the store failed (${why}); rebuilding it from the change log`);
+  post({ event: "recovering", data: { context: name, why } });
+  const done = (async () => {
+    h.local.close();
+    h.host.stop();
+    hosts.delete(name);
+    await reopenStore(storeDir(name));
+    await start(name, h.ice);
+    post({ event: "recovered", data: { context: name } });
+  })().finally(() => recovering.delete(name));
+  recovering.set(name, done);
+  return done;
+}
+onBroken((dir, why) => {
+  const name = dir.slice(`${DATA}/graphs/`.length);
+  // Not from inside the failing call: let it finish with its error first.
+  setTimeout(() => void recover(name, why).catch((e) => log(name, String(e.message ?? e))), 0);
+});
 
 const info = (name: string) => hosts.get(name)!.local.request("info");
 
@@ -88,12 +125,26 @@ const methods: Record<string, (p: any) => unknown> = {
   open: (p: { name: string; ice?: Ice }) => start(p.name, p.ice),
   join,
   // Anything the host answers on its local socket: call (a model tool), info, share, set_role, remove …
-  request: (p: { context: string; method: string; params?: unknown }) => {
-    const h = hosts.get(p.context);
-    if (!h) throw new Error(`'${p.context}' is not open in this tab.`);
-    return h.local.request(p.method, p.params);
+  request: async (p: { context: string; method: string; params?: unknown }) => {
+    const once = async () => {
+      await recovering.get(p.context);
+      const h = hosts.get(p.context);
+      if (!h) throw new Error(`'${p.context}' is not open in this tab.`);
+      return h.local.request(p.method, p.params);
+    };
+    try {
+      return await once();
+    } catch (e) {
+      // The store broke under this call: it is rebuilt from the log, and the call made once more.
+      if (!/storage error|The local host has stopped/i.test(String((e as Error).message))) throw e;
+      await new Promise((r) => setTimeout(r, 0));
+      await (recovering.get(p.context) ?? recover(p.context, String((e as Error).message)));
+      return once();
+    }
   },
-  stats: () => ({ ...counts }),
+  stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries) }),
+  // Tests: the next statement on a context's store fails as a storage error does.
+  fail_store: (p: { context: string }) => failNext(storeDir(p.context)),
 };
 
 self.addEventListener("message", (e: MessageEvent<{ id: number; method: string; params?: unknown }>) => {

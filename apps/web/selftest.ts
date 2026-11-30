@@ -33,7 +33,10 @@ const ask = <T = any>(method: string, params?: unknown) =>
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const secs = (t0: number) => Math.round((performance.now() - t0) / 100) / 10;
 
-const report: Row = { browser: navigator.userAgent, started: new Date().toISOString(), steps: {} };
+// The page runs twice: once on a fresh profile, then again after reloading itself, as a returning visit.
+const firstVisit = sessionStorage.getItem(`vine-selftest-${profile}`);
+const report: Row = { browser: navigator.userAgent, visit: firstVisit ? "returning" : "first", started: new Date().toISOString(), steps: {} };
+if (firstVisit) report.first_visit = JSON.parse(firstVisit);
 const out = document.getElementById("out")!;
 async function step(name: string, f: () => Promise<unknown>) {
   const t0 = performance.now();
@@ -66,6 +69,7 @@ async function run() {
     const review = (await call("selftest", "review", {})) as Row;
     const found = (await call("selftest", "search", { query: "how much did the venue quote?" })) as Row[];
     const path = (await call("selftest", "connection", { from: quote.id, to: q.id })) as Row;
+    if (firstVisit && before === 0) throw new Error("nothing was kept from the first visit");
     return {
       claims_from_an_earlier_visit: before,
       basis_steps: basis.map((b) => b.steps),
@@ -76,7 +80,20 @@ async function run() {
     };
   });
 
-  const code = await fetch("./test/code").then((r) => (r.ok ? r.text() : "")).catch(() => "");
+  if (only !== "sync") await step("a storage failure: the store is rebuilt from the log and the write goes through", async () => {
+    const before = ((await call("selftest", "beliefs", { limit: 200 })) as Row[]).length;
+    await ask("fail_store", { context: "selftest" });
+    const made = await call("selftest", "add_claim", { text: `Written through a storage failure at ${new Date().toISOString()}` });
+    const after = ((await call("selftest", "beliefs", { limit: 200 })) as Row[]).length;
+    const stats = (await ask("stats")) as Row;
+    if (after !== before + 1) throw new Error(`${before} claims before, ${after} after`);
+    if (!stats.reopened) throw new Error("the store was not reopened");
+    // And the rebuilt store answers the tools that follow links.
+    const found = (await call("selftest", "search", { query: "storage failure" })) as Row[];
+    return { claims_before: before, claims_after: after, store_reopened: stats.reopened, new_claim_found: found.some((f) => f.id === made.id) };
+  });
+
+  const code = firstVisit ? "returning" : await fetch("./test/code").then((r) => (r.ok ? r.text() : "")).catch(() => "");
   if (!code.trim()) return void (report.sync = "no join code on the test server: the sync steps were not run");
   let context = "";
   await step("join a terminal host with its code", async () => {
@@ -126,8 +143,13 @@ run()
   .finally(async () => {
     report.finished = new Date().toISOString();
     report.log = logs.slice(-12);
-    report.passed = Object.values(report.steps as Row).every((s: Row) => s.ok) && !report.error;
+    report.passed = Object.values(report.steps as Row).every((s: Row) => s.ok) && !report.error && (!firstVisit || report.first_visit.passed);
     out.textContent = JSON.stringify(report, null, 1);
     document.title = report.passed ? "selftest passed" : "selftest FAILED";
     await fetch("./test/report", { method: "POST", body: JSON.stringify(report) }).catch(() => undefined);
+    if (!firstVisit && !new URLSearchParams(location.hash.slice(1)).has("once")) {
+      sessionStorage.setItem(`vine-selftest-${profile}`, JSON.stringify({ passed: report.passed, steps: report.steps }));
+      // Let the last write be saved, then come back as a returning visit.
+      setTimeout(() => location.reload(), 1500);
+    }
   });
