@@ -157,7 +157,7 @@ describe("the release workflow", () => {
 
   it("shows nobody the release until the bundles, the installer and npm's version all exist", () => {
     const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
-    expect(publishJob).toMatch(/needs: \[check, embedder, bundles\]/);
+    expect(publishJob).toMatch(/needs: \[check, embedder, bundles, trust\]/);
     expect(publishJob).toContain("needs.bundles.result == 'success'");
     const draft = publishJob.indexOf("gh release create \"v$VERSION\" --draft");
     const npm = publishJob.indexOf("- name: Publish to npm");
@@ -184,6 +184,21 @@ describe("the release workflow", () => {
     expect(attached).toEqual(built);
     // The installer's address in its own header is the one the release serves.
     expect(readFileSync(join(root, "scripts/install.sh"), "utf8")).toContain("https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh");
+  });
+
+  it("asks npm whether it trusts the workflow for every package before it publishes, and in a dry run", () => {
+    const trustJob = workflow.slice(workflow.indexOf("\n  trust:"), workflow.indexOf("\n  embedder-dry-run:"));
+    expect(trustJob).toContain("environment: npm");
+    expect(trustJob).toContain("id-token: write");
+    expect(trustJob).toContain("if: github.ref == 'refs/heads/main'");
+    expect(trustJob).not.toContain("inputs.dry_run");
+    expect(trustJob).toContain("/-/npm/v1/oidc/token/exchange/package/$package");
+    expect(trustJob).toContain("audience=npm:registry.npmjs.org");
+    // The token npm answers with is never kept.
+    expect(trustJob).toContain("-o /dev/null");
+    const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
+    expect(publishJob).toMatch(/needs: \[[^\]]*\btrust\b[^\]]*\]/);
+    expect(publishJob).toContain("needs.trust.result == 'success'");
   });
 
   it("publishes the embedder packages before vine-context, and from this file", () => {
