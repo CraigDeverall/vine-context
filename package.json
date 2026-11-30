@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "Vine Context – P2P Shared Context Graphs. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
   "repository": {
@@ -63,7 +63,8 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@modelcontextprotocol/ext-apps": "1.7.5",
+    "@modelcontextprotocol/client": "2.4.0",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
     "@squonkstack/ui": "1.0.1",
     "@types/node": "^26.6.10",
     "@types/react": "19.3.3",
