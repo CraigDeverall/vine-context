@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.7 (2026-11-30)
+## 0.2.8 (2026-11-30)
 
 ### A new context saves all claims and questions
 
@@ -56,6 +56,16 @@ terminal that takes colour (`NO_COLOR` turns that off).
 
 Install, restart your agent, start a context, invite someone. What setup does
 is a table of its seven steps.
+
+## 0.2.7 (2026-11-30)
+
+### MCP Apps library updated
+
+The views and the `vine ui` page are built with version 2.0.4 of the MCP Apps
+library (`@modelcontextprotocol/ext-apps`), up from 1.7.5. The `vine ui` page
+makes its MCP client from `@modelcontextprotocol/client` 2.4.0, which that
+library now builds on. Nothing changes in how the views look or work. The MCP
+server and the CLI stay on version 1 of the MCP SDK.
 
 ## 0.2.6 (2026-11-30)
 
