@@ -3,9 +3,8 @@
 // client (over Streamable HTTP, to this machine's vine) and an AppBridge per
 // view, in a sandboxed iframe.
 
+import { Client, StreamableHTTPClientTransport } from "@modelcontextprotocol/client";
 import { AppBridge, PostMessageTransport } from "@modelcontextprotocol/ext-apps/app-bridge";
-import { Client } from "@modelcontextprotocol/sdk/client/index.js";
-import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
 import { Alert } from "@squonkstack/ui/alert";
 import { Container } from "@squonkstack/ui/container";
 import { HStack } from "@squonkstack/ui/hstack";
