@@ -141,8 +141,10 @@ jobs:
   # environment takes no other branch.
   trust:
     name: npm trusts this workflow
-    needs: check
-    if: github.ref == 'refs/heads/main'
+    # Not after the check: a dry run on a version that is already released
+    # stops there, and the trusted publishers can still be asked about.
+    needs: decide
+    if: needs.decide.outputs.go == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: npm
     permissions:
