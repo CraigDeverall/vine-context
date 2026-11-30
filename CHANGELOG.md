@@ -1,5 +1,34 @@
 # Changelog
 
+## 0.2.6 (2026-11-30)
+
+### Install without Node
+
+The README and the guide now lead with the installer, which carries its own
+Node, for macOS and Linux:
+`curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh`.
+`npx vine-context setup` stays for any platform with Node 20 or later,
+including Windows. After the installer the example is `vine demo`.
+
+### Update messages fit how vine was installed
+
+vine told everyone to update with `npm install -g vine-context`, which a
+machine set up by the installer may not have. Installed that way, it now names
+the installer instead: in the notice that a newer release is out, when the
+plugin and the `vine` command are different versions, and when two machines
+can't sync or join because one is older. A message about someone else's vine
+no longer names a command, since vine can't know how theirs was installed.
+
+`vine setup` from the installer's bundle no longer offers an npm install. If
+`vine` is missing from the PATH, or an older one comes first, it says so and
+what to do.
+
+### The update check asks where this vine updates from
+
+Installed by the installer, vine asks GitHub for the latest release instead of
+npm's registry, and counts a release only once it carries the bundle for this
+platform. `vine doctor` names which of the two it asked.
+
 ## 0.2.4 (2026-11-30)
 
 ### Settle a conflict with a new claim
