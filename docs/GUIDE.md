@@ -340,7 +340,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_CHAT` | The chat's id, used to remember its context | Claude Code's or Codex's session id |
 | `VINE_EMBEDDER` | How search turns text into vectors: `auto`, `hash` (words only) or `bge-small` | `auto`: `bge-small` when its package runs here, else `hash` |
 | `VINE_AUTO_SHARE` | `off`: new contexts don't sync until you share them | On |
-| `VINE_NO_UPDATE_CHECK` | `1`: vine doesn't ask npm's registry whether a newer release is out | Off: it asks once a day, and tells your agent when one is |
+| `VINE_NO_UPDATE_CHECK` | `1`: vine doesn't ask npm's registry (or GitHub, after the installer) whether a newer release is out | Off: it asks once a day, and tells your agent when one is |
 | `VINE_HOOKS` | `quiet`: no reminder beside each prompt (the session briefing and others' news stay) · `off`: the hooks say nothing | On |
 | `VINE_HOLD_MS` | How long a write waits on this machine, so Undo can remove it, before it is sent | `10000` (10 seconds) |
 | `VINE_RELAYS` | Nostr relays members use to find each other, comma-separated | Four public relays |

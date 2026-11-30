@@ -44,7 +44,7 @@ flowchart LR
 
 There is no server that holds the graph. The only shared infrastructure is public: STUN, and Nostr relays that carry sealed handshakes so machines can find each other.
 
-Apart from syncing, vine asks npm's registry, once a day, for the latest vine-context version number, so it can say when an update is out; it sends nothing about you or your contexts, never updates itself, and `VINE_NO_UPDATE_CHECK=1` turns it off.
+Apart from syncing, vine asks npm's registry (or GitHub's releases, if the installer put it there), once a day, for the latest vine-context version number, so it can say when an update is out; it sends nothing about you or your contexts, never updates itself, and `VINE_NO_UPDATE_CHECK=1` turns it off.
 
 ## Every member has a full copy
 

@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { runDoctor } from "../src/cli/doctor.js";
-import { latestRelease, updateNotice } from "../src/core/update.js";
+import { fetchLatestBundle, latestRelease, updateNotice } from "../src/core/update.js";
 import { tempDir } from "./helpers.js";
 
 const HOUR = 3600_000;
@@ -38,6 +38,21 @@ describe("the check for a newer release", () => {
     expect(await updateNotice(at(30))).toMatch(/1\.3\.0 is out/);
     expect(await updateNotice(at(60, "1.3.0"))).toBeUndefined();
     expect(await updateNotice(at(90, "1.4.0"))).toBeUndefined();
+  });
+
+  it("for the installer's bundle: a GitHub release counts once it carries this platform's bundle", async () => {
+    const urls: string[] = [];
+    const github = (status: number, body: unknown) =>
+      (async (url: string) => (urls.push(url), new Response(JSON.stringify(body), { status }))) as unknown as typeof fetch;
+    const release = (...assets: string[]) => ({ tag_name: "v1.3.0", assets: assets.map((name) => ({ name })) });
+    expect(await fetchLatestBundle("linux-x64", github(200, release("vine-context-linux-x64.tar.gz", "vine-context-linux-x64.tar.gz.sha256")))).toBe("1.3.0");
+    expect(urls).toEqual(["https://api.github.com/repos/vine-context/vine-context/releases/latest"]);
+    // Published, but the bundles aren't attached yet, or not for this platform.
+    expect(await fetchLatestBundle("linux-x64", github(200, release()))).toBeUndefined();
+    expect(await fetchLatestBundle("linux-x64", github(200, release("vine-context-darwin-arm64.tar.gz")))).toBeUndefined();
+    // Rate-limited, or an answer that isn't a release.
+    expect(await fetchLatestBundle("linux-x64", github(403, { message: "rate limit" }))).toBeUndefined();
+    expect(await fetchLatestBundle("linux-x64", github(200, { tag_name: "nightly", assets: [{ name: "vine-context-linux-x64.tar.gz" }] }))).toBeUndefined();
   });
 
   it("does nothing when turned off, and nothing when the registry can't be reached", async () => {
