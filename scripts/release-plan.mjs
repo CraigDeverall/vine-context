@@ -8,6 +8,13 @@
 //
 //   node scripts/release-plan.mjs                  say what a release would do; exit 1 if it may not go ahead
 //   node scripts/release-plan.mjs --notes FILE     also write the release notes (the version's changelog section) to FILE
+//   node scripts/release-plan.mjs --due            only say whether this version is still to be released; always exits 0
+//
+// --due is what a merge to main asks (the workflow's `due` job): a version npm
+// lacks and no tag has is due, and the release goes ahead with no one starting
+// it. Anything else is left alone, so a merge that doesn't bump the version
+// releases nothing and fails nothing. In GitHub Actions it sets the step
+// output `release`.
 //
 // It stops when:
 //   - the version is not a plain 1.2.3
@@ -74,6 +81,11 @@ export function releasePlan({ version, notes, head, tagCommit, published, latest
   return { publish: false };
 }
 
+/** Is the version still to be released: npm lacks it and it has no tag. What a merge to main releases without being asked. */
+export function releaseDue({ tagCommit, published }) {
+  return !published && !tagCommit;
+}
+
 /** The embedder packages vine pins, as `{ name, version }`. */
 export function embedderPins(pkg) {
   return Object.entries(pkg.optionalDependencies ?? {})
@@ -120,6 +132,15 @@ async function main() {
   const registry = await packument(name);
   const latest = registry["dist-tags"]?.latest;
   const published = registry.versions?.[version];
+
+  if (process.argv.includes("--due")) {
+    const due = releaseDue({ tagCommit, published });
+    console.log(due
+      ? `ok    ${name} ${version} is not on npm and has no tag: release it`
+      : `ok    ${name} ${version} is ${published ? "on npm" : "tagged"} already: nothing to release`);
+    if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `release=${due}\n`);
+    return;
+  }
 
   const pins = embedderPins(pkg);
   const embedderRegistry = {};

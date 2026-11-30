@@ -20,10 +20,11 @@ interface Pin {
   name: string;
   version: string;
 }
-const { changelogSection, compareReleases, releasePlan, embedderPins, embedderPlan } = (await import("../scripts/release-plan.mjs" as string)) as {
+const { changelogSection, compareReleases, releasePlan, releaseDue, embedderPins, embedderPlan } = (await import("../scripts/release-plan.mjs" as string)) as {
   changelogSection(changelog: string, version: string): string;
   compareReleases(a: string, b: string): number;
   releasePlan(facts: Facts): { publish?: boolean; stop?: string };
+  releaseDue(facts: { tagCommit?: string; published?: { gitHead?: string } }): boolean;
   embedderPins(pkg: unknown): Pin[];
   embedderPlan(pins: Pin[], registry: Record<string, { versions?: string[]; latest?: string }>): { missing?: Pin[]; stop?: string };
 };
@@ -145,12 +146,22 @@ describe("the release workflow", () => {
   // A Windows checkout may have CRLF line ends.
   const workflow = readFileSync(join(root, ".github/workflows/release.yml"), "utf8").replace(/\r\n/g, "\n");
 
-  it("is started by hand only, and asks the plan before it publishes", () => {
-    expect(workflow).toMatch(/^on:\n {2}workflow_dispatch:/m);
-    expect(workflow).not.toMatch(/^ {2}(push|pull_request|schedule):/m);
+  it("runs on a merge to main that changes package.json, or by hand, and asks the plan before it publishes", () => {
+    expect(workflow).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n(?: {4}#.*\n)* {4}paths: \[package\.json\]\n {2}workflow_dispatch:/m);
+    expect(workflow).not.toMatch(/^ {2}(pull_request|pull_request_target|schedule):/m);
     const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
     expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeGreaterThan(0);
     expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeLessThan(publishJob.indexOf("npm publish"));
+  });
+
+  it("releases on a merge only a version npm lacks and no tag has", () => {
+    expect(releaseDue({})).toBe(true);
+    expect(releaseDue({ published: { gitHead: "a".repeat(40) } })).toBe(false);
+    expect(releaseDue({ tagCommit: "a".repeat(40) })).toBe(false);
+    // The check, and so the publish, wait for the due job; a run started by hand skips its question.
+    expect(workflow).toMatch(/\n {2}check:\n {4}name: Check\n {4}needs: due\n {4}if: needs\.due\.outputs\.release == 'true'/);
+    expect(workflow).toContain("release: ${{ github.event_name != 'push' || steps.due.outputs.release == 'true' }}");
+    expect(workflow).toMatch(/if: github\.event_name == 'push'\n {8}run: node scripts\/release-plan\.mjs --due/);
   });
 
   it("publishes the embedder packages before vine-context, and from this file", () => {
