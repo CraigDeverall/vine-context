@@ -150,7 +150,7 @@ jobs:
           MISSING: ${{ steps.plan.outputs.embedder_missing }}
         run: |
           for package in $MISSING; do
-            npm publish "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+            npm publish --loglevel verbose "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
           done
       # Marks this commit as the one each pinned embedder version was released
       # with (embedder-v1.2.3). scripts/embedder-moved.mjs compares later
@@ -172,9 +172,11 @@ jobs:
             fi
           done
       # prepack builds. Skipped when npm has the version already (a run cut short).
+      # Verbose, because npm reports a refused trusted publisher as a bare 404:
+      # only its verbose log says why the OIDC exchange failed.
       - name: Publish to npm
         if: steps.plan.outputs.publish == 'true'
-        run: npm publish
+        run: npm publish --loglevel verbose
       - name: Tag and GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
