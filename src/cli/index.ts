@@ -41,6 +41,7 @@ Environment:
   VINE_DATA_DIR    Where contexts live (default: ~/.local/share/vine-context)
   VINE_EMBEDDER    How search turns text into vectors: auto (default: bge-small when its package works here, else hash), hash, bge-small, or minilm once built with \`npm run build:embedder\`
   VINE_AUTO_SHARE  off: new contexts don't sync until you share them
+  VINE_NO_OPEN     1: never open a browser tab by itself (the panel on this machine's first chat, or a view the agent can't show)
   VINE_HOOKS       off: the agent hooks say nothing; quiet: no reminder beside each prompt (the session's briefing and others' news stay)
   VINE_HOLD_MS     How long a write stays on this machine (Undo) before it is sent (default 10000)
   VINE_RELAYS      Nostr relays for signalling, comma-separated
@@ -95,6 +96,8 @@ async function sessionFactory(values: { graph?: string; context?: string }) {
       signal: signal.nostrSignaller,
       ice: storedIce(dataDir),
       log,
+      // The stdio session an agent starts: its first chat on this machine opens the panel in the browser, once.
+      firstRunView: withBrowserView,
       browserView: withBrowserView
         ? async () => {
             ui ??= import("../ui/server.js").then(({ startUi }) => startUi({ session: () => make(false), log }));

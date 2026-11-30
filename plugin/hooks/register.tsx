@@ -74,8 +74,10 @@ const creating = atom({ plugin: 'vine-context', key: 'creating' } as const, null
 const managing = atom({ plugin: 'vine-context', key: 'managing' } as const, null)
 const details = atom({ plugin: 'vine-context', key: 'details' } as const, null)
 const deleting = atom({ plugin: 'vine-context', key: 'deleting' } as const, null)
-/** The context whose description is being edited. */
+/** The context whose topic (what it saves) is being edited. */
 const editing = atom({ plugin: 'vine-context', key: 'editing' } as const, false as string | boolean)
+/** What the new context, or the one being edited, saves: everything or only a topic. Null until chosen: a new one saves everything, an edited one what it saves now. */
+const saveScope = atom({ plugin: 'vine-context', key: 'saveScope' } as const, null as null | 'all' | 'topic')
 /** The context being renamed. */
 const renamingContext = atom({ plugin: 'vine-context', key: 'renamingContext' } as const, null as null | string)
 const switching = atom({ plugin: 'vine-context', key: 'switching' } as const, false)
@@ -537,12 +539,18 @@ async function manage($: Engine, name: string | null) {
   if (name) await loadDetails($)
 }
 
-/** What's wrong with a new context's name and description, or null. */
-function newContextProblem(name: string, description: string, existing: string[]): string | null {
+/** The two things a context can save. A new context saves everything unless a topic is chosen. */
+const SAVE_ALL = 'Save all claims and questions'
+const SAVE_TOPIC = 'Save only claims and questions about the topic'
+/** What a context saves, in a line: everything, or its topic. */
+const savesLabel = (topic: string | null | undefined): string => (topic ? `Topic: ${topic}` : 'Saves all claims and questions')
+
+/** What's wrong with a new context's name and topic, or null. A topic is needed only when the context is limited to one. */
+function newContextProblem(name: string, topic: string, existing: string[], onlyTopic = false): string | null {
   if (!name) return 'Give it a name.'
   if (!NAME_RE.test(name)) return 'A context name is lower-case letters, digits and dashes, such as "checkout-incident".'
   if (existing.includes(name)) return `There's already a context '${name}' on this machine: turn it on in the list.`
-  if (!description.trim()) return 'Say what it’s for: every member’s agent reads that to decide what belongs there.'
+  if (onlyTopic && !topic.trim()) return 'Give the topic, or choose “Save all claims and questions”.'
   return null
 }
 
@@ -579,6 +587,7 @@ async function openPane($: Engine, contexts = false) {
   await update($, switching, () => contexts)
   // The panel opens on the list or the context, never on a step left half done.
   await update($, creating, () => null)
+  await update($, saveScope, () => null)
   await update($, deleting, () => null)
   await update($, folds, () => [])
   askedDetails = undefined
@@ -1003,17 +1012,11 @@ export const register: Register = on => {
             )}
           </Box>
           <Box flexDirection="column" gap="xs">
-            {heading('What it’s for')}
+            {heading('What it saves')}
             {split(
               `description-row-${n}`,
-              description ? (
-                <Text wrap="wrap">{description}</Text>
-              ) : (
-                <Text italic dimColor wrap="wrap">
-                  No description yet, so agents won’t know what belongs here.
-                </Text>
-              ),
-              isAdmin && <Button key={`describe-${n}`} label={description ? '✎ Edit' : 'Describe'} variant={description ? 'secondary' : 'primary'} dimColor={!!description} onPress={() => void update($, editing, () => n)} />,
+              <Text wrap="wrap">{savesLabel(description)}</Text>,
+              isAdmin && <Button key={`describe-${n}`} label="✎ Change" variant="secondary" dimColor onPress={() => void update($, saveScope, () => null).then(() => update($, editing, () => n))} />,
             )}
             {!isAdmin && (d?.role ?? c?.role) && meta('Only an admin can change it.')}
           </Box>
@@ -1031,7 +1034,7 @@ export const register: Register = on => {
                 ? severalOn
                   ? c.writes_here
                     ? 'Your agent looks things up in this context, and records new items in it unless another context clearly fits better.'
-                    : 'Your agent looks things up in this context, and records a new item in it only when the item fits its description.'
+                    : 'Your agent looks things up in this context, and records a new item in it only when the item fits its topic.'
                   : 'This chat uses this context: your agent looks things up in it and records new claims and questions in it. Turning it off only affects this chat. Your copy stays on this machine.'
                 : 'This chat isn’t using this context. Turn it on to open it here, share it or change its settings.',
             )}
@@ -1156,31 +1159,58 @@ export const register: Register = on => {
     const descriptionOf = (n: string) =>
       (loadedDetails && loadedDetails.name === n ? loadedDetails.description : null) ?? inChat(n)?.description ?? (a?.context === n ? a.description : null) ?? null
 
-    // Editing a context's description, from its Settings or the open context's header: only that.
+    // What a context saves, as two choices: everything, or only a topic. The chosen one is marked.
+    const savesChoice = (scope: 'all' | 'topic') => (
+      <Box key="saves-choice" flexDirection="column" gap="xs">
+        <Button key="save-all" label={`${scope === 'all' ? '●' : '○'} ${SAVE_ALL}`} variant={scope === 'all' ? 'primary' : 'secondary'} onPress={() => void update($, saveScope, () => 'all')} />
+        <Button key="save-topic" label={`${scope === 'topic' ? '●' : '○'} ${SAVE_TOPIC}`} variant={scope === 'topic' ? 'primary' : 'secondary'} onPress={() => void update($, saveScope, () => 'topic')} />
+        {meta(scope === 'all' ? 'Your agent records every decision, fact and open question from the chat.' : 'Your agent records only what is about the topic you give.')}
+      </Box>
+    )
+
+    // Editing what a context saves, from its Settings or the open context's header: only that.
     const describingNow = await read($, editing)
     if (typeof describingNow === 'string' && here.includes(describingNow)) {
       const n = describingNow
       const before = descriptionOf(n)
-      const close = () => void update($, editing, () => false)
+      const scope = (await read($, saveScope)) ?? (before ? 'topic' : 'all')
+      const close = () => void update($, editing, () => false).then(() => update($, saveScope, () => null))
       return modal(
         'describe-step',
-        `Describe ${n}`,
-        'What goes in it, and what doesn’t. It syncs to every member, and their agents use it to decide what belongs here.',
-        field(
-          `What is '${n}' for?`,
-          <Input
-            key="describe"
-            value={before ?? ''}
-            placeholder="What goes in it, in a sentence or two"
-            submitLabel="Save"
-            rows={4}
-            autoFocus
-            onSubmit={(v: string) => {
-              close()
-              if (v.trim() && v.trim() !== before) void act($, 'update_context', { purpose: v.trim(), context: n }, 'Saved. Every member’s agent sees it.')
-            }}
-          />,
-        ),
+        `What ${n} saves`,
+        'It syncs to every member, and their agents use it to decide what belongs here.',
+        <Box flexDirection="column" gap="md">
+          {savesChoice(scope)}
+          {scope === 'topic' ? (
+            field(
+              'Topic',
+              <Input
+                key="describe"
+                value={before ?? ''}
+                placeholder="e.g. the checkout slowdown on 10 November"
+                submitLabel="Save"
+                rows={3}
+                autoFocus
+                onSubmit={(v: string) => {
+                  close()
+                  if (v.trim() && v.trim() !== before) void act($, 'update_context', { purpose: v.trim(), context: n }, 'Saved. Every member’s agent sees it.')
+                }}
+              />,
+            )
+          ) : (
+            <Box flexDirection="row">
+              <Button
+                key="save-saves"
+                label="Save"
+                variant="primary"
+                onPress={() => {
+                  close()
+                  if (before) void act($, 'update_context', { save_all: true, context: n }, 'Saved. It now saves all claims and questions. Every member’s agent sees it.')
+                }}
+              />
+            </Box>
+          )}
+        </Box>,
         { label: 'Cancel', onPress: close },
       )
     }
@@ -1341,14 +1371,15 @@ export const register: Register = on => {
       )
     }
 
-    // A new context: its name and what it's for, together. Only that.
+    // A new context: its name and what it saves, together. Only that.
     const creatingNow = await read($, creating)
     if (creatingNow) {
+      const scope = (await read($, saveScope)) ?? 'all'
       const close = () => void update($, creating, () => null)
       const create = () => {
         const name = newName.trim().toLowerCase().replace(/\s+/g, '-')
-        const description = newDescription.trim()
-        const problem = newContextProblem(name, description, here)
+        const description = scope === 'topic' ? newDescription.trim() : ''
+        const problem = newContextProblem(name, description, here, scope === 'topic')
         if (problem) return update($, creating, () => ({ error: problem }))
         newName = ''
         newDescription = ''
@@ -1376,20 +1407,22 @@ export const register: Register = on => {
             />,
             'Short: lower-case letters, digits and dashes.',
           )}
-          {field(
-            'What is it for?',
-            <Input
-              key="new-description"
-              placeholder="What goes in it, in a sentence or two"
-              rows={4}
-              onInput={(v: string) => (newDescription = v)}
-              onSubmit={(v: string) => {
-                newDescription = v
-                return create()
-              }}
-            />,
-            'Every member’s agent reads this to decide what belongs there. You can change it later.',
-          )}
+          {savesChoice(scope)}
+          {scope === 'topic' &&
+            field(
+              'Topic',
+              <Input
+                key="new-description"
+                placeholder="e.g. the checkout slowdown on 10 November"
+                rows={3}
+                onInput={(v: string) => (newDescription = v)}
+                onSubmit={(v: string) => {
+                  newDescription = v
+                  return create()
+                }}
+              />,
+              'Every member’s agent reads this to decide what belongs there. You can change it later.',
+            )}
           {creatingNow.error && (
             <Text color="error" wrap="wrap">
               {creatingNow.error}
@@ -1431,7 +1464,7 @@ export const register: Register = on => {
             ? 'This chat has no context yet, so your agent will ask which it’s for. Turn one on, or create one.'
             : 'A context holds what a group knows, as claims and questions, shared with the people you invite. Create one for this chat, or join one with a code someone sent you.'
           : many
-            ? 'Your agent reads all of these, and puts each new item in the one whose description fits. ✎ marks where it writes when none clearly does.'
+            ? 'Your agent reads all of these, and puts each new item in the one whose topic fits. ✎ marks where it writes when none clearly does.'
             : 'Most chats use one context. Turn another on to use it too: your agent then picks the right one for each item.',
         <Box flexDirection="column" gap="sm">
           <Box flexDirection="column" gap="xs">
@@ -1443,7 +1476,7 @@ export const register: Register = on => {
                 onPress={() => {
                   newName = ''
                   newDescription = ''
-                  return update($, creating, () => ({ error: null }))
+                  return update($, saveScope, () => null).then(() => update($, creating, () => ({ error: null })))
                 }}
               />
             </Box>
@@ -1466,8 +1499,8 @@ export const register: Register = on => {
                   <Button key={`toggle-${n}`} label={c ? '◉ On' : '○ Off'} variant={c ? 'primary' : 'secondary'} dimColor={!c} onPress={() => toggle(n)} />
                 </Box>
                 {c && (
-                  <Text size="footnote" dimColor italic={!c.description} wrap="wrap">
-                    {c.description ?? 'No description yet'}
+                  <Text size="footnote" dimColor wrap="wrap">
+                    {savesLabel(c.description)}
                   </Text>
                 )}
                 <Box flexDirection="row" gap="xs" justifyContent="space-between" alignItems="center">
@@ -1778,25 +1811,16 @@ export const register: Register = on => {
         )}
         {/* What it's for is written out once: in full on the overview, and in Settings under its own heading
             (where it's edited). The other tabs keep a line of it, so the lists start higher. */}
-        {current === 'settings' ? null : !a.description ? (
+        {current === 'settings' ? null : current === 'overview' ? (
           <Box flexDirection="row" gap="xs" alignItems="flex-start">
             <Box flexShrink={1}>
-              <Text italic dimColor wrap="wrap">
-                No description yet{admin ? '' : ': an admin can add one'}, so agents won’t know what belongs here.
-              </Text>
+              <Text wrap="wrap">{savesLabel(a.description)}</Text>
             </Box>
-            {admin && <Button key="edit-description" label="✎" plain dimColor onPress={() => void update($, editing, () => a.context)} />}
-          </Box>
-        ) : current === 'overview' ? (
-          <Box flexDirection="row" gap="xs" alignItems="flex-start">
-            <Box flexShrink={1}>
-              <Text wrap="wrap">{a.description}</Text>
-            </Box>
-            {admin && <Button key="edit-description" label="✎" plain dimColor onPress={() => void update($, editing, () => a.context)} />}
+            {admin && <Button key="edit-description" label="✎" plain dimColor onPress={() => void update($, saveScope, () => null).then(() => update($, editing, () => a.context))} />}
           </Box>
         ) : (
           <Text key="description-line" size="footnote" dimColor wrap="truncate-end">
-            {a.description}
+            {savesLabel(a.description)}
           </Text>
         )}
         {/* Who's in it: the People tab lists them in full, so not above it too. */}
@@ -1913,7 +1937,6 @@ export const register: Register = on => {
             `❓ ${t.open.length} open question${t.open.length === 1 ? '' : 's'}${waiting.length ? `, ${waiting.length} with replies` : ''}.`,
             <Button key="see-questions" label="See" variant="secondary" onPress={() => void update($, filters, (v: Filters): Filters => ({ ...v, text: '', questions: 'open' })).then(() => setTab('questions'))} />,
           ),
-        admin && !a.description && need('describe', 'suggestion', 'This context has no description, so agents can’t tell what belongs in it.', <Button key="need-describe" label="Describe" variant="primary" onPress={() => void update($, editing, () => a.context)} />),
         admin &&
           members.length === 1 &&
           !invites.length &&

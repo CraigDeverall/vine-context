@@ -5,7 +5,7 @@
 import { EventEmitter } from "node:events";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import { loadIdentity } from "../src/core/identity.js";
 import { RESERVED_TOOL_NAMES } from "../src/core/pack.js";
 import { LocalHost } from "../src/host/client.js";
@@ -21,8 +21,11 @@ const hosts: Host[] = [];
 afterAll(() => hosts.forEach((h) => h.stop()));
 
 /** An agent's session on its own machine. `holdMs` is how long a write stays on the machine before it is shared. */
-async function agent(user: string, o: { graph?: string; holdMs?: number; browserView?: () => Promise<string> } = {}) {
-  const dataDir = tempDir();
+async function agent(
+  user: string,
+  o: { graph?: string; holdMs?: number; browserView?: () => Promise<string>; openUrl?: (url: string) => boolean; firstRunView?: boolean; showsViews?: boolean; dataDir?: string } = {},
+) {
+  const dataDir = o.dataDir ?? tempDir();
   const started = new Map<string, Host>();
   const open = async (name: string) => {
     let h = started.get(name);
@@ -34,11 +37,12 @@ async function agent(user: string, o: { graph?: string; holdMs?: number; browser
     return LocalHost.connect(h.socket);
   };
   const graph = o.graph ?? "main";
-  const session = new Session({ local: () => open(graph), openLocal: open, dataDir, identity: () => loadIdentity(dataDir, user), signal, ice, joinWaitMs: 3000, browserView: o.browserView });
+  const session = new Session({ local: () => open(graph), openLocal: open, dataDir, identity: () => loadIdentity(dataDir, user), signal, ice, joinWaitMs: 3000, browserView: o.browserView, openUrl: o.openUrl, firstRunView: o.firstRunView });
   await session.start();
   const [a, b] = InMemoryTransport.createLinkedPair();
   await session.server.connect(a);
-  const client = new Client({ name: user, version: "0" });
+  // An agent that can show views in the chat says so with the MCP Apps extension.
+  const client = new Client({ name: user, version: "0" }, o.showsViews ? { capabilities: { extensions: { "io.modelcontextprotocol/ui": { mimeTypes: ["text/html;profile=mcp-app"] } } } as never } : undefined);
   await client.connect(b);
   const raw = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args }) as Promise<any>;
   const call = async (name: string, args: Record<string, unknown> = {}) => {
@@ -305,6 +309,11 @@ describe("update_context: purpose, name, your name", () => {
     await me.call("update_context", { purpose: "A side project", context: "side" });
     expect((await me.call("context_info", { context: "side", details: true })).description).toBe("A side project");
     await expect(me.call("update_context", { purpose: "x", context: "lunch" })).rejects.toThrow(/no context 'lunch'/);
+    // Back to saving everything: the topic is cleared, and the agent is told what that means.
+    await expect(me.call("update_context", { purpose: "x", save_all: true })).rejects.toThrow(/not both/);
+    expect(await me.call("update_context", { save_all: true })).toEqual({ purpose: { context: "main", description: null } });
+    expect(await me.call("context_info")).toMatchObject({ description: null, saves: expect.stringMatching(/^It saves all claims and questions/) });
+    expect(await me.call("model_guide")).toMatch(/## What this context saves\n\nIt saves all claims and questions/);
     await expect(me.call("update_context", { rename_to: "Not A Name" })).rejects.toThrow();
     // Renaming is covered where hosts run as their own processes (contexts.test.ts): a store only lets go when its host exits.
   });
@@ -411,12 +420,45 @@ describe("open_view: the contexts panel, the console, the explorer, or a browser
     const me = await agent("alice", { browserView: async () => (asked++, "http://127.0.0.1:4999/#token=test") });
     const tool = (await me.tools()).find((t) => t.name === "open_view")!;
     expect(Object.keys(tool.inputSchema.properties!)).toContain("browser");
-    expect(tool.description).toMatch(/pass `browser` for a link/);
+    expect(tool.description).toMatch(/opens in the person's browser by itself/);
     await me.call("open_view", { view: "console" });
     expect(asked).toBe(0); // the page is only started when asked for
     const r = await me.raw("open_view", { browser: true });
     expect(JSON.parse(r.content[0].text)).toMatchObject({ url: "http://127.0.0.1:4999/#token=test", opened: false, note: expect.stringMatching(/Don't share it/) });
     expect(r.structuredContent).toMatchObject({ view: "browser", url: "http://127.0.0.1:4999/#token=test" });
     expect(asked).toBe(1);
+  });
+
+  it("opens the view in the browser by itself where the agent can't show views, and not where it can", async () => {
+    const opened: string[] = [];
+    const page = { browserView: async () => "http://127.0.0.1:4999/#token=test", openUrl: (url: string) => (opened.push(url), true) };
+    const me = await agent("alice", page);
+    const r = await me.raw("open_view");
+    // The agent still gets the view's own answer, with a word about the tab.
+    expect(r.structuredContent).toMatchObject({ view: "contexts", context: "main", browser: { url: "http://127.0.0.1:4999/#token=test", note: expect.stringMatching(/Don't share the link/) } });
+    await me.raw("open_view", { view: "explorer" });
+    expect(opened).toEqual(["http://127.0.0.1:4999/#token=test", "http://127.0.0.1:4999/?view=explorer#token=test"]);
+    // Told not to, it doesn't.
+    expect((await me.raw("open_view", { browser: false })).structuredContent).not.toHaveProperty("browser");
+    expect(opened).toHaveLength(2);
+
+    // An agent that shows views in the chat: no tab.
+    const shown: string[] = [];
+    const inChat = await agent("bob", { browserView: page.browserView, openUrl: (url) => (shown.push(url), true), showsViews: true });
+    expect((await inChat.raw("open_view")).structuredContent).not.toHaveProperty("browser");
+    expect(shown).toEqual([]);
+  });
+
+  it("opens the panel in the browser once, the first time an agent connects on this machine", async () => {
+    const opened: string[] = [];
+    const page = { browserView: async () => "http://127.0.0.1:4999/#token=test", openUrl: (url: string) => (opened.push(url), true), firstRunView: true, showsViews: true };
+    const me = await agent("alice", page);
+    await vi.waitFor(() => expect(opened).toEqual(["http://127.0.0.1:4999/#token=test"]));
+    // The agent hears of it with its next result, so it can tell the person.
+    expect(JSON.stringify(await me.raw("context_info"))).toMatch(/first chat to use Vine Context on this machine/);
+    // A later chat on the same machine: not again.
+    const again = await agent("alice", { ...page, dataDir: me.dataDir, graph: "second" });
+    await again.raw("context_info");
+    expect(opened).toHaveLength(1);
   });
 });

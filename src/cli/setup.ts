@@ -10,9 +10,14 @@
 //   5. the network: does it look like it needs TURN?
 //   6. TURN: Cloudflare's (default when needed), your own, or none
 //   7. autostart at login (macOS)
-//   8. what to do next
 //
-// Every command it runs is printed first. --dry-run runs only the read-only
+// Then a summary of the steps, and what to do next.
+//
+// What it prints: a heading for each step ("Step 2 of 7: Your agents"), and
+// under it one line per result, each starting with a mark (✓ fine or done,
+// → would be done, – skipped, ! worth a look, ✗ failed). Explanations are
+// printed only where there is something to decide or fix. Every command it
+// runs is printed first. --dry-run runs only the read-only
 // checks, and prints what it would do instead of doing it.
 
 import { spawnSync } from "node:child_process";
@@ -52,6 +57,12 @@ export interface SetupDeps {
   prompt: Prompter;
   /** Human-readable output (stderr with --json). */
   say(line: string): void;
+  /** Colour the marks and headings (a terminal that takes ANSI colours). */
+  colour?: boolean;
+  /** Words for the marks, not symbols (a terminal that may not draw them). */
+  plain?: boolean;
+  /** How wide to wrap text. */
+  width?: number;
   /** Path of a command on PATH, or undefined. */
   which(cmd: string): string | undefined;
   /** Runs a command quietly and returns its output (read-only queries). */
@@ -99,16 +110,48 @@ const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main
  */
 function otherAgentLines(vine: string | undefined): string[] {
   const command = vine ?? "vine";
-  const entry = JSON.stringify({ mcpServers: { "vine-context": { command, args: ["mcp"] } } }, null, 2);
+  const entry = ["{", '  "mcpServers": {', `    "vine-context": { "command": ${JSON.stringify(command)}, "args": ["mcp"] }`, "  }", "}"];
   return [
-    "  Another agent (Cursor, VS Code, Gemini CLI, Claude Desktop, Windsurf…)? Vine works with any agent",
-    "  that can start a local MCP server. The command it runs is:",
-    `    ${shown(command, ["mcp"])}`,
-    "  Most take this entry in their MCP settings:",
-    ...entry.split("\n").map((l) => `    ${l}`),
-    `  Where each agent keeps its settings: ${OTHER_AGENTS_URL}`,
+    "  Vine works with any agent that can start a local MCP server.",
+    "",
+    "  Add this to the agent's MCP settings:",
+    "",
+    ...entry.map((l) => `      ${l}`),
+    "",
+    "  Or, where it asks for a command to run:",
+    "",
+    `      ${shown(command, ["mcp"])}`,
+    "",
+    "  Where each agent keeps its settings:",
+    `      ${OTHER_AGENTS_URL}`,
   ];
 }
+
+/** Breaks text at spaces to fit `width`, every line starting with `indent`. */
+function wrap(text: string, indent: string, width: number): string[] {
+  const out: string[] = [];
+  for (const para of text.split("\n")) {
+    let line = "";
+    for (const word of para.split(" ")) {
+      if (line && indent.length + line.length + 1 + word.length > width) {
+        out.push(indent + line);
+        line = word;
+      } else line = line ? `${line} ${word}` : word;
+    }
+    out.push(indent + line);
+  }
+  return out;
+}
+
+const STEPS = 7;
+const MARKS: Record<StepStatus, { symbol: string; word: string; colour: string }> = {
+  ok: { symbol: "✓", word: "ok   ", colour: "32" },
+  done: { symbol: "✓", word: "done ", colour: "32" },
+  would: { symbol: "→", word: "would", colour: "36" },
+  skipped: { symbol: "–", word: "skip ", colour: "2" },
+  warn: { symbol: "!", word: "warn ", colour: "33" },
+  failed: { symbol: "✗", word: "FAIL ", colour: "31" },
+};
 
 const MARKETPLACE = "vine-context/vine-context";
 const PLUGIN = "vine-context@vine-context";
@@ -137,22 +180,37 @@ const AGENTS: Record<Agent, { title: string; marketplaceList: string[]; marketpl
 export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: StepResult[]; exitCode: number }> {
   const steps: StepResult[] = [];
   const dry = Boolean(o.dryRun);
+  const width = d.width ?? 88;
+  const paint = (code: string, text: string) => (d.colour ? `\x1b[${code}m${text}\x1b[0m` : text);
+  const mark = (status: StepStatus) => paint(MARKS[status].colour, d.plain ? MARKS[status].word : MARKS[status].symbol);
+  /** A line of explanation under a step's heading, wrapped. */
+  const note = (text: string) => {
+    for (const l of wrap(text, "    ", width)) d.say(l);
+  };
+  /** One result: its mark, then what happened, wrapped under itself. */
+  const result = (status: StepStatus, text: string) => {
+    const pad = " ".repeat((d.plain ? MARKS[status].word.length : 1) + 3);
+    // A sentence starts with a capital, except the command's own name.
+    const [head = "", ...rest] = wrap(/^vine\b/.test(text) ? text : text.charAt(0).toUpperCase() + text.slice(1), pad, width);
+    d.say(`  ${mark(status)} ${head.slice(pad.length)}`);
+    for (const l of rest) d.say(l);
+  };
   const record = (r: StepResult) => {
     steps.push(r);
-    const mark = { ok: "ok   ", done: "done ", would: "would", skipped: "skip ", warn: "warn ", failed: "FAIL " }[r.status];
-    d.say(`${mark} ${r.status === "would" ? r.detail.replace(/^would /, "") : r.detail}`);
+    result(r.status, r.detail);
   };
-  const heading = (n: number, title: string) => d.say(`\n${n}. ${title}`);
+  const heading = (n: number, title: string) => d.say(`\n${paint("1", `Step ${n} of ${STEPS}: ${title}`)}`);
   /** Prints the command, then runs it (or, dry, doesn't). True if it ran and succeeded. */
   const act = (cmd: string, args: string[], commands: string[]): boolean => {
     const line = shown(cmd, args);
     commands.push(line);
-    d.say(`  $ ${line}`);
+    d.say(`    $ ${line}`);
     if (dry) return true;
     return d.run(cmd, args).status === 0;
   };
 
-  d.say(`vine setup ${d.version}${dry ? " (dry run: nothing will be changed)" : ""}`);
+  d.say(paint("1", `Vine Context setup ${d.version}`));
+  d.say(dry ? "Dry run: this only looks, and changes nothing." : "Seven steps. Each one checks what is already there and only fixes what is missing.");
 
   // 1. The global vine command.
   heading(1, "The vine command");
@@ -175,8 +233,8 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
       const why = path
         ? `vine ${have || "(unknown version)"} is older than ${d.version}`
         : `vine isn't installed globally${d.viaNpx ? " (this is a temporary npx copy)" : ""}, and the plugin needs it on your PATH`;
-      d.say(`  ${why}.`);
-      if (await d.prompt.confirm(`  Install vine-context ${d.version} globally with npm?`, true)) {
+      note(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`);
+      if (await d.prompt.confirm(`    Install vine-context ${d.version} globally with npm?`, true)) {
         const ok = act("npm", ["install", "-g", `vine-context@${d.version}`], commands);
         record({ step: "vine", status: dry ? "would" : ok ? "done" : "failed", detail: dry ? `would install vine-context ${d.version}` : ok ? `installed vine-context ${d.version}` : "npm install failed (see above)", commands });
       } else record({ step: "vine", status: "skipped", detail: `not installed: run \`npm install -g vine-context\` before using the plugin` });
@@ -188,7 +246,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   {
     const wanted: Agent[] = o.agents === "none" ? [] : (o.agents ?? (["claude", "codex"] as Agent[]).filter((a) => d.which(a)));
     if (o.agents === "none") record({ step: "agents", status: "skipped", detail: "no agent (--agent none)" });
-    else if (!wanted.length) record({ step: "agents", status: "skipped", detail: "no Claude Code or Codex found on your PATH: add vine to your own agent with the lines below" });
+    else if (!wanted.length) record({ step: "agents", status: "skipped", detail: "no Claude Code or Codex found on your PATH: add vine to your own agent with the lines at the end" });
     for (const a of wanted) {
       const spec = AGENTS[a];
       if (!d.which(a)) {
@@ -201,10 +259,9 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
       }
       const commands: string[] = [];
       const needMarket = !spec.hasMarket(d.query(a, spec.marketplaceList).stdout);
-      const plan = [...(needMarket ? [shown(a, spec.marketplaceAdd)] : []), shown(a, spec.install)];
-      d.say(`  ${spec.title} doesn't have the plugin yet. This runs:\n${plan.map((p) => `    ${p}`).join("\n")}`);
-      if (!(await d.prompt.confirm(`  Install the plugin for ${spec.title}?`, true))) {
-        record({ step: `plugin:${a}`, status: "skipped", detail: `${spec.title}: not installed (you can run the commands above yourself)` });
+      note(`${spec.title} doesn't have the plugin yet.`);
+      if (!(await d.prompt.confirm(`    Install the plugin for ${spec.title}?`, true))) {
+        record({ step: `plugin:${a}`, status: "skipped", detail: `${spec.title}: not installed (\`${shown(a, spec.install)}\` installs it)` });
         continue;
       }
       const ok = (!needMarket || act(a, spec.marketplaceAdd, commands)) && act(a, spec.install, commands);
@@ -215,7 +272,6 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
         commands,
       });
     }
-    for (const line of otherAgentLines(d.which("vine"))) d.say(line);
   }
 
   // 3. Display name.
@@ -227,7 +283,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
       const from = { chosen: "set before", git: "from git", os: "from your computer account", login: "your login name", generated: "made up" }[cur.source] ?? cur.source;
       // A found name is offered to keep or change; a guess is only the fallback, so ask for theirs.
       const guessed = cur.source === "login" || cur.source === "generated";
-      const question = guessed ? `  Your name, as others will see it (Enter keeps ${cur.name}, ${from})` : `  The name others see you as (${from})`;
+      const question = guessed ? `    Your name, as others will see it (Enter keeps ${cur.name}, ${from})` : `    The name others see you as (${from})`;
       const name = (await d.prompt.ask(question, cur.name)).trim().slice(0, 60);
       if (cur.source === "chosen" && name === cur.name) record({ step: "name", status: "ok", detail: `${name}` });
       else if (!name) record({ step: "name", status: "skipped", detail: `kept ${cur.name}` });
@@ -244,11 +300,14 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   heading(4, "This machine");
   {
     const r = await d.doctor();
+    // Only the checks that have something to say: the ones that passed are counted below.
+    for (const c of r.checks) if (c.level !== "ok") result(c.level === "fail" ? "failed" : "warn", `${c.name}: ${c.detail}`);
     const bad = r.checks.filter((c) => c.level === "fail");
+    const warned = r.checks.filter((c) => c.level === "warn").length;
     record(
       bad.length
         ? { step: "doctor", status: "failed", detail: `${bad.length} check(s) failed: ${bad.map((c) => c.name).join(", ")} (\`vine doctor\` shows them)` }
-        : { step: "doctor", status: "ok", detail: `all ${r.checks.length} checks passed` },
+        : { step: "doctor", status: "ok", detail: warned ? `the other ${r.checks.length - warned} checks passed` : `all ${r.checks.length} checks passed` },
     );
   }
 
@@ -258,7 +317,7 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   {
     const n = await d.network();
     needsTurn = n.needsTurn;
-    d.say(`  ${n.summary}`);
+    note(n.summary);
     record({
       step: "network",
       status: n.relaysUp === 0 ? "failed" : n.needsTurn ? "warn" : "ok",
@@ -267,12 +326,13 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   }
 
   // 6. TURN.
-  heading(6, "TURN (a relay for networks that block direct connections)");
+  heading(6, "A TURN server (only for networks that block direct connections)");
   {
-    d.say(
-      "  Vine connects members directly when it can. A TURN server only relays the encrypted connection when it can't, and only one machine in a pair needs one.\n" +
-        "  Changes are forwarded between members, so you only need it if you can reach no member at all.",
-    );
+    const explain = () =>
+      note(
+        "Vine connects members directly when it can. A TURN server relays the encrypted connection when it can't, and only one machine in a pair needs one. " +
+          "Changes are forwarded between members, so you need it only if you can reach no member at all.",
+      );
     const s = d.turn.summary();
     let choice: TurnChoice | undefined = o.turn;
     let working = false;
@@ -286,15 +346,16 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
         record({ step: "turn", status: "ok", detail: `${s.turn} is set and lent a relay address` });
         working = true;
       } else {
-        d.say(`  ${s.turn} is set, but it doesn't work: ${c.error}`);
+        note(`${s.turn} is set, but it doesn't work: ${c.error}`);
         choice = s.provider === "cloudflare" ? "cloudflare" : undefined; // repair it
       }
     }
     if (!working) {
       if (!choice) {
-        d.say(needsTurn ? "  This network looks like it needs TURN." : "  This network looks fine without TURN; you can add it later with `vine turn set --provider cloudflare`.");
+        if (needsTurn) explain();
+        note(needsTurn ? "This network looks like it needs TURN." : "This network looks fine without TURN. You can add it later with `vine turn set --provider cloudflare`.");
         const i = await d.prompt.choose(
-          "  Set up TURN?",
+          "    Set up TURN?",
           ["Set up Cloudflare TURN (free for this use; your own Cloudflare account)", "Use my own TURN server", "Skip"],
           needsTurn ? 0 : 2,
         );
@@ -325,11 +386,11 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   }
 
   // 7. Autostart.
-  heading(7, "Sync after a reboot");
+  heading(7, "Syncing after a restart");
   {
     if (d.platform !== "darwin") record({ step: "autostart", status: "skipped", detail: "autostart is for macOS; elsewhere run `vine up` from your login scripts" });
     else if (d.autostartOn()) record({ step: "autostart", status: "ok", detail: "`vine up` already runs at login" });
-    else if (await d.prompt.confirm("  Run `vine up` at login, so your shared contexts sync after a reboot?", true)) {
+    else if (await d.prompt.confirm("    Run `vine up` at login, so your shared contexts sync after a restart?", true)) {
       const commands: string[] = [];
       // The global vine, not this (possibly npx) copy: the launch agent must outlive it.
       const vine = d.which("vine");
@@ -338,12 +399,41 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
     } else record({ step: "autostart", status: "skipped", detail: "autostart off (`vine autostart on` turns it on)" });
   }
 
-  // 8. Next.
-  heading(8, "Next");
-  d.say('  Tell your agent:         "start a context called <name> for <what it\'s for>", then "invite Sam".');
-  d.say("  Or see an example first: vine demo");
-  const failed = steps.filter((s) => s.status === "failed").length;
-  d.say(failed ? `\n${failed} step(s) need attention (above). Run \`${d.bundle ? "vine setup" : "npx vine-context setup"}\` again to repair.` : dry ? "\nDry run done: nothing was changed." : "\nAll set.");
+  // The summary: how the steps went, then what to do next.
+  const count = (...which: StepStatus[]) => steps.filter((s) => which.includes(s.status)).length;
+  const failed = count("failed");
+  const parts = [
+    [count("ok"), "already fine"],
+    [count("done"), "set up now"],
+    [count("would"), "would be set up"],
+    [count("skipped"), "skipped"],
+    [count("warn"), "worth a look"],
+    [failed, "failed"],
+  ] as const;
+  d.say(`\n${paint("1", "Summary")}`);
+  d.say(`  ${parts.filter(([n]) => n).map(([n, label]) => `${n} ${label}`).join(" · ")}`);
+  for (const s of steps) if (s.status === "failed" || s.status === "warn") result(s.status, s.detail);
+  const again = d.bundle ? "vine setup" : "npx vine-context setup";
+  d.say(failed ? `  ${failed} step(s) need attention. Fix what they say, then run \`${again}\` again.` : dry ? "  Dry run done: nothing was changed." : "  All set.");
+
+  const installed = steps.some((s) => s.step.startsWith("plugin:") && (s.status === "done" || s.status === "would"));
+  const hasAgent = steps.some((s) => s.step.startsWith("plugin:") && s.status !== "skipped");
+  d.say(`\n${paint("1", "What to do next")}`);
+  const next = [
+    ...(installed ? ["Restart your agent, so it loads the plugin."] : []),
+    ...(hasAgent ? [] : ["Add vine to your agent (see “Using another agent” below), then restart it."]),
+    'Tell your agent: "start a context called team-dinner". It saves all claims and questions from the chat unless you give it a topic.',
+    'To bring someone in: "invite Sam". Send them the line it gives you.',
+  ];
+  next.forEach((line, i) => {
+    const [head = "", ...rest] = wrap(line, "     ", width);
+    d.say(`  ${i + 1}. ${head.trimStart()}`);
+    for (const l of rest) d.say(l);
+  });
+  d.say("  To see an example first, with no agent: vine demo");
+
+  d.say(`\n${paint("1", "Using another agent (Cursor, VS Code, Gemini CLI, Claude Desktop, Windsurf…)")}`);
+  for (const line of otherAgentLines(d.which("vine"))) d.say(line);
   return { steps, exitCode: failed ? 1 : 0 };
 }
 
@@ -358,7 +448,8 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
     import("node:path"),
   ]);
   const dataDir = defaultDataDir();
-  const say = (l: string) => (o.json ? process.stderr : process.stdout).write(`${l}\n`);
+  const out = o.json ? process.stderr : process.stdout;
+  const say = (l: string) => out.write(`${l}\n`);
   const which = (cmd: string) => {
     for (const dir of (process.env.PATH ?? "").split(delimiter)) {
       // npx (npm exec) puts its throwaway install, and the project's, first on PATH: those aren't installed.
@@ -373,6 +464,10 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
   return {
     prompt,
     say,
+    colour: Boolean(out.isTTY) && !process.env.NO_COLOR && process.env.TERM !== "dumb",
+    // The old Windows console may not draw the marks; Windows Terminal does.
+    plain: process.platform === "win32" && !process.env.WT_SESSION,
+    width: Math.max(60, Math.min(out.columns ?? 88, 100)),
     which,
     query: (cmd, args) => {
       const r = spawnSync(cmd, args, { encoding: "utf8", timeout: 30_000, stdio: ["ignore", "pipe", "pipe"], shell: process.platform === "win32" });
@@ -390,7 +485,8 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
     version: packageInfo().version,
     doctor: async () => {
       const { runDoctor } = await import("./doctor.js");
-      return runDoctor({ network: false, print: (l) => say(`  ${l}`) });
+      // Setup prints the checks that need a word itself; `vine doctor` lists them all.
+      return runDoctor({ network: false, print: () => undefined });
     },
     network: async () => {
       const { checkNetwork } = await import("../p2p/netcheck.js");
@@ -405,17 +501,17 @@ async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
       check: () => ice.checkStoredTurn(dataDir),
       cloudflare: async ({ dryRun }) => {
         const { setupCloudflare } = await import("./cloudflare-setup.js");
-        return setupCloudflare({ dataDir, prompt, say: (l) => say(`  ${l}`), dryRun });
+        return setupCloudflare({ dataDir, prompt, say: (l) => say(`    ${l}`), dryRun });
       },
       custom: async () => {
         const { keychainTool } = await import("../core/secret.js");
         try {
-          const where = await prompt.ask("  TURN server (host or host:port)");
+          const where = await prompt.ask("    TURN server (host or host:port)");
           const { host, port } = ice.parseHostPort(where);
-          const username = await prompt.ask("  Username");
-          const transport = (["udp", "tcp", "tls"] as const)[await prompt.choose("  How is it reached?", ["UDP (usual)", "TCP", "TLS"], 0)];
+          const username = await prompt.ask("    Username");
+          const transport = (["udp", "tcp", "tls"] as const)[await prompt.choose("    How is it reached?", ["UDP (usual)", "TCP", "TLS"], 0)];
           const store = keychainTool() ? "keychain" : "file";
-          const password = await prompt.hidden(`  Password for ${username} on ${host} (typed unseen)`);
+          const password = await prompt.hidden(`    Password for ${username} on ${host} (typed unseen)`);
           const t = ice.saveTurn(dataDir, { host, port, username, transport, store, password });
           const c = await ice.checkStoredTurn(dataDir);
           return { ...c, label: `${t.host}:${t.port} (${t.transport})` };

@@ -19,7 +19,9 @@ describe("what a view asks the agent", () => {
     expect(asks("use_context", { name: "team" })).toBe("Use the context 'team' in this chat.");
     expect(asks("use_context", { name: "team", mode: "add" })).toBe("Add the context 'team' to this chat.");
     expect(asks("use_context", { name: "team", mode: "remove" })).toBe("Stop using the context 'team' in this chat.");
-    expect(asks("update_context", { purpose: "Launch notes", context: "team" })).toBe("Change the description of the context 'team' to: Launch notes");
+    expect(asks("update_context", { purpose: "Launch notes", context: "team" })).toBe("Set the context 'team' to save only claims and questions about this topic: Launch notes");
+    expect(asks("update_context", { save_all: true, context: "team" })).toBe("Set the context 'team' to save all claims and questions.");
+    expect(asks("use_context", { name: "notes", description: "" })).toBe("Create a context called 'notes' and use it in this chat. It saves all claims and questions.");
     expect(asks("update_context", { rename_to: "launch", context: "team" })).toBe("Rename the context 'team' to 'launch' on this machine.");
     expect(asks("update_context", { my_name: "Ally" })).toBe("Change my name in Vine Context to 'Ally'.");
     expect(asks("manage_member", { action: "set_role", name: "carol", role: "reader" })).toBe("Change carol's role to reader.");

@@ -2,7 +2,7 @@
 // JSON from stdin (the chat's id and folder), and answers with text for the
 // model's context:
 //
-//   session-start   what the chat's context is for, and that decisions and
+//   session-start   what the chat's context saves, and that decisions and
 //                   open questions from the chat belong in it
 //   prompt          what other members' changes meant since the agent was last
 //                   told (the sync digest), and a one-line reminder of where
@@ -23,6 +23,7 @@ import { join } from "node:path";
 import type { Change } from "../core/changes.js";
 import { Members } from "../core/members.js";
 import { defaultDataDir } from "../core/paths.js";
+import { savesLine } from "../core/scope.js";
 import { chatMarks, markSeen, unseenNews, updateChatMarks } from "../host/news.js";
 import { chatIdFromEnv, chatLink, folderLink, resolveRef, type Ref } from "../mcp/links.js";
 
@@ -85,12 +86,12 @@ function briefing(dataDir: string, names: string[], writeTo: string | undefined)
     const s = summary(dataDir, name);
     const who = s.members > 1 ? `shared with ${plural(s.members - 1, "other member")}` : "only this machine's person so far";
     lines.push(`Vine Context: this chat uses the shared context "${name}" (${who}).`);
-    lines.push(s.description ? `What it is for: ${s.description}` : "It has no description yet (update_context sets one).");
+    lines.push(savesLine(s.description));
     lines.push(`${plural(s.claims, "claim")} and ${plural(s.questions, "question")} have been recorded in it.`);
   }
   if (names.length > 1 && writeTo) lines.push(`Writes from this chat go to "${writeTo}" unless a call names another.`);
   lines.push(
-    "Decisions reached, facts established and questions left open in this chat that fit a context's purpose belong in it, so the other members' agents can use them: " +
+    "Decisions reached, facts established and questions left open in this chat belong in it (in a context with a topic, the ones about its topic), so the other members' agents can use them: " +
       "the vine-context tools add_claim and ask_question record them (search first for what is already there; model_guide explains how).",
   );
   return lines.join("\n");
@@ -134,7 +135,7 @@ export function hookText(o: HookOptions): string | undefined {
   }
 
   if (o.event === "prompt" && !unbriefed.length && !quiet && writeTo) {
-    parts.push(`Vine Context: this chat records to "${writeTo}". Decisions and open questions from this work that fit its purpose belong there (add_claim, ask_question).`);
+    parts.push(`Vine Context: this chat records to "${writeTo}". Decisions, facts and open questions from this work belong there, unless it has a topic they don't fit (add_claim, ask_question).`);
   }
 
   if (chat) {
