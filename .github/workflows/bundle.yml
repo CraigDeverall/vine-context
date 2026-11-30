@@ -2,12 +2,12 @@ name: bundle
 
 # Builds the standalone bundle (vine with its own Node, scripts/build-bundle.mjs)
 # for each platform, installs it with scripts/install.sh where no other Node is
-# in reach, and keeps it as an artifact. When a release is published it also
-# attaches the bundles to that release, which is where install.sh downloads
-# them from. Pull requests build and test only.
+# in reach, and keeps it as an artifact (bundle-<platform>). It publishes
+# nothing: the release workflow (release.yml) calls this one, and attaches the
+# artifacts to the GitHub release itself, before that release is made public.
+# install.sh downloads them from there. Pull requests build and test only, and
+# so does a run started by hand.
 on:
-  release:
-    types: [published]
   pull_request:
     paths:
       - scripts/build-bundle.mjs
@@ -16,18 +16,12 @@ on:
       - package.json
       - package-lock.json
       - .github/workflows/bundle.yml
+      - .github/workflows/release.yml
   workflow_dispatch:
-    inputs:
-      tag:
-        description: Release tag to build and attach the bundles to (e.g. v0.2.4). It must already hold scripts/build-bundle.mjs. Empty builds this branch and attaches nothing.
-        required: false
+  workflow_call:
 
 permissions:
   contents: read
-
-env:
-  # The release the bundles are for; empty on a pull request.
-  RELEASE_TAG: ${{ github.event.release.tag_name || inputs.tag }}
 
 jobs:
   build:
@@ -44,8 +38,6 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.RELEASE_TAG }}
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -69,24 +61,6 @@ jobs:
           clean "$home/.local/bin/vine" doctor
       - uses: actions/upload-artifact@v7
         with:
-          name: vine-context-${{ matrix.name }}
+          name: bundle-${{ matrix.name }}
           path: bundle/vine-context-${{ matrix.name }}.tar.gz*
           if-no-files-found: error
-
-  # Only this job may write to the release, and it runs none of the repo's code.
-  attach:
-    if: github.event_name == 'release' || inputs.tag != ''
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      - name: Attach the bundles to the release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          GH_REPO: ${{ github.repository }}
-        run: |
-          gh run download "${{ github.run_id }}" --dir bundles
-          ls -l bundles/*/
-          gh release upload "$RELEASE_TAG" bundles/*/vine-context-*.tar.gz bundles/*/vine-context-*.tar.gz.sha256 --clobber
