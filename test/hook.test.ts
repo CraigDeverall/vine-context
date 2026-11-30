@@ -124,6 +124,9 @@ describe("the agent hook", () => {
     expect(told).toContain('Vine Context, new from other members of "team":');
     expect(told).toMatch(/- bob answered your question .*The town hall is booked for the launch/);
     expect(told).toContain('this chat records to "team"');
+    // The agent is told the person hasn't seen it, so it passes the important ones on.
+    expect(told).toContain("The person has not seen any of this");
+    expect(told).toContain("new questions first");
     // Once: not beside the next prompt, and not on the MCP server's next tool result either.
     expect(alice.hook("prompt")).not.toContain("new from other members");
     expect((await alice.texts("context_info")).join("\n")).not.toContain("answered your question");
@@ -138,6 +141,18 @@ describe("the agent hook", () => {
 
     // Bob's own chat isn't told about what Bob wrote.
     expect(bob.hook("prompt") ?? "").not.toContain("new from other members");
+
+    // What is simply new is passed on too: a question someone asked, and a claim someone recorded.
+    await bob.call("ask_question", { text: "Who is paying the deposit?", context: "team" });
+    await bob.call("add_claim", { text: "The caterer needs numbers by Friday", context: "team" });
+    const news = () => readNews(alice.dataDir, "team").flatMap((e) => e.lines).join("\n");
+    await waitFor(() => /asked/.test(news()) && /recorded/.test(news()));
+    const fresh = alice.hook("prompt")!;
+    expect(fresh).toMatch(/- bob asked q_\S+: "Who is paying the deposit\?"\./);
+    expect(fresh).toMatch(/- bob recorded c_\S+: "The caterer needs numbers by Friday"\./);
+    expect(fresh).toContain("The person has not seen any of this");
+    // A claim that answered a question was said once, as the answer, not again as a new claim.
+    expect(news()).not.toMatch(/recorded c_\S+: "The town hall is booked/);
   });
 
   it("says in the server's first 512 characters when to record", async () => {

@@ -247,7 +247,10 @@ When changes from others arrive, live or after you were offline, your agent is t
 - your claim was **replaced**, or your question **answered** or **replied to**;
 - a **new conflict**: a claim contradicts another, yours first;
 - **unsettled**: two current claims replace the same claim;
-- a **possible overlap**: a new claim close to an existing one by someone else, with no link between them, for the agent to look at.
+- a **possible overlap**: a new claim close to an existing one by someone else, with no link between them, for the agent to look at;
+- what is simply **new**: a question someone asked, and a claim someone recorded.
+
+You don't have to ask for it. In Claude Code and Codex the hook passes this to your agent beside your next prompt, and tells it you haven't seen any of it, so it relays the ones that matter as you work: new questions first, because someone is waiting on an answer, then the claims that bear on what you're doing. Other agents get the same news in front of their next vine tool result.
 
 Nothing is linked automatically. The agent records `SUPPORTS`, `CONTRADICTS` or `REPLACES` with you.
 

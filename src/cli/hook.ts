@@ -5,8 +5,10 @@
 //   session-start   what the chat's context saves, and that decisions and
 //                   open questions from the chat belong in it
 //   prompt          what other members' changes meant since the agent was last
-//                   told (the sync digest), and a one-line reminder of where
-//                   the chat records
+//                   told (the sync digest: new questions and claims among
+//                   them), that the person hasn't seen any of it and would
+//                   want the important ones passed on, and a one-line
+//                   reminder of where the chat records
 //
 // The agent then knows the context is there without first calling one of its
 // tools. Everything is read from this machine's data folder: no host is
@@ -132,6 +134,12 @@ export function hookText(o: HookOptions): string | undefined {
       markSeen(o.dataDir, chat, name, fresh.at(-1)!.at);
     }
     if (more) parts.push(`…and ${more} more (the recent tool lists them).`);
+    // Said as how things stand, like the rest: these reached the machine, and the agent's reply is the only way they reach the person.
+    if (shown)
+      parts.push(
+        "The person has not seen any of this: it reached this machine while they worked, not the chat. They rely on this reply to hear the important ones: " +
+          "new questions first (someone is waiting on an answer), then claims that bear on what they are doing, in a line or two each, with who it came from.",
+      );
   }
 
   if (o.event === "prompt" && !unbriefed.length && !quiet && writeTo) {

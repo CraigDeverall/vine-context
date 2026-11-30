@@ -90,7 +90,10 @@ answer for the person: if it isn't settled, reply instead, or ask.
 
 ## What others' changes mean for you
 
-Your tool results may start with `News:` lines. Tell the person briefly. In
+Your tool results may start with `News:` lines. The person has not seen
+them: they reach this machine, not the chat, so your reply is how they hear.
+Tell them briefly, without being asked, as they work: new questions first
+(someone is waiting on an answer), then what bears on what they are doing. In
 Claude Code and Codex the same news about others' changes can instead arrive
 beside the person's prompt, as a note starting `Vine Context, new from other
 members`; each item arrives one way or the other, not both. They come from:
@@ -109,6 +112,9 @@ members`; each item arrives one way or the other, not both. They come from:
     else, with no link between them. Look at both with `history`; if they are
     related, record the link (`link` with SUPPORTS, CONTRADICTS or REPLACES)
     after checking with the person. Nothing is linked automatically.
+  - what is simply **new**: a question someone **asked** and a claim someone
+    **recorded**. Pass on the ones that matter to the person's work; a new
+    question they could answer is always worth a line.
 
 `recent` with `activity` lists the recent changes and the latest digests at
 any time.

@@ -666,7 +666,7 @@ export class Session {
   private withNews(out: Content): Content {
     const lines = [...this.news.splice(0), ...this.freshDigests()];
     if (!lines.length) return out;
-    out.content.unshift({ type: "text", text: `${lines.join("\n")}\nTell the person this, briefly.` });
+    out.content.unshift({ type: "text", text: `${lines.join("\n")}\nTell the person this, briefly: new questions first, then what bears on their work.` });
     return out;
   }
 

@@ -6,7 +6,9 @@
 //   - a new conflict: a claim contradicts another (yours first);
 //   - two current claims replace the same claim: nobody settled which holds;
 //   - a possible overlap: a new claim close to an existing one by someone else,
-//     with no link between them, for the agent to link if they are related.
+//     with no link between them, for the agent to link if they are related;
+//   - what is simply new: a question someone asked, a claim someone recorded,
+//     so the agent can pass on the ones that matter while the person works.
 // Nothing is linked automatically: recording SUPPORTS, CONTRADICTS or REPLACES
 // stays the agent's (and person's) decision.
 //
@@ -62,6 +64,10 @@ export async function digest(changes: Change[], ctx: DigestContext): Promise<str
 
   const yours: string[] = [];
   const general: string[] = [];
+  // What is simply new, said once: a claim a line above already names (it replaced, answered or contradicted something) isn't listed again.
+  const asked: string[] = [];
+  const recorded: [string, string][] = [];
+  const named = new Set<string>();
   const replacedTargets = new Set<string>();
   const contradictions: [string, string, string][] = [];
 
@@ -80,8 +86,11 @@ export async function digest(changes: Change[], ctx: DigestContext): Promise<str
     } else if (c.kind === "withdraw" && typeof b.node === "string" && mine(b.node)) {
       yours.push(`${who} withdrew your ${items.get(b.node)?.label === "Question" ? "question" : "claim"} ${b.node} ${text(b.node)}.`);
     }
+    if (c.kind === "question" && typeof b.node === "string" && items.get(b.node)?.current) asked.push(`${who} asked ${b.node}: ${text(b.node)}.`);
+    if (c.kind === "claim" && typeof b.node === "string" && items.get(b.node)?.current) recorded.push([b.node, `${who} recorded ${b.node}: ${q(items.get(b.node)!.text, 140)}.`]);
     for (const [rel, from, to] of rels) {
       if (!items.has(from) || !items.has(to)) continue;
+      if (rel !== "SUPPORTS") named.add(from);
       if (rel === "REPLACES") {
         replacedTargets.add(to);
         (mine(to) ? yours : general).push(
@@ -138,7 +147,8 @@ export async function digest(changes: Change[], ctx: DigestContext): Promise<str
       );
   }
 
-  const lines = [...yours, ...general, ...overlaps];
+  // Questions come early: someone is waiting on them. Plain new claims come after what changed something.
+  const lines = [...yours, ...asked, ...general, ...recorded.filter(([id]) => !named.has(id)).map(([, line]) => line), ...overlaps];
   const authors = [...new Set(others.map((c) => ctx.name(c.author)))];
   const head = others.length >= 3 ? [`Caught up ${others.length} changes from ${authors.join(", ")}.`] : [];
   const shown = [...head, ...lines].slice(0, MAX_LINES);

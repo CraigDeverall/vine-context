@@ -33,6 +33,15 @@ description keeps it, as its topic.
 - It doesn't open in CI, over SSH or on a Linux machine with no display.
   `VINE_NO_OPEN=1` turns it off.
 
+### Your agent relays what others add as you work
+
+The news an agent gets from other members said what their changes meant for
+you (a claim replaced, a question answered, a new conflict), but not what was
+simply new. It now also lists each question someone asked and each claim
+someone recorded, questions near the top. The hook beside a prompt tells the
+agent that you haven't seen any of it, so it passes on the important ones:
+new questions first, then the claims that bear on what you're doing.
+
 ### `vine setup` prints less, and lines it up
 
 Each step has a heading (*Step 2 of 7: Your agents*) and one line per result,
