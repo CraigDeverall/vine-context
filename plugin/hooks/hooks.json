@@ -2,10 +2,10 @@
   "modules": ["./register.tsx"],
   "hooks": {
     "SessionStart": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/vine-hook.mjs\" session-start", "timeout": 5 }] }
+      { "hooks": [{ "type": "command", "command": "vine hook session-start", "timeout": 5 }] }
     ],
     "UserPromptSubmit": [
-      { "hooks": [{ "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/hooks/vine-hook.mjs\" prompt", "timeout": 5 }] }
+      { "hooks": [{ "type": "command", "command": "vine hook prompt", "timeout": 5 }] }
     ]
   }
 }
