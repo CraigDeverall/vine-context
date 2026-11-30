@@ -63,7 +63,7 @@ async function agent(user: string, graph = "main", opts: { storedName?: boolean 
   const raw = (name: string, args: Record<string, unknown> = {}) => client.callTool({ name, arguments: args }) as Promise<any>;
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r = await raw(name, args);
-    const first = (r.content as { text: string }[]).find((c) => !c.text.startsWith("News: "))!.text;
+    const first = (r.content as { text: string }[]).find((c) => !c.text.startsWith("News"))!.text;
     if (r.isError) throw new Error(first);
     if (r.structuredContent) return r.structuredContent;
     try {

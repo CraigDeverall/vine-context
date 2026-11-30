@@ -52,7 +52,7 @@ async function agent(user: string, graph: string) {
   await client.connect(b);
   const call = async (name: string, args: Record<string, unknown> = {}) => {
     const r: any = await client.callTool({ name, arguments: args });
-    const text = (r.content as { text: string }[]).find((c) => !c.text.startsWith("News: "))!.text;
+    const text = (r.content as { text: string }[]).find((c) => !c.text.startsWith("News"))!.text;
     if (r.isError) throw new Error(text);
     try {
       return JSON.parse(text);
