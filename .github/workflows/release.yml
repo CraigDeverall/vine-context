@@ -5,8 +5,8 @@ name: release
 # release, made from that version's changelog section.
 #
 # It starts by itself when a push to main changes package.json and the version
-# it carries has no tag yet, and waits for the approval on the `npm`
-# environment before it publishes anything. By hand: Actions > release > Run
+# it carries has no tag yet. Nobody approves the run: the pull request that
+# bumps the version is the approval. By hand: Actions > release > Run
 # workflow, on main; that is also how a run that was cut short is finished.
 #
 # Nothing is public until all of it exists. The GitHub release is a draft
@@ -162,8 +162,8 @@ jobs:
     # Runs when the embedder job was skipped (nothing to publish) as well as when it passed.
     if: ${{ !cancelled() && !inputs.dry_run && needs.check.result == 'success' && needs.bundles.result == 'success' && (needs.embedder.result == 'success' || needs.embedder.result == 'skipped') }}
     runs-on: ubuntu-latest
-    # npm accepts the publish only from this environment; a required reviewer
-    # on it makes every release wait for an approval.
+    # npm accepts the publish only from this environment, which only main may
+    # use. It has no required reviewer, so a release does not wait.
     environment: npm
     permissions:
       # The tag and the GitHub release.
@@ -180,7 +180,7 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm ci
-      # Again, in case something was released while this job waited for approval.
+      # Again, in case something was released while this run built and checked.
       - id: plan
         run: node scripts/release-plan.mjs --notes "$RUNNER_TEMP/release-notes.md"
       - if: steps.plan.outputs.embedder == 'true'
