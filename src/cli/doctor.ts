@@ -108,10 +108,12 @@ export async function runDoctor(
     return `${p.model.title}: ${p.tools.length} tools`;
   });
   await check("search embedder", async () => {
-    const { chooseEmbedder } = await import("../core/embed.js");
+    const { chooseEmbedder, embedOne } = await import("../core/embed.js");
     const { embedder: e, why } = chooseEmbedder();
-    const v = e.embed("hello graph");
+    await e.prepare?.();
+    const v = await embedOne(e, "hello graph", "query");
     if (v?.length !== e.dim) throw new Error(`${e.name} returned ${v?.length ?? "no"} numbers, not ${e.dim}`);
+    if (e.remote) return `${why ?? e.name} (${e.dim} dimensions; \`vine embedder show\` says where each setting came from)`;
     if (why) return why;
     return e.name === "hash-256" ? `${e.name} (VINE_EMBEDDER=hash; matches words, not meaning)` : `${e.name} (VINE_EMBEDDER; ${e.dim} dimensions, matches meaning)`;
   });

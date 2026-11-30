@@ -3,11 +3,15 @@
 // Every machine embeds its own copy of a graph from the text, so vectors never
 // travel between peers and two members may use different embedders. The graph
 // records which one made its vectors; opening it with another rebuilds them.
+//
+// The built-in embedders run here. A remote one (embed-remote.ts) sends the
+// text to an embedding service the person chose (embed-config.ts).
 
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
+import { activeName, PROVIDERS, profileNames, resolveRemote } from "./embed-config.js";
 import { packageRoot } from "./package-root.js";
 
 // Words too common to help a search. Without this, "when is the release?"
@@ -26,11 +30,44 @@ export function contentWords(text: string): string[] {
   return kept.length ? kept : words;
 }
 
+/** What a text is embedded for: to be stored and found, or to search with. Some models embed the two differently. */
+export type Purpose = "document" | "query";
+
 export interface Embedder {
+  /** Recorded in the graph. It changes whenever the vectors would. */
   readonly name: string;
+  /** The length of every vector. A remote embedder knows it only after prepare(). */
   readonly dim: number;
+  /** Where the text goes, when it leaves this machine (a host, for messages). */
+  readonly remote?: string;
+  /**
+   * Gets ready to embed. A remote embedder learns its vector length here; when
+   * it can't reach its service, `known` (what a store recorded) may tell it.
+   */
+  prepare?(known?: { name: string; dim: number }): Promise<void>;
+  /** A unit-length vector for each text, or null for a text with nothing to embed. */
+  embed(texts: string[], purpose: Purpose): Promise<(number[] | null)[]>;
+}
+
+/** The embedding service can't be reached or refused the request: the caller goes on without a vector. */
+export class EmbedderUnavailable extends Error {
+  override name = "EmbedderUnavailable";
+}
+
+/** One text's vector. */
+export async function embedOne(e: Embedder, text: string, purpose: Purpose): Promise<number[] | null> {
+  return (await e.embed([text], purpose))[0] ?? null;
+}
+
+/** An embedder that runs here and answers at once; embedText is its synchronous form. */
+export abstract class LocalEmbedder implements Embedder {
+  abstract readonly name: string;
+  abstract readonly dim: number;
   /** A unit-length vector, or null when the text has nothing to embed. */
-  embed(text: string): number[] | null;
+  abstract embedText(text: string): number[] | null;
+  async embed(texts: string[], _purpose?: Purpose): Promise<(number[] | null)[]> {
+    return texts.map((t) => this.embedText(t));
+  }
 }
 
 /**
@@ -38,11 +75,11 @@ export interface Embedder {
  * model download and works offline, but matches shared words and fragments,
  * not meaning.
  */
-export class HashEmbedder implements Embedder {
+export class HashEmbedder extends LocalEmbedder {
   readonly name = "hash-256";
   readonly dim = 256;
 
-  embed(text: string): number[] | null {
+  embedText(text: string): number[] | null {
     const vec = new Array<number>(this.dim).fill(0);
     for (const word of contentWords(text)) {
       this.add(vec, "w:" + word, 1.0);
@@ -108,7 +145,7 @@ export function embedderDir(): string {
  * It matches meaning, not only shared words. Optional: it needs the addon
  * built for this machine and the model's files beside it.
  */
-export class ModelEmbedder implements Embedder {
+export class ModelEmbedder extends LocalEmbedder {
   readonly name: string;
   readonly dim: number;
   private model?: NativeModel;
@@ -117,6 +154,7 @@ export class ModelEmbedder implements Embedder {
     private readonly spec: ModelSpec,
     private readonly dir = embedderDir(),
   ) {
+    super();
     this.name = spec.name;
     this.dim = spec.dim;
     const missing = [join(dir, "embedder.node"), join(dir, "models", spec.dir, spec.file), join(dir, "models", spec.dir, "tokenizer.json")].filter(
@@ -130,7 +168,7 @@ export class ModelEmbedder implements Embedder {
       );
   }
 
-  embed(text: string): number[] | null {
+  embedText(text: string): number[] | null {
     if (!contentWords(text).length) return null;
     // Loading takes a few hundred milliseconds, so it waits for the first text.
     this.model ??= this.load();
@@ -148,45 +186,71 @@ export class ModelEmbedder implements Embedder {
 /** The model `auto` picks when its package is installed. */
 const DEFAULT_MODEL = "bge-small";
 
-interface EmbedderChoice {
+export interface EmbedderChoice {
   embedder: Embedder;
   /** Why this one, when it wasn't named outright: the words `vine doctor` shows. */
   why?: string;
+  /** For a remote embedder: where each of its settings came from (env, profile, default). Never a secret's value. */
+  sources?: Record<string, string>;
+}
+
+/** The names of the built-in embedders, for messages. */
+export const BUILT_IN = ["auto", "hash", ...Object.keys(MODELS)];
+
+const isBuiltIn = (name: string) => name === "auto" || name === "hash" || name === "hash-256" || name in MODELS || Object.values(MODELS).some((m) => m.name === name);
+
+/** `auto`: the sentence model when its package is installed and works here, else the built-in hash. */
+function chooseAuto(): EmbedderChoice {
+  const spec = MODELS[DEFAULT_MODEL]!;
+  const dir = embedderDir();
+  let model: ModelEmbedder;
+  try {
+    model = new ModelEmbedder(spec, dir);
+  } catch {
+    return { embedder: new HashEmbedder(), why: `the ${platformPackage()} package isn't installed, so search matches words, not meaning` };
+  }
+  // Loads the addon now, so a build that doesn't run on this machine is found here, not on the first write.
+  try {
+    const v = model.embedText("hello graph");
+    if (v?.length !== spec.dim) throw new Error(`gave ${v?.length ?? "no"} numbers, not ${spec.dim}`);
+  } catch (e) {
+    return { embedder: new HashEmbedder(), why: `the ${platformPackage()} package is installed but doesn't run here (${(e as Error).message}), so search matches words, not meaning` };
+  }
+  return { embedder: model, why: `${spec.name}, installed with vine: search matches meaning` };
 }
 
 /**
- * The embedder named by VINE_EMBEDDER: `auto` (the default) takes the sentence
- * model when its package is installed and works here, else the built-in hash;
- * `hash`, or a model's short or recorded name, takes that one and nothing else.
+ * The embedder to use. In order: VINE_EMBEDDER (a built-in name, a provider
+ * such as `openai` or `ollama`, or a saved profile's name), else the profile
+ * `vine embedder use` made active, else `auto`. `auto` takes the sentence model
+ * when its package is installed and works here, else the built-in hash.
  */
-export function chooseEmbedder(name = process.env.VINE_EMBEDDER): EmbedderChoice {
-  if (!name || name === "auto") {
-    const spec = MODELS[DEFAULT_MODEL]!;
-    const dir = embedderDir();
-    let model: ModelEmbedder;
-    try {
-      model = new ModelEmbedder(spec, dir);
-    } catch {
-      return { embedder: new HashEmbedder(), why: `the ${platformPackage()} package isn't installed, so search matches words, not meaning` };
-    }
-    // Loads the addon now, so a build that doesn't run on this machine is found here, not on the first write.
-    try {
-      const v = model.embed("hello graph");
-      if (v?.length !== spec.dim) throw new Error(`gave ${v?.length ?? "no"} numbers, not ${spec.dim}`);
-    } catch (e) {
-      return { embedder: new HashEmbedder(), why: `the ${platformPackage()} package is installed but doesn't run here (${(e as Error).message}), so search matches words, not meaning` };
-    }
-    return { embedder: model, why: `${spec.name}, installed with vine: search matches meaning` };
+export function chooseEmbedder(name = process.env.VINE_EMBEDDER, opts: { dataDir?: string; env?: NodeJS.ProcessEnv } = {}): EmbedderChoice {
+  const env = opts.env ?? process.env;
+  if (name === undefined || name === "") {
+    const active = activeName(opts.dataDir);
+    if (active && isBuiltIn(active)) return chooseEmbedder(active, opts);
+    const remote = resolveRemote(undefined, { dataDir: opts.dataDir, env });
+    if (remote) return remote;
+    return chooseAuto();
   }
+  if (name === "auto") return chooseAuto();
   if (name === "hash" || name === "hash-256") return { embedder: new HashEmbedder() };
   const spec = MODELS[name] ?? Object.values(MODELS).find((m) => m.name === name);
   if (spec) return { embedder: new ModelEmbedder(spec) };
-  throw new Error(`Unknown embedder '${name}'. Available: auto, hash, ${Object.keys(MODELS).join(", ")}.`);
+  const remote = resolveRemote(name, { dataDir: opts.dataDir, env });
+  if (remote) return remote;
+  const profiles = profileNames(opts.dataDir);
+  throw new Error(
+    `Unknown embedder '${name}'. Available: ${[...BUILT_IN, ...PROVIDERS].join(", ")}` + (profiles.length ? `, or a saved profile: ${profiles.join(", ")}.` : "."),
+  );
 }
 
-/** The embedder named by VINE_EMBEDDER (see chooseEmbedder). `warn` hears why `auto` fell back to the hash. */
-export function makeEmbedder(name = process.env.VINE_EMBEDDER, warn?: (why: string) => void): Embedder {
-  const c = chooseEmbedder(name);
+/** The embedder to use (see chooseEmbedder). `warn` hears why `auto` fell back to the hash. */
+export function makeEmbedder(name = process.env.VINE_EMBEDDER, warn?: (why: string) => void, opts: { dataDir?: string } = {}): Embedder {
+  const c = chooseEmbedder(name, opts);
   if (c.why && c.embedder instanceof HashEmbedder) warn?.(`search embedder: ${c.why}`);
   return c.embedder;
 }
+
+export { isBuiltIn };

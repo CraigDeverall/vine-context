@@ -2,17 +2,17 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { chooseEmbedder, embedderDir, HashEmbedder, makeEmbedder, ModelEmbedder, MODELS, platformPackage, type Embedder } from "../src/core/embed.js";
+import { chooseEmbedder, embedderDir, HashEmbedder, LocalEmbedder, makeEmbedder, ModelEmbedder, MODELS, platformPackage } from "../src/core/embed.js";
 import { Graph } from "../src/core/graph.js";
 import { act, alice, reader, tempDir } from "./helpers.js";
 
 type Row = Record<string, any>;
 
 /** Sorts texts into three topics by keyword, so "ship" lands on "release" without sharing a word. */
-class TopicEmbedder implements Embedder {
+class TopicEmbedder extends LocalEmbedder {
   readonly name = "topic-4";
   readonly dim = 4;
-  embed(text: string): number[] | null {
+  embedText(text: string): number[] | null {
     if (/ship|release/i.test(text)) return [1, 0, 0, 0];
     if (/database|postgres/i.test(text)) return [0, 1, 0, 0];
     return [0, 0, 1, 0];
@@ -34,7 +34,7 @@ describe("embedders", () => {
   it("takes the hash embedder by name, and names the ones it knows", () => {
     expect(makeEmbedder("hash").name).toBe("hash-256");
     expect(chooseEmbedder("hash").why).toBeUndefined();
-    expect(() => makeEmbedder("nope")).toThrow(/Unknown embedder 'nope'. Available: auto, hash, bge-small, minilm\./);
+    expect(() => makeEmbedder("nope")).toThrow(/Unknown embedder 'nope'. Available: auto, hash, bge-small, minilm, openai, ollama\./);
   });
 
   it("by default takes the sentence model when its package is installed, else the hash, and says which", () => {
@@ -124,15 +124,15 @@ const built = (short: string) => {
 
 describe.each(Object.keys(MODELS))("the %s model embedder", (short) => {
   it.skipIf(!built(short))("embeds to unit vectors that rank by meaning", () => {
-    const e = makeEmbedder(short);
+    const e = makeEmbedder(short) as LocalEmbedder;
     expect(e.name).toBe(MODELS[short]!.name);
-    const v = e.embed("The release is scheduled for the first week of December.")!;
+    const v = e.embedText("The release is scheduled for the first week of December.")!;
     expect(v).toHaveLength(e.dim);
     expect(Math.sqrt(v.reduce((s, x) => s + x * x, 0))).toBeCloseTo(1, 4);
-    expect(e.embed("…")).toBeNull();
+    expect(e.embedText("…")).toBeNull();
     const cos = (a: number[], b: number[]) => a.reduce((s, x, i) => s + x * b[i]!, 0);
-    const q = e.embed("When do we ship?")!;
-    expect(cos(q, v)).toBeGreaterThan(cos(q, e.embed("We chose Postgres over MongoDB for the billing service.")!));
+    const q = e.embedText("When do we ship?")!;
+    expect(cos(q, v)).toBeGreaterThan(cos(q, e.embedText("We chose Postgres over MongoDB for the billing service.")!));
     // The recorded name finds the same embedder.
     expect(makeEmbedder(e.name).name).toBe(e.name);
   });
