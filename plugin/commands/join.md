@@ -10,7 +10,7 @@ Join the shared context with this join code: $ARGUMENTS
    offer the contexts in `your_contexts` instead (`use_context` makes one this
    chat's context, no code needed).
 2. I'm let in at once, with my own full copy, and it's added to this chat.
-   Tell me whose context it is, what it's for, my role, and that everyone in it
+   Tell me whose context it is, what it saves, my role, and that everyone in it
    has been told I joined (my name, key fingerprint and agent). Then give me its
    briefing in a few lines: open questions, conflicts, the latest.
 3. Call `model_guide` before writing anything to it.

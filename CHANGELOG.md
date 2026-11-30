@@ -1,5 +1,62 @@
 # Changelog
 
+## 0.2.8 (2026-11-30)
+
+### A new context saves all claims and questions
+
+A new context used to need a description of what it was for, and the agent
+asked for one before it would record anything. Now a new context saves all
+claims and questions from the chat, whatever the subject, and the agent
+records every decision, fact and open question. The other choice is to save
+only claims and questions about a topic.
+
+- The panels' *Create a new context* step and a context's ✎ offer the two
+  choices: *Save all claims and questions* (chosen to begin with) and *Save
+  only claims and questions about the topic*, with a *Topic* field.
+- `use_context` starts a context that saves everything; its `description` is
+  now the topic, and is only needed to limit it. `update_context` takes
+  `save_all` to go back from a topic to everything.
+- `context_info`, the session briefing and `model_guide` tell the agent which
+  it is.
+
+Nothing changes in what members sync: the topic is the context's description,
+and a context with none saves everything. A context that already has a
+description keeps it, as its topic.
+
+### The panel opens in the browser by itself
+
+- The first time an agent starts vine on a machine, the contexts panel opens
+  in the browser once, and the agent is told so it can say what it is.
+- `open_view` opens the view in the browser by itself when the agent can't
+  show views in the chat; `browser` no longer has to be passed. `browser:
+  false` stops it, and `browser: true` still gives only the link.
+- It doesn't open in CI, over SSH or on a Linux machine with no display.
+  `VINE_NO_OPEN=1` turns it off.
+
+### Your agent relays what others add as you work
+
+The news an agent gets from other members said what their changes meant for
+you (a claim replaced, a question answered, a new conflict), but not what was
+simply new. It now also lists each question someone asked and each claim
+someone recorded, questions near the top. The hook beside a prompt tells the
+agent that you haven't seen any of it, so it passes on the important ones:
+new questions first, then the claims that bear on what you're doing.
+
+### `vine setup` prints less, and lines it up
+
+Each step has a heading (*Step 2 of 7: Your agents*) and one line per result,
+starting with a mark: `✓`, `→`, `–`, `!` or `✗`. Long lines wrap under
+themselves. The machine checks list only the ones that need a look, and the
+TURN explanation shows only when there is something to decide. Setup ends
+with a summary, numbered next steps, and the lines for other agents, which
+used to sit in the middle of step 2. Marks and headings are coloured in a
+terminal that takes colour (`NO_COLOR` turns that off).
+
+### The README and guide lead with four steps
+
+Install, restart your agent, start a context, invite someone. What setup does
+is a table of its seven steps.
+
 ## 0.2.7 (2026-11-30)
 
 ### MCP Apps library updated

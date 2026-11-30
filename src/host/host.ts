@@ -738,8 +738,8 @@ export class Host {
 
   async setDescription(text: unknown) {
     this.requireAdmin();
+    // No topic means the context saves all claims and questions.
     const d = cleanDescription(text);
-    if (!d) throw new ToolError("Describe the context in a sentence or two: what goes in it, and what doesn't.");
     await this.member("describe", { description: d });
     return { context: this.o.graph, description: d };
   }
@@ -1067,7 +1067,7 @@ export class Host {
         case "rename":
           return `is now called ${b.name}`;
         case "describe":
-          return `described the context: ${String(b.description ?? "").slice(0, 120)}`;
+          return b.description ? `limited the context to a topic: ${String(b.description).slice(0, 120)}` : "set the context to save all claims and questions";
         case "rekey":
           return "changed the group secret";
       }

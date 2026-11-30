@@ -43,6 +43,7 @@ import { IconButton } from "@squonkstack/ui/icon-button";
 import type { Panel } from "../panel";
 import { Connection, isConnection } from "./Connection";
 import { Presentation } from "@squonkstack/ui/presentation";
+import { RadioGroup } from "@squonkstack/ui/radio";
 import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
@@ -60,7 +61,10 @@ import {
   filtered,
   ids,
   matches,
+  SAVE_ALL,
+  SAVE_TOPIC,
   newContextProblem,
+  savesLabel,
   prompts,
   prop,
   relations,
@@ -345,6 +349,21 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
   const [details, setDetails] = useState<ContextDetails | null>(null);
   const [deleting, setDeleting] = useState<{ name: string; error: string | null } | null>(null);
   const [editing, setEditing] = useState(false);
+  // What a new context, or the one being edited, saves: everything (the default) or only a topic.
+  const [scope, setScope] = useState<"all" | "topic">("all");
+  const saves = (legend?: string) => (
+    <RadioGroup
+      name="saves"
+      legend={legend}
+      aria-label={legend ? undefined : "What it saves"}
+      value={scope}
+      onChange={setScope}
+      options={[
+        { value: "all", label: SAVE_ALL, helperText: "Your agent records every decision, fact and open question from the chat." },
+        { value: "topic", label: SAVE_TOPIC, helperText: "Your agent records only what is about the topic you give." },
+      ]}
+    />
+  );
   /** Whether the view shows the chat's contexts, to turn on and off, instead of a context. */
   const [switching, setSwitching] = useState(false);
   const [renaming, setRenaming] = useState(false);
@@ -627,7 +646,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
               ? severalOn
                 ? c.writes_here
                   ? "Your agent looks things up in this context, and records new items in it unless another context clearly fits better."
-                  : "Your agent looks things up in this context, and records a new item in it only when the item fits its description."
+                  : "Your agent looks things up in this context, and records a new item in it only when the item fits its topic."
                 : "This chat uses this context: your agent looks things up in it and records new claims and questions in it. Turning it off only affects this chat. Your copy stays on this machine."
               : "This chat isn’t using this context. Turn it on to open it here, share it or change its settings."}
           </Meta>
@@ -798,15 +817,16 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
     );
   }
 
-  // A new context: its name and what it's for, together. Only that.
+  // A new context: its name and what it saves, together. Only that.
   if (creating) {
     const close = () => setCreating(null);
     const create = () => {
       const name = (draft.current.name ?? "").trim().toLowerCase().replace(/\s+/g, "-");
-      const description = (draft.current.description ?? "").trim();
-      const problem = newContextProblem(name, description, here);
+      const description = scope === "topic" ? (draft.current.description ?? "").trim() : "";
+      const problem = newContextProblem(name, description, here, scope === "topic");
       if (problem) return setCreating({ error: problem });
       draft.current.name = draft.current.description = "";
+      setScope("all");
       setCreating(null);
       setSwitching(false);
       viewing.current = name;
@@ -817,14 +837,17 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       "A context holds what a group knows, as claims and questions, shared with the people you invite.",
       <VStack gap="lg">
         <Field label="Name" placeholder="e.g. checkout-incident" autoFocus help="Short: lower-case letters, digits and dashes." onInput={(v) => (draft.current.name = v)} onSubmit={create} />
-        <Field
-          label="What is it for?"
-          placeholder="What goes in it, in a sentence or two"
-          rows={3}
-          help="Every member’s agent reads this to decide what belongs there. You can change it later."
-          onInput={(v) => (draft.current.description = v)}
-          onSubmit={create}
-        />
+        {saves("What it saves")}
+        {scope === "topic" && (
+          <Field
+            label="Topic"
+            placeholder="e.g. the checkout slowdown on 10 November"
+            rows={2}
+            help="Every member’s agent reads this to decide what belongs there. You can change it later."
+            onInput={(v) => (draft.current.description = v)}
+            onSubmit={create}
+          />
+        )}
         {creating.error && <Text tone="error">{creating.error}</Text>}
         <Cluster>
           <Button variant="primary" onClick={create}>
@@ -856,8 +879,8 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         null,
         <VStack gap="lg">
           <VStack gap="sm">
-            <SectionTitle>What it’s for</SectionTitle>
-            {description ? <Text>{description}</Text> : <Meta>No description yet, so agents won’t know what belongs here.</Meta>}
+            <SectionTitle>What it saves</SectionTitle>
+            <Text>{savesLabel(description)}</Text>
           </VStack>
           {settings(n, false)}
         </VStack>,
@@ -872,7 +895,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
           ? "This chat has no context yet, so your agent will ask which it’s for. Turn one on, or create one."
           : "A context holds what a group knows, as claims and questions, shared with the people you invite. Create one for this chat, or join one with a code someone sent you."
         : many
-          ? "Your agent reads all of these, and puts each new item in the one whose description fits. ✎ marks where it writes when none clearly does."
+          ? "Your agent reads all of these, and puts each new item in the one whose topic fits. ✎ marks where it writes when none clearly does."
           : "Most chats use one context. Turn another on to use it too: your agent then picks the right one for each item.",
       <VStack gap="md">
         <VStack gap="sm">
@@ -881,6 +904,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
               variant="primary"
               onClick={() => {
                 draft.current.name = draft.current.description = "";
+                setScope("all");
                 setCreating({ error: null });
               }}
             >
@@ -904,7 +928,7 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
                   </Cluster>
                   {onSwitch(n)}
                 </Split>
-                {c && <Meta>{c.description ?? "No description yet"}</Meta>}
+                {c && <Meta>{savesLabel(c.description)}</Meta>}
                 <Split wrap>
                   <Cluster>
                     <Button onClick={() => void (c ? settingsTab(n) : manage(n))}>Settings</Button>
@@ -979,25 +1003,32 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
       </Button>
     );
 
-  // Editing the description: only that.
-  if (editing)
+  // Editing what the context saves: only that.
+  if (editing) {
+    const save = (topic: string) => {
+      setEditing(false);
+      if (scope === "all") {
+        if (a.description) void act("update_context", { save_all: true, ...ctx }, "Saved. It now saves all claims and questions. Every member’s agent sees it.");
+      } else if (topic.trim() && topic.trim() !== a.description) void act("update_context", { purpose: topic.trim(), ...ctx }, "Saved. Every member’s agent sees it.");
+    };
     return modal(
-      `Describe ${a.context}`,
-      "What goes in it, and what doesn’t. It syncs to every member, and their agents use it to decide what belongs here.",
-      <Field
-        label={`What is '${a.context}' for?`}
-        value={a.description ?? ""}
-        placeholder="What goes in it, in a sentence or two"
-        rows={3}
-        submit="Save"
-        autoFocus
-        onSubmit={(v) => {
-          setEditing(false);
-          if (v.trim() && v.trim() !== a.description) void act("update_context", { purpose: v.trim(), ...ctx }, "Saved. Every member’s agent sees it.");
-        }}
-      />,
+      `What ${a.context} saves`,
+      "It syncs to every member, and their agents use it to decide what belongs here.",
+      <VStack gap="lg">
+        {saves()}
+        {scope === "topic" ? (
+          <Field label="Topic" value={a.description ?? ""} placeholder="e.g. the checkout slowdown on 10 November" rows={2} submit="Save" autoFocus onSubmit={save} />
+        ) : (
+          <Cluster>
+            <Button variant="primary" onClick={() => save("")}>
+              Save
+            </Button>
+          </Cluster>
+        )}
+      </VStack>,
       { label: "Cancel", onClick: () => setEditing(false) },
     );
+  }
 
   // Changing your name: only that.
   if (renaming)
@@ -1345,8 +1376,17 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
         </Cluster>
       )}
       <Split align="start">
-        {a.description ? <Text>{a.description}</Text> : <Meta>No description yet{admin ? "" : ": an admin can add one"}, so agents won’t know what belongs here.</Meta>}
-        {admin && <IconButton icon={<EditIcon />} label="Edit description" onClick={() => setEditing(true)} />}
+        <Text>{savesLabel(a.description)}</Text>
+        {admin && (
+          <IconButton
+            icon={<EditIcon />}
+            label="Change what it saves"
+            onClick={() => {
+              setScope(a.description ? "topic" : "all");
+              setEditing(true);
+            }}
+          />
+        )}
       </Split>
       <Cluster gap="xs">
         <Badge
@@ -1464,16 +1504,6 @@ function ContextsPanel({ b, open, start }: { b: Bridge; open?: (p: Panel) => voi
           undefined,
           `❓ ${t.open.length} open question${t.open.length === 1 ? "" : "s"}${waiting.length ? `, ${waiting.length} with replies` : ""}.`,
           <Button onClick={() => setTab("questions", { text: "", questions: "open" })}>See</Button>,
-        ),
-      admin &&
-        !a.description &&
-        need(
-          "describe",
-          "accent",
-          "This context has no description, so agents can’t tell what belongs in it.",
-          <Button variant="primary" onClick={() => setEditing(true)}>
-            Describe
-          </Button>,
         ),
       admin &&
         members.length === 1 &&

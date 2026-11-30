@@ -38,16 +38,21 @@ On any platform with Node 20 or later, including Windows, run setup straight fro
 npx vine-context setup
 ```
 
-Setup goes through eight steps, and says what it found at each one:
+Setup goes through seven steps. Under each heading (*Step 2 of 7: Your agents*) it prints one line per result, starting with a mark: `✓` already fine or set up now, `→` would be done (a dry run), `–` skipped, `!` worth a look, `✗` failed. It explains a step only where there is something to decide or fix, and prints every command before running it.
 
 1. **The `vine` command.** Installs it globally with npm if it's missing or older (the plugin runs it). After the installer it is already there, so this step only confirms it.
-2. **Your agents.** Finds Claude Code and Codex, and installs the plugin for each one that doesn't have it, printing the exact commands before running them. For any other agent it prints the command to give it and the entry most take in their MCP settings ([other MCP agents](#other-mcp-agents)).
+2. **Your agents.** Finds Claude Code and Codex, and installs the plugin for each one that doesn't have it.
 3. **Your name.** Confirms the name others see (your git name, by default).
-4. **This machine.** Runs the `vine doctor` checks.
+4. **This machine.** Runs the `vine doctor` checks, and lists only the ones that need a look.
 5. **Your network.** Decides, without asking, whether it looks like it needs TURN (see [Do I need a TURN server?](#do-i-need-a-turn-server)).
-6. **TURN.** Offers *Set up Cloudflare TURN* (the default when the network needs it), *my own TURN server*, or *skip*.
-7. **Autostart.** On macOS, offers to run `vine up` at login, so contexts sync after a reboot.
-8. **Next.** Suggests `vine demo`, or what to tell your agent.
+6. **A TURN server.** Offers *Set up Cloudflare TURN* (the default when the network needs it), *my own TURN server*, or *skip*.
+7. **Syncing after a restart.** On macOS, offers to run `vine up` at login, so contexts sync after a restart.
+
+It ends with three sections:
+
+- **Summary:** how many steps were already fine, set up, skipped or failed, with the ones that need attention repeated.
+- **What to do next:** restart your agent, start a context, invite someone.
+- **Using another agent:** the entry to paste into the MCP settings of any agent other than Claude Code and Codex, with the full path to `vine` ([other MCP agents](#other-mcp-agents)).
 
 Run it again at any time: each step checks what's there first, and only fixes what's missing or broken.
 
@@ -193,7 +198,9 @@ There are four views: the contexts panel, the graph explorer, a receipt (with *U
 |---|---|
 | Claude (Claude Code desktop and Claude desktop) | In the chat. The contexts panel can stay open beside it, and a receipt's *Explore graph* and *Open context* buttons open those panels |
 | Codex app (in the ChatGPT desktop app) | In the chat, with a button to expand to full screen |
-| Codex CLI and other terminal agents | None in the terminal. Ask for the *browser view*: the same views on 127.0.0.1, behind a one-time token |
+| Claude Code and Codex in a terminal, and other agents that can't show views | In your browser. Ask to see the context or the explorer and a tab opens by itself: the same views on 127.0.0.1, behind a one-time token |
+
+**The panel opens once by itself.** The first time an agent starts Vine on a machine, the contexts panel opens in your browser, so you can see what Vine keeps. After that it opens only when you ask. The page works on that machine only, and while that agent session runs. It doesn't open in CI, over SSH, or on a Linux machine with no display. `VINE_NO_OPEN=1` stops Vine opening a browser at all; your agent then gives you the link when you ask for it.
 
 ## Share a context
 
@@ -221,12 +228,13 @@ Each code is for one person's machine.
 
 A chat usually uses one context, and keeps it when you reopen the chat. The choice is remembered on your machine under the chat's id (Claude Code's session id, or `VINE_CHAT`), with nothing written into your project.
 
-- *"Use the incident-42 context"* (`use_context`) sets or switches it. A new name starts a new context, and the agent asks what it's for. That description can be changed later (`update_context`, or ✎ in the panel).
-- *"Also use the infra context"* (`use_context` with mode `add`) adds another, and mode `remove` takes one out. With several, reads search them all, and the agent puts each write in the one whose description fits.
-- There is no default. A new chat has no context until you choose, so the agent asks before its first write.
+- *"Use the incident-42 context"* (`use_context`) sets or switches it. A new name starts a new context.
+- **A new context saves all claims and questions.** Your agent records every decision, fact and open question from the chat, whatever the subject. The other choice is to save only claims and questions about a topic: *"start a context called incident-42, only for the checkout slowdown"*. Either can be changed later: *"keep this context to the checkout slowdown"*, or *"save everything in this context"* (`update_context`, or ✎ in the panel, where the two choices are *Save all claims and questions* and *Save only claims and questions about the topic*, with a *Topic* field). The topic syncs to every member, so their agents follow it too.
+- *"Also use the infra context"* (`use_context` with mode `add`) adds another, and mode `remove` takes one out. With several, reads search them all, and the agent puts each write in the one whose topic fits.
+- No context is chosen for you. A new chat has no context until you choose, so the agent asks before its first write.
 - Pin contexts to a folder (`link_folder`; the 📌 on each context in the panel): new chats started in that folder, or below it, start with the pinned ones. That is kept on your machine too.
 - *"Delete the old-draft context"* (`delete_context`) deletes this machine's copy for good, after you confirm it by name; other members keep theirs. In the panel it's under a context's **Settings**.
-- *"Rename the incident-42 context to checkout-slowdown"* (`update_context` with `rename_to`) changes this machine's name for it; other members keep their own name for it. A context's **Settings** in the panel (the same whether it's on for the chat or not) changes its name and description, invites people and takes it offline.
+- *"Rename the incident-42 context to checkout-slowdown"* (`update_context` with `rename_to`) changes this machine's name for it; other members keep their own name for it. A context's **Settings** in the panel (the same whether it's on for the chat or not) changes its name and what it saves, invites people and takes it offline.
 
 ## Questions have threads
 
@@ -239,7 +247,10 @@ When changes from others arrive, live or after you were offline, your agent is t
 - your claim was **replaced**, or your question **answered** or **replied to**;
 - a **new conflict**: a claim contradicts another, yours first;
 - **unsettled**: two current claims replace the same claim;
-- a **possible overlap**: a new claim close to an existing one by someone else, with no link between them, for the agent to look at.
+- a **possible overlap**: a new claim close to an existing one by someone else, with no link between them, for the agent to look at;
+- what is simply **new**: a question someone asked, and a claim someone recorded.
+
+You don't have to ask for it. In Claude Code and Codex the hook passes this to your agent beside your next prompt, and tells it you haven't seen any of it, so it relays the ones that matter as you work: new questions first, because someone is waiting on an answer, then the claims that bear on what you're doing. Other agents get the same news in front of their next vine tool result.
 
 Nothing is linked automatically. The agent records `SUPPORTS`, `CONTRADICTS` or `REPLACES` with you.
 
@@ -288,14 +299,14 @@ In Claude Code the plugin adds to Claude Code's own interface:
 
 | Tab | What it shows |
 |---|---|
-| **Overview** | What needs you (conflicts, replies to your questions, open questions, a missing description, being offline), what others' changes meant for you, and recent activity. *Catch me up* and *Save what this chat learned* ask your agent to do just that |
+| **Overview** | What needs you (conflicts, replies to your questions, open questions, being offline), what others' changes meant for you, and recent activity. *Catch me up* and *Save what this chat learned* ask your agent to do just that |
 | **Questions** | Open, answered or yours, each with its thread. *Answer* hands your answer to your agent to record as a claim, and *Ask my agent to look into it* sets it to work |
 | **Claims** | Current, yours, in conflict, or history. A conflict shows both sides with *Keep this one*, and *Neither: replace both* to record a new claim in place of the two. A claim opens with everything linked to it, and *Correct it* records a claim that replaces it |
 | **People** | Who is in, what each has recorded and when they were last active; roles and *Remove* for admins; the join codes still waiting, with *Copy* and *Cancel*; *Invite someone*; *Go offline* and *Go online* |
 
 Both lists filter by words, a person or an id.
 
-*⇄ Contexts*, or the context's name in the band, opens the chat's contexts: each one's switch turns it on or off for the chat, and its 📌 pins it to the chat's folder. *+ Create new context* asks for a name and what it's for. A context's **Details** show its description, your role, who made it, what it holds, whether it's syncing and where it's stored, with *Share* (a join code), *Go offline* or *Go online*, and *Delete from this machine*, which asks you to type its name first.
+*⇄ Contexts*, or the context's name in the band, opens the chat's contexts: each one's switch turns it on or off for the chat, and its 📌 pins it to the chat's folder. *+ Create new context* asks for a name and what it saves: *Save all claims and questions* (the default), or *Save only claims and questions about the topic* with a *Topic*. A context's **Details** show what it saves, your role, who made it, what it holds, whether it's syncing and where it's stored, with *Share* (a join code), *Go offline* or *Go online*, and *Delete from this machine*, which asks you to type its name first.
 
 The panel never writes a claim or question itself: your agent does, from what you tell it. Its source is [`plugin/hooks/register.tsx`](../plugin/hooks/register.tsx), and `claude plugin test plugin` runs its tests.
 
@@ -337,6 +348,7 @@ Everything works without settings. These change the defaults, and `vine --help` 
 | `VINE_USER` | Your name in contexts | The name you saved (`update_context`, or `vine setup`), else git's `user.name`, else your computer account's full name, else a made-up one |
 | `VINE_DATA_DIR` | Where contexts live | `~/.local/share/vine-context` |
 | `VINE_CONTEXT` | The context a new chat starts with when its folder has none linked | None: the agent asks |
+| `VINE_NO_OPEN` | `1`: vine never opens a browser tab by itself (the panel on a machine's first chat, or a view your agent can't show) | Off: it opens one where there is a screen |
 | `VINE_CHAT` | The chat's id, used to remember its context | Claude Code's or Codex's session id |
 | `VINE_EMBEDDER` | How search turns text into vectors: `auto`, `hash` (words only) or `bge-small` | `auto`: `bge-small` when its package runs here, else `hash` |
 | `VINE_AUTO_SHARE` | `off`: new contexts don't sync until you share them | On |

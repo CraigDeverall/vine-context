@@ -16,7 +16,7 @@ needed again.
 2. They are let in at once and get their own full copy, kept in step with the
    other members whenever they're online (it works offline too). It's added to
    this chat (writes go to it), and the chat keeps it when reopened.
-3. Tell them whose context it is, what it's for (its description), their
+3. Tell them whose context it is, what it saves (everything, or only its topic), their
    role, and that everyone in it has been told they joined (their name, key
    fingerprint and agent). Then give them the **briefing** from the result in a
    few lines: what it holds, the open questions, the conflicts, the latest.

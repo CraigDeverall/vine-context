@@ -6,21 +6,29 @@
 
 **Vine Context – P2P Shared Context Graphs.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
 
-**Set it up.** You need an AI agent that can start a local MCP server: Claude Code, Codex, Cursor, VS Code with Copilot, Gemini CLI and others ([which agents](#which-agents-it-works-with)). On macOS or Linux you need nothing else, because the installer brings its own Node:
+## Quick start
+
+You need an AI agent that can start a local MCP server, such as Claude Code, Codex, Cursor, VS Code with Copilot or Gemini CLI ([which agents](#which-agents-it-works-with)).
+
+**1. Install.** On macOS or Linux, run the installer. It needs nothing else, because it brings its own Node:
 
 ```bash
 curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
-With Node 20 or later, on any platform including Windows:
+On Windows, or anywhere with Node 20 or later:
 
 ```bash
 npx vine-context setup
 ```
 
-Either command installs the `vine` command, adds the plugin to Claude Code and Codex, prints the lines to paste for any other agent, checks the machine and its network, and repairs it if you run it again. `--dry-run` shows what it would do without changing anything.
+Both run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.
 
-**Then start a group.** Tell your agent *"start a context called team-dinner"*, then *"invite [their name]"*. They paste the code into their own agent, and from then on what either of you records reaches the other: [Start a group](#start-a-group).
+**2. Restart your agent.** Claude Code and Codex now have the plugin. For any other agent, setup prints the lines to paste into its MCP settings. The first time your agent starts Vine, its panel opens in your browser, so you can see what it keeps.
+
+**3. Start a context.** Tell your agent *"start a context called team-dinner"*. It saves all claims and questions from the chat, unless you ask for it to be kept to one topic.
+
+**4. Invite someone.** Tell your agent *"invite [their name]"* and send them the line it gives you. They paste it into their own agent, and from then on what either of you records reaches the other: [Start a group](#start-a-group).
 
 **Or look first, with no agent.** This replays an example between four members in one process and shows it in your browser. It touches nothing of yours. With Node 20 or later it needs nothing installed; after the installer, it is `vine demo`: [more](#look-first-with-no-agent).
 
@@ -34,7 +42,7 @@ npx vine-context demo
 
 | If you want to… | Go to |
 |---|---|
-| Install it | [Set it up](#set-it-up) |
+| Install it | [Quick start](#quick-start), then [Set it up](#set-it-up) |
 | Try it with other people | [Start a group](#start-a-group) |
 | See an example before setting anything up | [Look first, with no agent](#look-first-with-no-agent) |
 | See what Relate does here | [How it uses Relate](#how-it-uses-relate), then [docs/RELATE.md](docs/RELATE.md) |
@@ -101,7 +109,7 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 ## Set it up
 
-**You need** an AI agent that can start a local MCP server. There are two ways to install, and both end in the same `vine setup`.
+You need an AI agent that can start a local MCP server. There are two ways to install, and both run the same `vine setup`.
 
 **Without Node (macOS and Linux, arm64 and x64).** The installer downloads a bundle that carries its own Node, so the machine needs neither Node nor npm:
 
@@ -119,15 +127,37 @@ npx vine-context setup
 
 git is needed only if you clone the repo. Tested on macOS arm64 and, in CI, on Linux x64, macOS and Windows x64. The native parts (Relate and node-datachannel) ship prebuilt binaries, so there is nothing to compile.
 
-Setup says what it found at each step, and prints every command before it runs it:
+### What setup does
 
-1. installs the `vine` command, if the installer hasn't already;
-2. adds the plugin to Claude Code and Codex, if it finds them, and prints the lines to paste for any other agent;
-3. confirms the name others will see;
-4. checks the machine and its network, and sets up a TURN server only if the network looks like it needs one;
-5. on macOS, offers to keep your contexts syncing after a restart.
+Setup has seven steps. Each one checks what is already there and only fixes what is missing, and every command is printed before it runs.
 
-Run it again at any time: it only fixes what is missing or broken. `--dry-run` shows what it would do without changing anything. Then restart your agent, so it loads the plugin.
+| Step | What it does |
+|---|---|
+| 1. The `vine` command | Installs it, if the installer hasn't already |
+| 2. Your agents | Adds the plugin to Claude Code and Codex, if it finds them |
+| 3. Your name | Confirms the name other members will see |
+| 4. This machine | Runs the `vine doctor` checks, and lists only the ones that need a look |
+| 5. Your network | Checks whether machines can connect to yours directly |
+| 6. A TURN server | Offers to set one up, only if the network looks like it needs one |
+| 7. Syncing after a restart | On macOS, offers to keep your contexts syncing after you log in |
+
+It ends with three things: a summary of how the steps went, what to do next, and the lines to paste into any agent other than Claude Code and Codex.
+
+Each result starts with a mark:
+
+| Mark | Meaning |
+|---|---|
+| `✓` | Already fine, or set up just now |
+| `→` | Would be done (with `--dry-run`) |
+| `–` | Skipped |
+| `!` | Works, but worth a look |
+| `✗` | Failed: the line says what to do |
+
+Then restart your agent, so it loads the plugin.
+
+- **To repair or update a setup,** run it again.
+- **To see what it would do without changing anything,** add `--dry-run`.
+- **To take every default without being asked,** add `--yes`.
 
 <details><summary>By hand</summary>
 
@@ -173,7 +203,7 @@ Vine is tested with Claude Code and Codex. The lines for the others follow each 
 
 Vine is for a group, so it shows best with two or more people, each on their own machine with their own agent. Everyone [sets it up](#set-it-up) first. Then:
 
-1. **One person starts a context.** *"Start a context called team-dinner, for planning Friday's dinner."*
+1. **One person starts a context.** *"Start a context called team-dinner."* It saves all claims and questions from the chat. To keep it to one subject, say so: *"Start a context called team-dinner, only for planning Friday's dinner."*
 2. **They invite each person.** *"Invite [their name] to this context."* The agent gives a line to send to that person privately: `/vine-context:join vine1_…`. A code is for one person, so ask for one each.
 3. **Each person joins.** They paste the line into their own agent while the inviter's machine is online. (In an agent without the plugin, *"join this context: vine1_…"* does the same.) They get a full copy of the graph, and a briefing on what it holds. Everyone in the context is told who joined.
 4. **Everyone uses it.** Whatever anyone records reaches the others the next time their machines are online together.
@@ -187,7 +217,7 @@ Things to try together:
 | Change your mind | *"Replace my claim about the venue: it holds 30."* Then: *"What did we believe ten minutes ago?"* |
 | Ask, and answer | *"Ask who is booking the venue."* Someone else: *"Answer that: I'm booking it."* Then: *"What questions are still open?"* |
 | Work offline | Turn your Wi-Fi off, record something, and turn it back on. It reaches the others then |
-| See the graph | *"Open the graph explorer."* |
+| See the graph | *"Open the graph explorer."* It shows in the chat, or in your browser if your agent can't show it |
 
 Any subject works where people know different things and may disagree: where to hold a team dinner, which library to pick, what goes into a release, why something broke.
 
@@ -254,7 +284,7 @@ Both can be rerun (`npm run bench:churn`, `npm run bench:recall`). [docs/MEASURE
 - **A write is a signed change.** It is checked, applied locally, held for 10 seconds so *Undo* can truly remove it, then signed with the author's key and sent.
 - **Machines swap what each is missing** over WebRTC. Changes are forwarded, so members who are never online together still get each other's writes.
 - **Agents are told what a sync means for their person:** your claim was replaced, your question was answered, a new conflict appeared.
-- **Agents are told without asking.** In Claude Code and Codex the plugin's hooks run `vine hook`: at the start of a session it tells the agent what the chat's context is for, and beside each prompt it passes on what other members' changes meant and a one-line reminder of where the chat records. Set `VINE_HOOKS=quiet` to drop the reminder, or `off` for none of it. Codex asks you to trust the hooks once (`/hooks`). Other agents get the same news in front of their next vine tool result.
+- **Agents are told without asking.** In Claude Code and Codex the plugin's hooks run `vine hook`: at the start of a session it tells the agent what the chat's context is for, and beside each prompt it passes on what other members' changes meant, with their new questions and claims, so the agent can relay the important ones to you as you work, and a one-line reminder of where the chat records. Set `VINE_HOOKS=quiet` to drop the reminder, or `off` for none of it. Codex asks you to trust the hooks once (`/hooks`). Other agents get the same news in front of their next vine tool result.
 
 The full account is in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md), and the design reasoning in [docs/REPLICATION.md](docs/REPLICATION.md).
 

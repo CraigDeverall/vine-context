@@ -20,7 +20,7 @@
 
 import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, renameSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { McpServer, type RegisteredTool } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
@@ -42,6 +42,7 @@ import { joinWithCode } from "../p2p/join.js";
 import { parseCode } from "../p2p/link.js";
 import type { GraphDescription } from "../p2p/protocol.js";
 import type { SignalFactory } from "../p2p/signal.js";
+import { savesLine, savesShort } from "../core/scope.js";
 import { registerViews, uiMeta } from "./apps.js";
 import { chatLink, folderLink, forgetContext, localContexts, renameInLinks, resolveRef, setChatLink, setFolderLink, type Link, type Ref } from "./links.js";
 
@@ -77,6 +78,22 @@ function joinNotice(p: Record<string, any>, where: string): string {
   return `News: ${p.name} joined ${where} as ${p.role}${via}${by}, at ${p.joined_at}. Key fingerprint ${p.fingerprint}; ${agent}${extra ? ` (${extra})` : ""}.`;
 }
 
+/** The MCP Apps extension a client names in its capabilities when it can show views in the chat. */
+const UI_EXTENSION = "io.modelcontextprotocol/ui";
+/** The file in the data folder that says the views were opened in the browser once, on this machine's first chat. */
+const FIRST_VIEW_MARK = "first-view-opened";
+
+/** Whether there is a person at a screen to open a browser tab for: not in CI, over SSH, or on a Linux machine with no display. */
+function atAScreen(env: NodeJS.ProcessEnv = process.env): boolean {
+  if (env.VINE_NO_OPEN || env.CI || env.SSH_CONNECTION || env.SSH_TTY) return false;
+  return process.platform !== "linux" || Boolean(env.DISPLAY || env.WAYLAND_DISPLAY);
+}
+
+/** The browser page's link, opened on one of its views. The token stays in the fragment. */
+function viewUrl(url: string, view: OpenView): string {
+  return view === "explorer" ? url.replace("/#", "/?view=explorer#") : url;
+}
+
 /** Opens a URL in the default browser; false where that isn't possible or is turned off. */
 function openInBrowser(url: string): boolean {
   if (process.env.VINE_NO_OPEN) return false;
@@ -106,8 +123,12 @@ interface SessionOptions {
   chat?: string;
   /** The folder the chat started in: contexts linked to it (or a parent) are where a new chat starts. */
   cwd?: string;
-  /** Starts (once) the localhost page that shows the views, and returns its link: open_view with `browser`. */
+  /** Starts (once) the localhost page that shows the views, and returns its link: open_view shows it where the agent can't show views itself. */
   browserView?: () => Promise<string>;
+  /** Opens that page in the browser once per machine, when the first agent connects: `vine mcp` sets it. */
+  firstRunView?: boolean;
+  /** Opens a link in the person's browser (tests stand in for it); false if it couldn't. */
+  openUrl?: (url: string) => boolean;
   log?(msg: string): void;
 }
 
@@ -170,10 +191,10 @@ export class Session {
         // Some agents read only the start of this (Codex: the first 512 characters), so that much stands alone.
         instructions:
           "Vine Context holds shared contexts: what a group knows, as dated claims and open questions, synced peer to peer between its members' agents. " +
-          "Use it during ordinary work, not only when asked: when this chat reaches a decision, establishes a fact or leaves a question open that fits its context's purpose, record it (add_claim, ask_question; search first), " +
-          "and look there (search, open_questions) before answering what the group may already know. context_info says which context this chat uses and what it is for. " +
+          "Use it during ordinary work, not only when asked: when this chat reaches a decision, establishes a fact or leaves a question open, record it (add_claim, ask_question; search first), " +
+          "and look there (search, open_questions) before answering what the group may already know. A context saves them all unless it has a topic: context_info says what this chat's context saves. " +
           "Every member keeps a full copy, so it works offline. A chat usually uses one context; use_context switches it (or, with `mode`, adds or drops one), and the chat keeps them when reopened. " +
-          "find_context searches this machine's contexts by what they are for: use it to pick one, and before starting a new one. " +
+          "find_context searches this machine's contexts by name and topic: use it to pick one, and before starting a new one. " +
           "Call model_guide once before you first write, and follow it. " +
           "To invite someone, use share_context: it makes a join code for one person. To join someone else's context, call join_context with the vine1_ code they sent.",
       },
@@ -195,7 +216,7 @@ export class Session {
               type: "text",
               text:
                 `Join the shared context with this join code: ${code}\n\n` +
-                "Call join_context with the code exactly as given. When I'm in, tell me whose context it is, what it's for, my role, that I now have my own full copy, and that everyone in it has been told I joined (with my name and key fingerprint). " +
+                "Call join_context with the code exactly as given. When I'm in, tell me whose context it is, what it saves, my role, that I now have my own full copy, and that everyone in it has been told I joined (with my name and key fingerprint). " +
                 "Then give me the short briefing it returns (open questions, conflicts, latest), and call model_guide before writing. If the person who made the code isn't online, tell me to try again later. If the code was already used on another machine, expired or was cancelled, tell me to ask for a new one (and, if it was already used and not by me, to warn them it may have leaked).",
             },
           },
@@ -204,6 +225,39 @@ export class Session {
     );
     this.registerSessionTools();
     this.registerAppTools();
+    if (o.firstRunView && o.browserView) this.server.server.oninitialized = () => void this.firstView().catch(() => undefined);
+  }
+
+  /** Whether the agent said it can show views in the chat (the MCP Apps extension). */
+  private showsViews(): boolean {
+    const caps = this.server.server.getClientCapabilities() as { extensions?: Record<string, unknown> } | undefined;
+    return Boolean(caps?.extensions?.[UI_EXTENSION]);
+  }
+
+  /** Opens the browser page on a view. Undefined when this session has no page, or no tab could be opened. */
+  private async openBrowser(view: OpenView): Promise<{ url: string; note: string } | undefined> {
+    if (!this.o.browserView) return undefined;
+    const url = viewUrl(await this.o.browserView(), view);
+    if (!(this.o.openUrl ?? openInBrowser)(url)) return undefined;
+    return { url, note: "Opened in the person's default browser. Don't share the link: it acts as them. It works only on this machine and while this session runs." };
+  }
+
+  /**
+   * The first time an agent connects on this machine, the contexts panel opens
+   * in the browser, so the person sees what vine keeps without asking for it.
+   * Once only: a marker in the data folder says it was done.
+   */
+  private async firstView(): Promise<void> {
+    const mark = join(this.dataDir, FIRST_VIEW_MARK);
+    if (existsSync(mark) || (!this.o.openUrl && !atAScreen())) return;
+    const opened = await this.openBrowser("contexts");
+    if (!opened) return;
+    mkdirSync(this.dataDir, { recursive: true });
+    writeFileSync(mark, `${new Date().toISOString()}\n`);
+    this.news.push(
+      `News: this is the first chat to use Vine Context on this machine, so its panel was opened in the person's browser (${opened.url}). ` +
+        "Tell them: it shows this chat's contexts, their claims, questions and people, it works while this session runs, and asking to see the context opens it again.",
+    );
   }
 
   private get dataDir(): string {
@@ -373,7 +427,7 @@ export class Session {
     return (
       "This chat has no context yet, and there's no default. Ask the person which context this chat is for" +
       (mine.length ? ` (on this machine: ${mine.map((n) => `'${n}'`).join(", ")}), then use_context it.` : ", then start one with use_context.") +
-      " use_context with a new name starts one (ask what it's for); join_context joins someone else's with their code. The chat keeps its context when reopened."
+      " use_context with a new name starts one, which saves all claims and questions unless the person wants it kept to a topic; join_context joins someone else's with their code. The chat keeps its context when reopened."
     );
   }
 
@@ -406,7 +460,7 @@ export class Session {
 
   /** The chat's contexts, for tool descriptions: name, what it's for, and the write context. */
   private contextsLine(): string {
-    const parts = [...this.contexts.values()].map((c) => `'${c.name}'${c.name === this.writeTo ? " (writes go here by default)" : ""}: ${c.d.description ?? "no description yet"}`);
+    const parts = [...this.contexts.values()].map((c) => `'${c.name}'${c.name === this.writeTo ? " (writes go here by default)" : ""}: ${savesShort(c.d.description)}`);
     return ` This chat's contexts: ${parts.join("; ")}.`;
   }
 
@@ -515,7 +569,7 @@ export class Session {
       const routing = !many
         ? ""
         : tool.kind === "write"
-          ? ` Goes to the context named in \`context\`, else '${this.writeTo}'. Pick the context whose description fits; if none clearly does, ask the person.${this.contextsLine()}`
+          ? ` Goes to the context named in \`context\`, else '${this.writeTo}'. Pick the context whose topic fits, else one that saves everything; if none clearly does, ask the person.${this.contextsLine()}`
           : ` Without \`context\`, it runs on each of this chat's contexts and every result says which one it came from.${this.contextsLine()}`;
       const { description, shape } = this.modelTool(tool);
       const registered = this.server.registerTool(
@@ -612,7 +666,7 @@ export class Session {
   private withNews(out: Content): Content {
     const lines = [...this.news.splice(0), ...this.freshDigests()];
     if (!lines.length) return out;
-    out.content.unshift({ type: "text", text: `${lines.join("\n")}\nTell the person this, briefly.` });
+    out.content.unshift({ type: "text", text: `${lines.join("\n")}\nTell the person this, briefly: new questions first, then what bears on their work.` });
     return out;
   }
 
@@ -860,7 +914,7 @@ export class Session {
       {
         title: "Context info",
         description:
-          "This chat's context: what it's for, your role, how much it holds, who is in it and online, and the sharing state; also the other contexts on this machine (your_contexts). " +
+          "This chat's context: what it saves (everything, or only a topic: `description`), your role, how much it holds, who is in it and online, and the sharing state; also the other contexts on this machine (your_contexts). " +
           "With `details`, a summary of any one context on this machine instead: id, who made it, members, items, whether it's syncing, where it's stored.",
         inputSchema: {
           context: contextArg.describe("One of this chat's contexts (default: where writes go); with details, any on this machine"),
@@ -888,6 +942,7 @@ export class Session {
             context: c.name,
             id: c.d.graph_id ?? null,
             description: c.d.description ?? null,
+            saves: savesLine(c.d.description),
             role: c.d.member === false ? null : c.d.you.role,
             ...(await this.request<Record<string, unknown>>("info", undefined, c.name)),
             contexts: this.list(),
@@ -896,7 +951,7 @@ export class Session {
             folder: this.folderState(),
             started_from: this.origin,
             next: this.many
-              ? "Reads search every context in this chat; put each write in the one whose description fits (the `context` argument), else it goes to write_to."
+              ? "Reads search every context in this chat; put each write in the one whose topic fits (the `context` argument), else it goes to write_to."
               : "use_context switches this chat to another context, or with mode 'add' adds one alongside (the chat keeps them when reopened).",
           };
         })({});
@@ -927,7 +982,7 @@ export class Session {
           searched: names.length,
           next: found.length
             ? "Scores rank, they don't judge: read the descriptions. use_context switches this chat to one, or with mode 'add' adds it alongside; if none fits, ask the person before starting a new one."
-            : "No context here matches. If the person wants one for this, ask what it's for and start it with use_context and a description.",
+            : "No context here matches. If the person wants one for this, start it with use_context: it saves all claims and questions unless they want it kept to a topic (`description`).",
         };
       }),
     );
@@ -945,8 +1000,8 @@ export class Session {
         return (
           first.d.guide +
           (this.many
-            ? `\n\n## Several contexts\n\nThis chat uses ${this.contexts.size} contexts.${this.contextsLine()} Reads search all of them. Put each write in the context whose description fits (the \`context\` argument); if none clearly fits, ask the person. Links (supports, answers, replies) stay inside one context.`
-            : "")
+            ? `\n\n## Several contexts\n\nThis chat uses ${this.contexts.size} contexts.${this.contextsLine()} Reads search all of them. Put each write in the context whose topic fits (the \`context\` argument), else one that saves everything; if none clearly fits, ask the person. Links (supports, answers, replies) stay inside one context.`
+            : `\n\n## What this context saves\n\n${savesLine(first.d.description)}`)
         );
       }),
     );
@@ -954,20 +1009,22 @@ export class Session {
     this.server.registerTool(
       "update_context",
       {
-        title: "Change a context's purpose or name, or your name",
+        title: "Change what a context saves or its name, or your name",
         description:
-          "Change what a context is for (`purpose`; admins only; every member's agent sees it), this machine's own name for it (`rename_to`; other members keep theirs), " +
+          "Change what a context saves (admins only; every member's agent sees it): `purpose` limits it to a topic, and `save_all` goes back to saving all claims and questions. Also this machine's own name for it (`rename_to`; other members keep theirs), " +
           "or the name others see for you in every context on this machine (`my_name`). Ask the person for each; don't invent them.",
         inputSchema: {
-          purpose: z.string().min(1).max(500).optional().describe("A sentence or two: what goes in it and what doesn't"),
+          purpose: z.string().min(1).max(500).optional().describe("The topic, in a sentence or two: it then saves only claims and questions about it"),
+          save_all: z.boolean().optional().describe("Save all claims and questions (the default for a new context): clears the topic"),
           rename_to: contextArg.describe("Lower-case letters, digits and dashes"),
           my_name: z.string().min(1).max(40).optional().describe("Letters, digits, spaces, dots, dashes or underscores"),
           context: anyHere,
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
       },
-      wrap(async (a: { purpose?: string; rename_to?: string; my_name?: string; context?: string }) => {
-        if (!a.purpose && !a.rename_to && !a.my_name) throw new Error("Nothing to change: give `purpose`, `rename_to` or `my_name`.");
+      wrap(async (a: { purpose?: string; save_all?: boolean; rename_to?: string; my_name?: string; context?: string }) => {
+        if (!a.purpose && !a.save_all && !a.rename_to && !a.my_name) throw new Error("Nothing to change: give `purpose`, `save_all`, `rename_to` or `my_name`.");
+        if (a.purpose && a.save_all) throw new Error("Give `purpose` (a topic) or `save_all`, not both.");
         if (a.my_name && process.env.VINE_USER) throw new Error(`Your name is set by VINE_USER ('${process.env.VINE_USER}') in this agent's configuration; change it there.`);
         const out: Record<string, unknown> = {};
         if (a.my_name) {
@@ -975,11 +1032,12 @@ export class Session {
           for (const c of this.contexts.values()) await this.request("rename", { name: n }, c.name);
           out.my_name = { name: n, fingerprint: fingerprint(this.o.identity().publicKey), note: "This chat's contexts have it now; your other contexts take it when their hosts next start." };
         }
-        if (a.purpose) {
-          if (a.context && !this.contexts.has(a.context)) out.purpose = await this.onContext(a.context, (h) => h.request("describe_context", { description: a.purpose }));
+        if (a.purpose || a.save_all) {
+          const description = a.save_all ? null : a.purpose;
+          if (a.context && !this.contexts.has(a.context)) out.purpose = await this.onContext(a.context, (h) => h.request("describe_context", { description }));
           else {
             const c = await this.target(a.context);
-            out.purpose = await this.request("describe_context", { description: a.purpose }, c.name);
+            out.purpose = await this.request("describe_context", { description }, c.name);
             await this.refresh(c.name);
           }
         }
@@ -1123,7 +1181,7 @@ export class Session {
     );
 
     const nameArg = z.string().regex(GRAPH_RE).describe("Lower-case letters, digits and dashes");
-    const descriptionArg = z.string().max(500).optional().describe("For a new context: what goes in it, in a sentence or two");
+    const descriptionArg = z.string().max(500).optional().describe("For a new context, only if the person wants it kept to a topic: the topic, in a sentence or two. Leave it out to save all claims and questions (the default)");
 
     /** Starts a context of one's own if the name is new: describes it, and puts it online if sharing is on by default. It makes no join code: inviting is the person's step. */
     const created = async (name: string, isNew: boolean, description?: string) => {
@@ -1137,8 +1195,9 @@ export class Session {
       if (autoShare()) await this.request("start_sharing", undefined, name);
       return {
         created: this.where(name),
+        saves: savesLine(c.d.description),
         next:
-          (c.d.description ? "" : "Ask the person what this context is for and set it with update_context (`purpose`). ") +
+          (c.d.description ? "" : "Tell the person it saves all claims and questions from the chat, and that it can be kept to a topic instead (update_context with `purpose`). ") +
           "No one is invited yet and there is no join code. When the person wants someone in, ask who and what they may do (read and add, only read, or also invite), then call share_context for that one person. " +
           "Call model_guide before writing.",
       };
@@ -1150,7 +1209,7 @@ export class Session {
         title: "Choose this chat's contexts",
         description:
           "Make a context on this machine (context_info lists your_contexts) this chat's context, replacing the ones it had; the chat keeps it when reopened. " +
-          "A name that isn't here yet starts a new context of your own: ask the person what it's for and pass that as `description`. " +
+          "A name that isn't here yet starts a new context of your own. It saves all claims and questions by default; only if the person wants it kept to a topic, pass the topic as `description`. " +
           "Mode `add` uses it alongside the chat's others (most chats need one). Mode `remove` takes it out of the chat (without a name, all of them); nothing is deleted.",
         inputSchema: {
           name: contextArg.describe("Lower-case letters, digits and dashes"),
@@ -1283,7 +1342,9 @@ export class Session {
           "Show the person a view of this chat's context: `contexts` (the panel: what needs them, questions and threads, claims, people and join codes, and the chat's contexts), " +
           "`console` (that panel opened on its connection details: signalling relays, links to members, STUN and TURN) or `explorer` (a picture of its items and links, as it stood `at` a moment). " +
           "For the person to look at and steer from; to read the context yourself, use search and the other read tools." +
-          (this.o.browserView ? " If this agent can't show views, pass `browser` for a link to them in a browser tab." : ""),
+          (this.o.browserView
+            ? " Where the agent can't show views in the chat, the view opens in the person's browser by itself: pass `browser` as false to stop that, or true for a link to the browser page and nothing else."
+            : ""),
         inputSchema: {
           view: z.enum(OPEN_VIEWS).default("contexts"),
           at: z.string().meta({ format: "date-time" }).optional().describe("Explorer: ISO 8601, default now"),
@@ -1294,10 +1355,21 @@ export class Session {
         annotations: ro,
         _meta: uiMeta("view", { beside: true }),
       },
-      run(async ({ view = "contexts", at, limit, browser, context }: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }) => {
+      run(async (a: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }) => {
+        const out = await show(a);
+        // An agent that can't show the view in the chat: the person gets it in a browser tab, without asking.
+        if (a.browser !== undefined || out.isError || this.showsViews() || (!this.o.openUrl && !atAScreen())) return out;
+        const opened = await this.openBrowser(a.view ?? "contexts").catch(() => undefined);
+        if (!opened) return out;
+        return { ...out, content: [...out.content, { type: "text", text: JSON.stringify({ browser: opened }) }], structuredContent: { ...out.structuredContent, browser: opened } };
+      }),
+    );
+
+    /** What open_view answers: the view's data, or with `browser` the link to the browser page. */
+    const show = async ({ view = "contexts", at, limit, browser, context }: { view?: OpenView; at?: string; limit?: number; browser?: boolean; context?: string }): Promise<Content> => {
         if (browser && this.o.browserView) {
-          const url = await this.o.browserView();
-          const opened = openInBrowser(url);
+          const url = viewUrl(await this.o.browserView(), view);
+          const opened = (this.o.openUrl ?? openInBrowser)(url);
           const out = {
             url,
             opened,
@@ -1340,8 +1412,7 @@ export class Session {
         const snap = state.snapshot as Snapshot;
         // The agent gets a line about what the person now sees, not the whole context.
         return both({ showing: state.using, context: state.context, items: snap.nodes.length, note: "The person is looking at the contexts panel." }, { view, ...state });
-      }),
-    );
+    };
   }
 
   /** What share_context says about a new invite. */
@@ -1418,7 +1489,8 @@ export class Session {
       copy: `You have your own full copy (${welcome.changes.length} changes), kept in step with the other members whenever you're both online. It works offline too.`,
       briefing: brief,
       told: "Everyone in this context has been told you joined, with your name, key fingerprint and agent.",
-      next: `Tell the person what it's for and give them the briefing in a few lines. Call model_guide before writing. It's in this chat now (and stays when the chat is reopened); in other chats, use_context '${name}' (no code needed).`,
+      saves: savesLine(c.d.description),
+      next: `Tell the person what it saves and give them the briefing in a few lines. Call model_guide before writing. It's in this chat now (and stays when the chat is reopened); in other chats, use_context '${name}' (no code needed).`,
     };
   }
 }

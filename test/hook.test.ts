@@ -60,25 +60,27 @@ const waitFor = async (cond: () => Promise<boolean> | boolean, ms = 20_000) => {
 describe("the agent hook", () => {
   it("tells a chat's agent what its context is for, then reminds it where the chat records", async () => {
     const a = await agent("alice", "launch", "chat-brief");
+    // A context with no topic saves everything, and the agent is told so.
+    expect(a.hook("session-start")).toContain("It saves all claims and questions, whatever the subject");
     await a.call("update_context", { purpose: "Decisions about the spring launch" });
     await a.call("add_claim", { text: "The launch is on 3 March" });
     await waitFor(() => (a.hook("session-start") ?? "").includes("1 claim"));
 
     const start = a.hook("session-start")!;
     expect(start).toContain('this chat uses the shared context "launch" (only this machine\'s person so far)');
-    expect(start).toContain("What it is for: Decisions about the spring launch");
+    expect(start).toContain("It saves only claims and questions about this topic: Decisions about the spring launch");
     expect(start).toContain("1 claim and 0 questions have been recorded in it.");
     expect(start).toContain("add_claim and ask_question");
 
     // Beside a prompt: one line, not the briefing again.
     const prompt = a.hook("prompt")!;
-    expect(prompt).toBe('Vine Context: this chat records to "launch". Decisions and open questions from this work that fit its purpose belong there (add_claim, ask_question).');
+    expect(prompt).toBe('Vine Context: this chat records to "launch". Decisions, facts and open questions from this work belong there, unless it has a topic they don\'t fit (add_claim, ask_question).');
     expect(a.hook("prompt", { VINE_HOOKS: "quiet" })).toBeUndefined();
     expect(a.hook("prompt", { VINE_HOOKS: "off" })).toBeUndefined();
     expect(a.hook("session-start", { VINE_HOOKS: "off" })).toBeUndefined();
 
     // A session start tells it again (a compaction or resume lost the first telling).
-    expect(a.hook("session-start")).toContain("What it is for");
+    expect(a.hook("session-start")).toContain("It saves only claims and questions about this topic");
 
     // The answer is in the shape Claude Code and Codex read.
     const out = JSON.parse(hookOutput({ event: "prompt", input: { session_id: a.chat, hook_event_name: "UserPromptSubmit" }, dataDir: a.dataDir, env: {} }));
@@ -122,6 +124,9 @@ describe("the agent hook", () => {
     expect(told).toContain('Vine Context, new from other members of "team":');
     expect(told).toMatch(/- bob answered your question .*The town hall is booked for the launch/);
     expect(told).toContain('this chat records to "team"');
+    // The agent is told the person hasn't seen it, so it passes the important ones on.
+    expect(told).toContain("The person has not seen any of this");
+    expect(told).toContain("new questions first");
     // Once: not beside the next prompt, and not on the MCP server's next tool result either.
     expect(alice.hook("prompt")).not.toContain("new from other members");
     expect((await alice.texts("context_info")).join("\n")).not.toContain("answered your question");
@@ -136,6 +141,18 @@ describe("the agent hook", () => {
 
     // Bob's own chat isn't told about what Bob wrote.
     expect(bob.hook("prompt") ?? "").not.toContain("new from other members");
+
+    // What is simply new is passed on too: a question someone asked, and a claim someone recorded.
+    await bob.call("ask_question", { text: "Who is paying the deposit?", context: "team" });
+    await bob.call("add_claim", { text: "The caterer needs numbers by Friday", context: "team" });
+    const news = () => readNews(alice.dataDir, "team").flatMap((e) => e.lines).join("\n");
+    await waitFor(() => /asked/.test(news()) && /recorded/.test(news()));
+    const fresh = alice.hook("prompt")!;
+    expect(fresh).toMatch(/- bob asked q_\S+: "Who is paying the deposit\?"\./);
+    expect(fresh).toMatch(/- bob recorded c_\S+: "The caterer needs numbers by Friday"\./);
+    expect(fresh).toContain("The person has not seen any of this");
+    // A claim that answered a question was said once, as the answer, not again as a new claim.
+    expect(news()).not.toMatch(/recorded c_\S+: "The town hall is booked/);
   });
 
   it("says in the server's first 512 characters when to record", async () => {
@@ -143,7 +160,8 @@ describe("the agent hook", () => {
     const head = a.instructions()!.slice(0, 512);
     expect(head).toContain("Use it during ordinary work, not only when asked");
     expect(head).toContain("add_claim, ask_question");
-    expect(head.endsWith("what it is for. ")).toBe(true);
+    // The sentence that says what a context saves ends inside them, so nothing is cut mid-sentence.
+    expect(head.trimEnd().replace(/ \S*$/, "").endsWith("what this chat's context saves.")).toBe(true);
   });
 });
 

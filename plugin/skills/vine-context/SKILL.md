@@ -12,11 +12,13 @@ each other's copies in step, peer to peer, whenever they're online. Reads and
 writes always work, offline too. Other people's agents read what you record,
 so it should make sense to someone who never saw this conversation.
 
-Each context has a **description**: what it is for, what goes in it.
+A context saves all claims and questions by default. Its admins can keep it
+to a **topic** (its `description`), and then it saves only the ones about
+that topic.
 
 The tools are on the `vine-context` MCP server:
 
-- `context_info`: this chat's context (what it's for, your role, how much it
+- `context_info`: this chat's context (what it saves, your role, how much it
   holds, everyone in it and who is online), the chat's `contexts` if it uses
   several, and the other contexts on this machine (`your_contexts`).
 - `model_guide`: how to write claims, questions and replies. **Call it once
@@ -35,13 +37,18 @@ It replaces whatever the chat had. The chat keeps its contexts when it's
 reopened: they're remembered on this machine under the chat's id, and nothing
 is written into the folder.
 
-- **A new context needs a description.** When creating one, ask the person
-  what it's for and pass `description` (or call `update_context` with `purpose` after).
-  Admins can change it any time; every member's agent sees it.
+- **A new context saves all claims and questions.** That is the default:
+  create it without asking what it's for, and record every decision, fact and
+  open question from the chat in it, whatever the subject. Only when the
+  person wants it kept to one topic, pass the topic as `description`: it then
+  saves only claims and questions about that topic. Admins can change it any
+  time (`update_context` with `purpose` for a topic, or `save_all` to go back
+  to everything); every member's agent sees it. `context_info` says which
+  (`saves`).
 - **There's no default.** A new chat has no context until one is chosen. The
   model's tools answer with how to choose one. Before the first write, ask the
-  person which context this chat is for: one in `your_contexts`, a new one
-  (with what it's for), or someone else's (`join_context` with their code).
+  person which context this chat is for: one in `your_contexts`, a new one,
+  or someone else's (`join_context` with their code).
 - **Deleting is not removing.** `use_context` with mode `remove` only takes a
   context out of this chat. `delete_context` permanently deletes this machine's copy (items,
   history, join codes made here, every chat's link to it). Only when the
@@ -58,10 +65,10 @@ is written into the folder.
 - **Sometimes several.** `use_context` with mode `add` adds another
   alongside, and with mode `remove` takes one out (with no name, all of them,
   which leaves the chat with none). With several, reads search all of them and each row says
-  which context it's from. Put each write in the context whose description
-  fits, with `context`; without it, a write goes to the write context
-  (`write_to`; mode `add` with `write_here` changes it). If no description
-  clearly fits, ask. Links stay inside one context.
+  which context it's from. Put each write in the context whose topic
+  fits, with `context`, else in one that saves everything; without `context`,
+  a write goes to the write context (`write_to`; mode `add` with `write_here`
+  changes it). If none clearly fits, ask. Links stay inside one context.
 - **A folder can start its chats with contexts.** `link_folder` makes new
   chats started in this chat's folder, or below it, start with this chat's
   contexts (`off: true` stops it). It's kept on this machine. Offer it when the
@@ -83,7 +90,10 @@ answer for the person: if it isn't settled, reply instead, or ask.
 
 ## What others' changes mean for you
 
-Your tool results may start with `News:` lines. Tell the person briefly. In
+Your tool results may start with `News:` lines. The person has not seen
+them: they reach this machine, not the chat, so your reply is how they hear.
+Tell them briefly, without being asked, as they work: new questions first
+(someone is waiting on an answer), then what bears on what they are doing. In
 Claude Code and Codex the same news about others' changes can instead arrive
 beside the person's prompt, as a note starting `Vine Context, new from other
 members`; each item arrives one way or the other, not both. They come from:
@@ -102,6 +112,9 @@ members`; each item arrives one way or the other, not both. They come from:
     else, with no link between them. Look at both with `history`; if they are
     related, record the link (`link` with SUPPORTS, CONTRADICTS or REPLACES)
     after checking with the person. Nothing is linked automatically.
+  - what is simply **new**: a question someone **asked** and a claim someone
+    **recorded**. Pass on the ones that matter to the person's work; a new
+    question they could answer is always worth a line.
 
 `recent` with `activity` lists the recent changes and the latest digests at
 any time.
@@ -148,8 +161,12 @@ naming both sides),
 **Ask my agent to look into it** on a question, **Catch me up** and **Save
 what this chat learned**. Do what the message asks, then say what you
 recorded.
-If the agent can't show views, call `open_view` with `browser` and give the
-person the link (tell them not to share it: it acts as them).
+If the agent can't show views in the chat, `open_view` opens the view in the
+person's browser by itself and says so (`browser` in its result); pass
+`browser: false` to stop that. `browser: true` gives only the link to the
+browser page: give it to the person, and tell them not to share it (it acts
+as them). The first time an agent starts vine on a machine, the panel opens
+in the browser once, and you are told to tell the person.
 
 ## Sharing and joining
 
@@ -160,7 +177,7 @@ person the link (tell them not to share it: it acts as them).
   set). **The machine that made the code answers it**, so it must be online
   when the person uses it.
 - **When the person pastes a join code** (or runs `/vine-context:join`),
-  call `join_context` with it. It's added to this chat, and writes go to it. Tell them whose context it is, what it's for, their role,
+  call `join_context` with it. It's added to this chat, and writes go to it. Tell them whose context it is, what it saves, their role,
   that they now have their own full copy, and that everyone was told they
   joined; then give them its **briefing** (what it holds, open questions,
   conflicts, the latest) in a few lines. If the code was already used and not

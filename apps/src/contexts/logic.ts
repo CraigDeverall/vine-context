@@ -248,16 +248,19 @@ export function asks(tool: string, args: Record<string, unknown>): string {
     case "use_context":
       if (args.mode === "remove") return `Stop using the context '${name}' in this chat.`;
       if (args.mode === "add") {
-        if (s("description")) return `Create a context called '${name}' and add it to this chat. It's for: ${s("description")}`;
+        if (s("description")) return `Create a context called '${name}' and add it to this chat. Save only claims and questions about this topic: ${s("description")}`;
+        if (args.description === "") return `Create a context called '${name}' and add it to this chat. It saves all claims and questions.`;
         return args.write_here ? `Record new items in the context '${name}' unless another of this chat's contexts fits better.` : `Add the context '${name}' to this chat.`;
       }
-      return s("description") ? `Create a context called '${name}' and use it in this chat. It's for: ${s("description")}` : `Use the context '${name}' in this chat.`;
+      if (s("description")) return `Create a context called '${name}' and use it in this chat. Save only claims and questions about this topic: ${s("description")}`;
+      return args.description === "" ? `Create a context called '${name}' and use it in this chat. It saves all claims and questions.` : `Use the context '${name}' in this chat.`;
     case "link_folder":
       return args.off ? `Stop starting new chats in this folder with the context '${name}'.` : `Start new chats in this folder with the context '${name}'.`;
     case "update_context":
       if (s("my_name")) return `Change my name in Vine Context to '${s("my_name")}'.`;
       if (s("rename_to")) return `Rename${of} to '${s("rename_to")}' on this machine.`;
-      return `Change the description of${of} to: ${s("purpose")}`;
+      if (args.save_all) return `Set${of} to save all claims and questions.`;
+      return `Set${of} to save only claims and questions about this topic: ${s("purpose")}`;
     case "delete_context":
       return `Delete this machine's copy of the context '${name}' for good. I typed its name to confirm.`;
     case "share_context":
@@ -308,12 +311,19 @@ export function answerPrompt(q: GraphNode, answer: { text: string } | { reply: G
   );
 }
 
-/** What's wrong with a new context's name and description, or null. */
-export function newContextProblem(name: string, description: string, existing: string[]): string | null {
+/** The two things a context can save, as the panels word them. A new context saves everything unless a topic is chosen. */
+export const SAVE_ALL = "Save all claims and questions";
+export const SAVE_TOPIC = "Save only claims and questions about the topic";
+
+/** What a context saves, in a line: everything, or its topic. */
+export const savesLabel = (topic: string | null | undefined): string => (topic ? `Topic: ${topic}` : "Saves all claims and questions");
+
+/** What's wrong with a new context's name and topic, or null. A topic is needed only when the context is limited to one. */
+export function newContextProblem(name: string, topic: string, existing: string[], onlyTopic = false): string | null {
   if (!name) return "Give it a name.";
   if (!NAME_RE.test(name)) return 'A context name is lower-case letters, digits and dashes, such as "checkout-incident".';
   if (existing.includes(name)) return `There's already a context '${name}' on this machine: turn it on in the list.`;
-  if (!description.trim()) return "Say what it’s for: every member’s agent reads that to decide what belongs there.";
+  if (onlyTopic && !topic.trim()) return "Give the topic, or choose “Save all claims and questions”.";
   return null;
 }
 

@@ -2,11 +2,13 @@
 // JSON from stdin (the chat's id and folder), and answers with text for the
 // model's context:
 //
-//   session-start   what the chat's context is for, and that decisions and
+//   session-start   what the chat's context saves, and that decisions and
 //                   open questions from the chat belong in it
 //   prompt          what other members' changes meant since the agent was last
-//                   told (the sync digest), and a one-line reminder of where
-//                   the chat records
+//                   told (the sync digest: new questions and claims among
+//                   them), that the person hasn't seen any of it and would
+//                   want the important ones passed on, and a one-line
+//                   reminder of where the chat records
 //
 // The agent then knows the context is there without first calling one of its
 // tools. Everything is read from this machine's data folder: no host is
@@ -23,6 +25,7 @@ import { join } from "node:path";
 import type { Change } from "../core/changes.js";
 import { Members } from "../core/members.js";
 import { defaultDataDir } from "../core/paths.js";
+import { savesLine } from "../core/scope.js";
 import { chatMarks, markSeen, unseenNews, updateChatMarks } from "../host/news.js";
 import { chatIdFromEnv, chatLink, folderLink, resolveRef, type Ref } from "../mcp/links.js";
 
@@ -85,12 +88,12 @@ function briefing(dataDir: string, names: string[], writeTo: string | undefined)
     const s = summary(dataDir, name);
     const who = s.members > 1 ? `shared with ${plural(s.members - 1, "other member")}` : "only this machine's person so far";
     lines.push(`Vine Context: this chat uses the shared context "${name}" (${who}).`);
-    lines.push(s.description ? `What it is for: ${s.description}` : "It has no description yet (update_context sets one).");
+    lines.push(savesLine(s.description));
     lines.push(`${plural(s.claims, "claim")} and ${plural(s.questions, "question")} have been recorded in it.`);
   }
   if (names.length > 1 && writeTo) lines.push(`Writes from this chat go to "${writeTo}" unless a call names another.`);
   lines.push(
-    "Decisions reached, facts established and questions left open in this chat that fit a context's purpose belong in it, so the other members' agents can use them: " +
+    "Decisions reached, facts established and questions left open in this chat belong in it (in a context with a topic, the ones about its topic), so the other members' agents can use them: " +
       "the vine-context tools add_claim and ask_question record them (search first for what is already there; model_guide explains how).",
   );
   return lines.join("\n");
@@ -131,10 +134,16 @@ export function hookText(o: HookOptions): string | undefined {
       markSeen(o.dataDir, chat, name, fresh.at(-1)!.at);
     }
     if (more) parts.push(`…and ${more} more (the recent tool lists them).`);
+    // Said as how things stand, like the rest: these reached the machine, and the agent's reply is the only way they reach the person.
+    if (shown)
+      parts.push(
+        "The person has not seen any of this: it reached this machine while they worked, not the chat. They rely on this reply to hear the important ones: " +
+          "new questions first (someone is waiting on an answer), then claims that bear on what they are doing, in a line or two each, with who it came from.",
+      );
   }
 
   if (o.event === "prompt" && !unbriefed.length && !quiet && writeTo) {
-    parts.push(`Vine Context: this chat records to "${writeTo}". Decisions and open questions from this work that fit its purpose belong there (add_claim, ask_question).`);
+    parts.push(`Vine Context: this chat records to "${writeTo}". Decisions, facts and open questions from this work belong there, unless it has a topic they don't fit (add_claim, ask_question).`);
   }
 
   if (chat) {

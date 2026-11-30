@@ -91,7 +91,12 @@ describe("one context per chat", () => {
     await expect(first.call("search", { query: "x" })).rejects.toThrow(/Ask the person which context/);
     expect(await first.call("recent", { activity: true })).toMatchObject({ context: null });
 
-    await first.call("use_context", { name: "lunch", description: "Where and when the team has lunch" });
+    // A new context saves all claims and questions unless it is given a topic.
+    const everything = await first.call("use_context", { name: "everything" });
+    expect(everything).toMatchObject({ description: null, saves: expect.stringMatching(/^It saves all claims and questions/) });
+    expect(everything.next).not.toMatch(/Ask the person what/);
+    const lunch = await first.call("use_context", { name: "lunch", description: "Where and when the team has lunch" });
+    expect(lunch.saves).toBe("It saves only claims and questions about this topic: Where and when the team has lunch");
     await first.call("add_claim", { text: "The team lunch is on Fridays" });
     // No context argument: a chat has one context.
     expect((await first.tools()).find((t) => t.name === "add_claim")!.inputSchema.properties).not.toHaveProperty("context");
@@ -115,7 +120,7 @@ describe("one context per chat", () => {
     expect(info).toMatchObject({ context: "ops", your_contexts: ["main", "ops"] });
     const d = await c.call("update_context", { purpose: "  Runbooks:   on-call notes  " });
     expect(d).toEqual({ purpose: { context: "ops", description: "Runbooks: on-call notes" } });
-    expect((await c.call("recent", { activity: true })).recent[0].summary).toMatch(/^described the context: Runbooks/);
+    expect((await c.call("recent", { activity: true })).recent[0].summary).toMatch(/^limited the context to a topic: Runbooks/);
     // An admin sees the open join codes (the new context's own, and one for Sam), until they're cancelled.
     const sam = await c.call("share_context", { label: "for Sam", role: "reader" });
     const open = (await c.call("recent", { activity: true })).invites;
@@ -165,7 +170,7 @@ describe("several contexts in one chat", () => {
     // With several, the tools take `context` and say what each is for.
     const add = (await c.tools()).find((t) => t.name === "add_claim")!;
     expect(add.inputSchema.properties).toHaveProperty("context");
-    expect(add.description).toMatch(/'incident' \(writes go here by default\): The checkout slowdown[\s\S]*'infra': How our infrastructure/);
+    expect(add.description).toMatch(/'incident' \(writes go here by default\): only about: The checkout slowdown[\s\S]*'infra': only about: How our infrastructure/);
     expect((await c.raw("add_claim", { text: "Checkout p95 rose to 4 s" })).structuredContent.context).toBe("incident");
     expect((await c.raw("add_claim", { text: "Checkout runs on three nodes", context: "infra" })).structuredContent.context).toBe("infra");
     expect((await c.call("search", { query: "checkout" })).map((r: any) => r.context).sort()).toEqual(["incident", "infra"]);
