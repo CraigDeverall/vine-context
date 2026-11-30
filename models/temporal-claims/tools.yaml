@@ -273,15 +273,22 @@ tools:
       - cypher: |
           OPTIONAL MATCH (q:Question {id: $question})
           RETURN CASE WHEN q IS NULL THEN 'No question ' + $question + '.' END AS _error
+      # The replies and answers are sorted before they are collected: a pattern
+      # comprehension gives no order, and "oldest first" is what a thread means.
       - cypher: |
           WITH datetime(coalesce($at, $now)) AS T
           MATCH (q:Question {id: $question})
+          OPTIONAL MATCH (m:Reply)-[r:REPLIES_TO]->(q)
+            WHERE r.recorded_at <= T AND (m.withdrawn_at IS NULL OR m.withdrawn_at > T)
+          WITH q, T, m ORDER BY m.recorded_at, m.id
+          WITH q, T, collect(m {.id, .text, .recorded_at, .recorded_by}) AS replies
+          OPTIONAL MATCH (c:Claim)-[ra2:ANSWERS]->(q)
+            WHERE ra2.recorded_at <= T AND {{current_claim c}}
+          WITH q, T, replies, c ORDER BY c.recorded_at, c.id
+          WITH q, T, replies, collect(c {.id, .text, .recorded_at, .recorded_by}) AS answers
           RETURN q {.id, .text, .recorded_at, .recorded_by, .withdrawn_at} AS question,
                  NOT ({{open_question q}}) AND {{live_question q}} AS answered,
-                 [(m:Reply)-[r:REPLIES_TO]->(q) WHERE r.recorded_at <= T AND (m.withdrawn_at IS NULL OR m.withdrawn_at > T)
-                   | m {.id, .text, .recorded_at, .recorded_by}] AS replies,
-                 [(c:Claim)-[r:ANSWERS]->(q) WHERE r.recorded_at <= T AND {{current_claim c}}
-                   | c {.id, .text, .recorded_at, .recorded_by}] AS answers
+                 replies, answers
         single: true
 
   - name: conflicts
@@ -473,16 +480,23 @@ tools:
       at: { type: datetime, description: The moment to look at (ISO 8601). Default now. }
       limit: { type: integer, min: 1, max: 100, default: 20, description: How many rows in each list }
     steps:
+      # The contradicted claims are found once, first. Asked per row instead (an
+      # EXISTS or a pattern comprehension holding current_claim's own NOT EXISTS),
+      # Relate tries every claim for every row: 17 s at 300 claims on the native
+      # build with EXISTS, and over a minute on the WASM build with either.
       - name: shaky
         cypher: |
           WITH datetime(coalesce($at, $now)) AS T
+          OPTIONAL MATCH (x:Claim)-[rc:CONTRADICTS]-(o:Claim)
+            WHERE rc.recorded_at <= T AND {{current_claim o}}
+          WITH T, collect(DISTINCT x.id) AS contested
           MATCH p = (e:Claim)-[:SUPPORTS*1..6]->(c:Claim)
           WHERE all(r IN relationships(p) WHERE r.recorded_at <= T) AND {{current_claim c}}
-          WITH DISTINCT c, e, T
+          WITH DISTINCT c, e, T, contested
           WITH c, e, T,
                e.withdrawn_at IS NOT NULL AND e.withdrawn_at <= T AS withdrawn,
                NOT ({{current_claim e}}) AS ended,
-               EXISTS { MATCH (o:Claim)-[rc:CONTRADICTS]-(e) WHERE rc.recorded_at <= T AND {{current_claim o}} } AS contradicted
+               e.id IN contested AS contradicted
           WHERE ended OR contradicted
           WITH c, e, CASE WHEN withdrawn THEN 'withdrawn' WHEN ended THEN 'replaced' ELSE 'contradicted' END AS why
           ORDER BY e.recorded_at
