@@ -2,7 +2,10 @@
 # Installs vine from its standalone bundle, which carries its own Node: the
 # machine needs neither Node nor npm. macOS and Linux.
 #
-#   curl -fsSL https://raw.githubusercontent.com/vine-context/vine-context/main/scripts/install.sh | sh
+#   curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
+#
+# Each release carries this script beside its bundles (release.yml attaches
+# both), so the one people run is the one those bundles were tested with.
 #
 # What it does: downloads the bundle for this platform from the GitHub release,
 # checks its sha256, unpacks it to ~/.local/share/vine-context, links
