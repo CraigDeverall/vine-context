@@ -145,12 +145,45 @@ describe("the release workflow", () => {
   // A Windows checkout may have CRLF line ends.
   const workflow = readFileSync(join(root, ".github/workflows/release.yml"), "utf8").replace(/\r\n/g, "\n");
 
-  it("is started by hand only, and asks the plan before it publishes", () => {
-    expect(workflow).toMatch(/^on:\n {2}workflow_dispatch:/m);
-    expect(workflow).not.toMatch(/^ {2}(push|pull_request|schedule):/m);
+  it("starts by hand, or when main's package.json changes, and asks the plan before it publishes", () => {
+    expect(workflow).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n {6}- package\.json\n {2}workflow_dispatch:/m);
+    expect(workflow).not.toMatch(/^ {2}(pull_request|schedule|release):/m);
+    // A push whose version is tagged already goes no further than the first job.
+    expect(workflow).toMatch(/\n {2}check:\n {4}name: Check\n {4}needs: decide\n {4}if: needs\.decide\.outputs\.go == 'true'/);
     const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
     expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeGreaterThan(0);
     expect(publishJob.indexOf("node scripts/release-plan.mjs")).toBeLessThan(publishJob.indexOf("npm publish"));
+  });
+
+  it("shows nobody the release until the bundles, the installer and npm's version all exist", () => {
+    const publishJob = workflow.slice(workflow.indexOf("\n  publish:"));
+    expect(publishJob).toMatch(/needs: \[check, embedder, bundles\]/);
+    expect(publishJob).toContain("needs.bundles.result == 'success'");
+    const draft = publishJob.indexOf("gh release create \"v$VERSION\" --draft");
+    const npm = publishJob.indexOf("- name: Publish to npm");
+    const live = publishJob.indexOf("gh release edit \"v$VERSION\" --draft=false --latest");
+    expect(draft).toBeGreaterThan(0);
+    expect(draft).toBeLessThan(npm);
+    expect(npm).toBeLessThan(live);
+    // Every release is made as a draft, with its files.
+    expect(publishJob.match(/gh release create/g)).toHaveLength(1);
+    expect(publishJob.slice(draft, npm)).toMatch(/vine-context-\*\.tar\.gz vine-context-\*\.tar\.gz\.sha256 install\.sh/);
+    // And the run ends by installing from the release, as the README's command does.
+    expect(publishJob.indexOf("releases/latest/download/install.sh")).toBeGreaterThan(live);
+  });
+
+  it("builds the bundles in the release run: bundle.yml only builds, for every platform the release attaches", () => {
+    const bundle = readFileSync(join(root, ".github/workflows/bundle.yml"), "utf8").replace(/\r\n/g, "\n");
+    expect(workflow).toMatch(/\n {2}bundles:\n {4}name: Bundle\n {4}needs: check\n {4}uses: \.\/\.github\/workflows\/bundle\.yml/);
+    expect(bundle).toMatch(/^ {2}workflow_call:/m);
+    // A release this workflow makes starts no other workflow, and only release.yml may write to one.
+    expect(bundle).not.toMatch(/^ {2}release:/m);
+    expect(bundle).not.toMatch(/contents: write|gh release/);
+    const built = [...bundle.matchAll(/- \{ name: ([a-z0-9-]+),/g)].map((m) => m[1]).sort();
+    const attached = (/for platform in ([a-z0-9 -]+); do/.exec(workflow)?.[1] ?? "").split(" ").sort();
+    expect(attached).toEqual(built);
+    // The installer's address in its own header is the one the release serves.
+    expect(readFileSync(join(root, "scripts/install.sh"), "utf8")).toContain("https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh");
   });
 
   it("publishes the embedder packages before vine-context, and from this file", () => {

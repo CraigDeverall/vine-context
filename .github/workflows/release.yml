@@ -1,8 +1,19 @@
 name: release
 
-# Releases the version main carries: publishes it to npm, tags the commit
-# (v1.2.3) and makes the GitHub release from that version's changelog section.
-# Started by hand: Actions > release > Run workflow, on main.
+# Releases the version main carries, everything in this one run: the checks,
+# the standalone bundles (bundle.yml), npm, the tag (v1.2.3) and the GitHub
+# release, made from that version's changelog section.
+#
+# It starts by itself when a push to main changes package.json and the version
+# it carries has no tag yet. Nobody approves the run: the pull request that
+# bumps the version is the approval. By hand: Actions > release > Run
+# workflow, on main; that is also how a run that was cut short is finished.
+#
+# Nothing is public until all of it exists. The GitHub release is a draft
+# while the bundles and install.sh are attached and npm takes the version, and
+# is published last: only then is the tag made and does "latest", where
+# install.sh downloads from, move. The run ends by installing both ways, from
+# npm and with the installer on a PATH that holds no Node.
 #
 # It changes no file. The version bump and the changelog section land in a
 # pull request first (`npm version patch`); scripts/release-plan.mjs stops the
@@ -18,6 +29,10 @@ name: release
 # and published here, before vine-context. Each of them names the same trusted
 # publisher on npmjs.com as vine-context does.
 on:
+  push:
+    branches: [main]
+    paths:
+      - package.json
   workflow_dispatch:
     inputs:
       dry_run:
@@ -34,8 +49,30 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # A push starts a release only when main carries a version that has no tag
+  # yet: any other change to package.json ends here, quietly. A run started by
+  # hand always goes on, and the plan below says what is left to do.
+  decide:
+    name: Is there a release to make?
+    runs-on: ubuntu-latest
+    outputs:
+      go: ${{ steps.decide.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: decide
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "$GITHUB_EVENT_NAME" = push ] && git ls-remote --exit-code --tags origin "refs/tags/v$version" > /dev/null; then
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "v$version is released already: nothing to do." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
   check:
     name: Check
+    needs: decide
+    if: needs.decide.outputs.go == 'true'
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.plan.outputs.version }}
@@ -43,10 +80,12 @@ jobs:
       embedder: ${{ steps.plan.outputs.embedder }}
       embedder_missing: ${{ steps.plan.outputs.embedder_missing }}
     steps:
+      # A dry run publishes nothing, so it may run on a branch: that is how a
+      # change to this workflow is tried before it merges.
       - name: Releases are cut from main
-        if: github.ref != 'refs/heads/main'
+        if: github.ref != 'refs/heads/main' && !inputs.dry_run
         run: |
-          echo "::error title=Not released::Run this workflow on main, not on $GITHUB_REF_NAME."
+          echo "::error title=Not released::Run this workflow on main, not on $GITHUB_REF_NAME. A dry run may run anywhere."
           exit 1
       - uses: actions/checkout@v7
         with:
@@ -85,6 +124,14 @@ jobs:
     if: needs.check.outputs.embedder == 'true'
     uses: ./.github/workflows/embedder.yml
 
+  # Builds every platform's standalone bundle and installs each where no Node
+  # is in reach. The bundles come back as this run's artifacts (bundle-*): a
+  # platform that fails stops the release before anything is published.
+  bundles:
+    name: Bundle
+    needs: check
+    uses: ./.github/workflows/bundle.yml
+
   embedder-dry-run:
     name: Embedder dry run
     needs: [check, embedder]
@@ -111,12 +158,12 @@ jobs:
 
   publish:
     name: Publish and tag
-    needs: [check, embedder]
+    needs: [check, embedder, bundles]
     # Runs when the embedder job was skipped (nothing to publish) as well as when it passed.
-    if: ${{ !cancelled() && !inputs.dry_run && needs.check.result == 'success' && (needs.embedder.result == 'success' || needs.embedder.result == 'skipped') }}
+    if: ${{ !cancelled() && !inputs.dry_run && needs.check.result == 'success' && needs.bundles.result == 'success' && (needs.embedder.result == 'success' || needs.embedder.result == 'skipped') }}
     runs-on: ubuntu-latest
-    # npm accepts the publish only from this environment; a required reviewer
-    # on it makes every release wait for an approval.
+    # npm accepts the publish only from this environment, which only main may
+    # use. It has no required reviewer, so a release does not wait.
     environment: npm
     permissions:
       # The tag and the GitHub release.
@@ -133,7 +180,7 @@ jobs:
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
       - run: npm ci
-      # Again, in case something was released while this job waited for approval.
+      # Again, in case something was released while this run built and checked.
       - id: plan
         run: node scripts/release-plan.mjs --notes "$RUNNER_TEMP/release-notes.md"
       - if: steps.plan.outputs.embedder == 'true'
@@ -150,7 +197,7 @@ jobs:
           MISSING: ${{ steps.plan.outputs.embedder_missing }}
         run: |
           for package in $MISSING; do
-            npm publish "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
+            npm publish --loglevel verbose "$RUNNER_TEMP/embedder/${package%@*}-${package##*@}.tgz"
           done
       # Marks this commit as the one each pinned embedder version was released
       # with (embedder-v1.2.3). scripts/embedder-moved.mjs compares later
@@ -171,19 +218,49 @@ jobs:
               echo "Tagged embedder-v$version."
             fi
           done
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bundle-*
+          path: ${{ runner.temp }}/bundles
+          merge-multiple: true
+      # A draft is seen by nobody: its tag is not made, and "latest" does not
+      # move, until it is published below. The installer goes in beside the
+      # bundles, so the script people run is the one these bundles were tested
+      # with. A draft left by a run cut short gets this run's files instead.
+      - name: Draft the GitHub release, with the bundles and the installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          cp scripts/install.sh "$RUNNER_TEMP/bundles/install.sh"
+          cd "$RUNNER_TEMP/bundles"
+          for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
+            test -f "vine-context-$platform.tar.gz" && test -f "vine-context-$platform.tar.gz.sha256"
+          done
+          if ! draft=$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2> /dev/null); then
+            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "vine-context $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" vine-context-*.tar.gz vine-context-*.tar.gz.sha256 install.sh
+          elif [ "$draft" = "true" ]; then
+            gh release upload "v$VERSION" vine-context-*.tar.gz vine-context-*.tar.gz.sha256 install.sh --clobber
+          else
+            echo "The GitHub release v$VERSION is published already: its files are left as they are."
+          fi
       # prepack builds. Skipped when npm has the version already (a run cut short).
+      # Verbose, because npm reports a refused trusted publisher as a bare 404:
+      # only its verbose log says why the OIDC exchange failed.
       - name: Publish to npm
         if: steps.plan.outputs.publish == 'true'
-        run: npm publish
-      - name: Tag and GitHub release
+        run: npm publish --loglevel verbose
+      # Last, once npm has the version: this makes the tag and moves "latest".
+      - name: Publish the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
-          if gh release view "v$VERSION" > /dev/null 2>&1; then
-            echo "The GitHub release v$VERSION exists already."
+          if [ "$(gh release view "v$VERSION" --json isDraft --jq .isDraft)" = "true" ]; then
+            gh release edit "v$VERSION" --draft=false --latest
           else
-            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "vine-context $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md"
+            echo "The GitHub release v$VERSION is published already."
           fi
       # The registry lists a version a few minutes before its tarball downloads.
       - name: Installs from npm
@@ -191,12 +268,36 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         working-directory: ${{ runner.temp }}
         run: |
-          for attempt in $(seq 1 30); do
-            if installed=$(npx --yes --prefer-online "vine-context@$VERSION" --version 2> /dev/null) && [ "$installed" = "$VERSION" ]; then
+          for attempt in $(seq 1 60); do
+            if installed=$(npx --yes --prefer-online "vine-context@$VERSION" --version 2> npx.log) && [ "$installed" = "$VERSION" ]; then
               echo "vine-context $VERSION installs from npm." | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 10
           done
-          echo "::error title=Published, not installable yet::vine-context@$VERSION did not install from npm within 5 minutes. It is published and tagged; try the install again later."
+          # What the last try said, so a failure here can be told from a slow registry.
+          echo "The last try printed \"$installed\" and this on stderr:"
+          cat npx.log
+          echo "::error title=Published, not installable yet::vine-context@$VERSION did not install from npm within 10 minutes. It is published and tagged; run the workflow again to repeat this check."
+          exit 1
+      # What a machine without Node gets from the command in the README: the
+      # installer and this platform's bundle, both from the latest release.
+      - name: Installs with the installer, without Node
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          home="$RUNNER_TEMP/home"
+          mkdir -p "$home"
+          clean() { env -i HOME="$home" PATH=/usr/bin:/bin VINE_DATA_DIR="$RUNNER_TEMP/data" "$@"; }
+          if clean sh -c 'command -v node'; then echo "a Node is on the test PATH"; exit 1; fi
+          for attempt in $(seq 1 12); do
+            if curl -fsSL -o "$RUNNER_TEMP/install.sh" "https://github.com/$GITHUB_REPOSITORY/releases/latest/download/install.sh" \
+              && clean VINE_NO_SETUP=1 sh "$RUNNER_TEMP/install.sh" \
+              && [ "$(clean "$home/.local/bin/vine" --version)" = "$VERSION" ]; then
+              echo "vine-context $VERSION installs with the installer, without Node." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error title=Released, installer not working::The installer from the latest release did not install vine-context $VERSION. It is published and tagged; see this step's log."
           exit 1
