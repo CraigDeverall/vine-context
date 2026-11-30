@@ -28,6 +28,17 @@ what to do.
 Installed by the installer, vine asks GitHub for the latest release instead of
 npm's registry, and counts a release only once it carries the bundle for this
 platform. `vine doctor` names which of the two it asked.
+## 0.2.5 (2026-11-30)
+
+### Hooks without Node
+
+The plugin's hooks (Claude Code and Codex) ran `node` to start a small wrapper
+script, so they failed on a machine that has vine from the standalone bundle
+and no Node of its own: the chat got no briefing on its context and no news of
+other members' changes. The hooks now run `vine hook` directly, which needs
+only `vine` on the PATH, as the MCP server already does. The wrapper script is
+gone. It kept an older `vine` with no `hook` command from blocking a prompt;
+every released version has that command.
 
 ## 0.2.4 (2026-11-30)
 
