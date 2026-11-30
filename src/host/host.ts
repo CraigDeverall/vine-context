@@ -23,7 +23,7 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync,
 import { createConnection, createServer, type Server, type Socket } from "node:net";
 import { dirname, join } from "node:path";
 import { updateCommand } from "../core/install-kind.js";
-import { compareChanges, DATA_KINDS, MEMBER_KINDS, ROLES, signChange, uuidv7, wellFormed, type Change, type Role, type Unsigned } from "../core/changes.js";
+import { compareChanges, DATA_KINDS, MEMBER_KINDS, RANK, ROLES, signChange, uuidv7, wellFormed, type Change, type Cutoff, type Role, type Unsigned } from "../core/changes.js";
 import { Graph, ToolError, type ApplyContext, type Caller } from "../core/graph.js";
 import { defaultName, fingerprint, loadIdentity, NAME_RE, type Identity } from "../core/identity.js";
 import { ChangeLog } from "../core/log.js";
@@ -316,16 +316,26 @@ export class Host {
   private ctx(): ApplyContext {
     return {
       name: (key) => this.members.displayName(key),
-      isAdmin: (key, at) => this.members.roleAt(key, at) === "admin",
+      isAdmin: (key, at, change) => {
+        if (this.members.roleAt(key, at) !== "admin") return false;
+        // A demoted admin's change dated before the demotion, which the demoting admin had not been sent, has no admin power.
+        const c = change ? this.log.get(change) : undefined;
+        return !(c && this.members.cutOff(c, "admin"));
+      },
     };
   }
 
   /** Applies a data change if its author could make it then. */
-  private async applyData(c: Pick<Change, "id" | "kind" | "author" | "at" | "body">, own = false) {
+  private async applyData(c: Pick<Change, "id" | "kind" | "author" | "at" | "body"> & Partial<Pick<Change, "seq" | "lane">>, own = false) {
     const needs: Role = "contributor";
     const allowed = own || this.members.allows(c.author, c.at, needs);
     if (!allowed) {
       this.refused.set(c.id, "its author couldn't make this change at that time");
+      return { status: "refused" as const, reason: "not allowed" };
+    }
+    // Dated when its author could write, but the admin who removed or demoted them had not been sent it (see members.ts).
+    if (!own && c.seq !== undefined && this.members.cutOff({ ...c, seq: c.seq })) {
+      this.refused.set(c.id, "it is dated before its author was removed or demoted, by an admin who had not been sent it");
       return { status: "refused" as const, reason: "not allowed" };
     }
     this.refused.delete(c.id);
@@ -400,7 +410,8 @@ export class Host {
       const before = this.members;
       if (membership.length) this.members = new Members(this.log.all());
       // A membership change older than data already applied (or one that may make a refused change valid) means building again.
-      const inThePast = membership.length > 0 && (membership.some((c) => Date.parse(c.at) <= this.maxDataAt) || this.refused.size > 0);
+      // So does any membership change while a removal or demotion carries a cutoff: the cutoff, or what makes it count, may refuse changes already applied, whatever its own time.
+      const inThePast = membership.length > 0 && (membership.some((c) => Date.parse(c.at) <= this.maxDataAt) || this.refused.size > 0 || this.members.hasCuts || before.hasCuts);
       if (inThePast) {
         await this.rebuild();
       } else {
@@ -578,6 +589,9 @@ export class Host {
         if (refused) this.say(`own membership change refused: ${refused.reason}`);
         this.digest.add(c.id);
       }
+      // While any removal or demotion carries a cutoff, a membership change made here can refuse data already applied, as one received can
+      // (this machine's own cutoff may leave out a change held past a gap; a role it gives may make another admin's cutoff count).
+      if (made.some((c) => c.body.cutoff !== undefined) || this.members.hasCuts || before.hasCuts) await this.rebuild();
       await this.graph.refreshNames(this.names());
       await this.graph.setApplied(this.digest.toString());
       this.mesh?.broadcast(made, notTo);
@@ -712,7 +726,8 @@ export class Host {
     const r = this.checkRole(role);
     const m = this.memberByName(name);
     if (m.creator && r !== "admin") throw new ToolError("The graph's creator stays an admin.");
-    await this.member("set_role", { key: m.key, role: r });
+    // Lowering a role says how much of the member's work this machine holds: what it has not been sent, dated earlier, won't count with the old role.
+    await this.member("set_role", { key: m.key, role: r, ...(RANK[r] < RANK[m.role] ? { cutoff: this.cutoffFor(m.key) } : {}) });
     return { name: this.members.displayName(m.key), role: r };
   }
 
@@ -722,11 +737,22 @@ export class Host {
     if (m.creator) throw new ToolError("The graph's creator can't be removed.");
     if (m.key === this.me) throw new ToolError("You can't remove yourself.");
     // The removal and the new group secret's announcement go out together, and not to the member removed.
-    await this.membership(() => [this.signNow("remove_member", { key: m.key }), this.makeRekey(m.key)], m.key);
+    await this.membership(() => [this.signNow("remove_member", { key: m.key, cutoff: this.cutoffFor(m.key) }), this.makeRekey(m.key)], m.key);
     return {
       removed: m.name,
       note: "Every member's machine stops talking to them, and the group moves to a new secret they don't have. They keep the copy they already had: removing someone can't take back what they received.",
     };
+  }
+
+  /** The last change this machine holds in each of a member's lanes: what a removal or demotion of theirs is signed with. */
+  private cutoffFor(key: string): Cutoff {
+    const out = new Map<string, number>([["", 0]]);
+    for (const [lane, n] of Object.entries(this.log.have())) {
+      if (lane === key) out.set("", n);
+      else if (lane.startsWith(`${key}:`)) out.set(lane.slice(key.length + 1), n);
+    }
+    // fromEntries, so a lane called `__proto__` is an entry like any other.
+    return Object.fromEntries(out);
   }
 
   private async renameTo(name: string) {

@@ -63,8 +63,8 @@ type Applied = { status: "applied"; result: Record<string, unknown> } | { status
 export interface ApplyContext {
   /** The name to record for a key. */
   name(key: string): string;
-  /** Was this key an admin at that moment? */
-  isAdmin(key: string, at: string): boolean;
+  /** Was this key an admin at that moment? With `change`, also: does that change of theirs keep an admin's power (see Members.cutOff)? */
+  isAdmin(key: string, at: string, change?: string): boolean;
 }
 
 /** A calendar day, checked strictly (a real date, YYYY-MM-DD). */
@@ -586,7 +586,7 @@ export class Graph {
     const n = found[0] ?? {};
     if (!n.found) return { status: "pending", waiting: [w.node] };
     const own = n.author ? n.author === w.author : n.by === ctx.name(w.author);
-    if (!own && !ctx.isAdmin(w.author, w.at)) return { status: "refused", reason: "only its author or an admin can withdraw it" };
+    if (!own && !ctx.isAdmin(w.author, w.at, w.change)) return { status: "refused", reason: "only its author or an admin can withdraw it" };
     if (n.w === null || n.w === undefined || Date.parse(w.at) < Date.parse(String(n.w)))
       await this.rows(
         `MATCH (n:Claim|Question|Reply {id: $node}) SET n.withdrawn_at = datetime($at), n.withdrawn_by = $by, n.withdrawn_author = $author, n.withdraw_reason = $reason, n.withdraw_change = $change`,

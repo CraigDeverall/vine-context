@@ -7,6 +7,7 @@ import { EventEmitter } from "node:events";
 import { copyFileSync } from "node:fs";
 import { join as joinPath } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { signChange, uuidv7, type Change } from "../src/core/changes.js";
 import { loadIdentity } from "../src/core/identity.js";
 import { LocalHost } from "../src/host/client.js";
 import { Host, placeReplica, readGroup, type HostOptions } from "../src/host/host.js";
@@ -194,6 +195,43 @@ describe("replicated graphs", () => {
     await expect(carol.call("add_claim", { text: "Carol after removal" })).rejects.toThrow(/removed/);
     // Carol still has her copy to read.
     expect(await texts(carol)).toContain("Now bob can write");
+  });
+
+  it("refuses a removed member's backdated write on every machine, whichever order it arrives in", async () => {
+    const alice = await member("alice", `team${++n}`);
+    const bob = await join(alice, "bob");
+    const carol = await join(alice, "carol");
+    await carol.call("add_claim", { text: "Carol, while a member" });
+    await waitFor(has(alice, "Carol, while a member"));
+    await waitFor(has(bob, "Carol, while a member"));
+    const before = new Date(Date.now() - 1).toISOString();
+    await sleep(20);
+
+    await alice.local.request("remove", { name: "carol" });
+    await waitFor(async () => (await bob.local.request<Row>("info")).people.find((p: Row) => p.name === "carol")?.removed_at);
+    // The removal says what alice held of carol's changes.
+    const log = (m: Member) => (m.host as any).log as { all(): Change[]; nextSeq(author: string): number };
+    const removal = log(alice).all().find((c) => c.kind === "remove_member")!;
+    const me = loadIdentity(carol.dataDir, "carol");
+    expect(removal.body.cutoff).toEqual({ "": log(alice).nextSeq(me.publicKey) - 1 });
+
+    // Carol's machine, changed to lie: a claim dated before her removal, numbered next, and one in a lane of its own.
+    const forge = (text: string, extra: { seq: number; lane?: string }) =>
+      signChange({ id: uuidv7(), graph: removal.graph, kind: "claim", author: me.publicKey, ...extra, at: before,
+        body: { node: `c_${uuidv7()}`, text, source: null, about_from: null, about_to: null, supports: [], contradicts: [], replaces: [], answers: [] } }, me);
+    const forged = [forge("Carol, backdated", { seq: log(alice).nextSeq(me.publicKey) }), forge("Carol, in a new lane", { seq: 1, lane: "afterwards1" })];
+    // bob hears them before he could have heard anything else; alice, after.
+    expect(await bob.host.receive(forged)).toHaveLength(2);
+    expect(await alice.host.receive([...forged].reverse())).toHaveLength(2);
+    for (const m of [alice, bob]) {
+      expect(await texts(m)).toEqual(["Carol, while a member"]);
+      const refused = [...((m.host as any).refused as Map<string, string>)].map(([id, reason]) => ({ id, reason }));
+      expect(refused.map((r: Row) => r.id).sort()).toEqual(forged.map((c) => c.id).sort());
+      expect(refused[0]!.reason).toMatch(/dated before its author was removed or demoted/);
+    }
+    // And a machine that builds its store again from the log reaches the same graph.
+    await bob.restart();
+    expect(await texts(bob)).toEqual(["Carol, while a member"]);
   });
 
   it("ends up with the same graph on every machine", async () => {
