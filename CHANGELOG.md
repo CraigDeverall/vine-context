@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.9 (2026-12-01)
+
+### Search no longer matches on pronouns and other filler words
+
+The keyword half of search left out only a few very common words, so a
+question like "when do we ship?" matched every claim containing "we", and
+that keyword match could outrank a claim whose meaning was the better fit.
+Search now leaves out pronouns, auxiliary and modal verbs, determiners,
+conjunctions, common prepositions and the pieces contractions split into
+("we'll", "they've"). The list holds only grammar words, nothing that could
+name a topic. A query made only of such words ("who are we?") still searches
+on all of them.
+
+- The offline hash embedder uses the same list, so its vectors change. It is
+  now named `hash-256-v2`: a graph whose vectors the old list made
+  (`hash-256`) makes them again the next time it opens. Vectors never leave
+  the machine, so peers see no change. `VINE_EMBEDDER=hash-256` still works.
+- Graphs that use a sentence model keep their vectors; only their keyword
+  matching changes.
+
 ## 0.2.8 (2026-11-30)
 
 ### A new context saves all claims and questions

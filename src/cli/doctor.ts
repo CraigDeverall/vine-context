@@ -113,7 +113,7 @@ export async function runDoctor(
     const v = e.embed("hello graph");
     if (v?.length !== e.dim) throw new Error(`${e.name} returned ${v?.length ?? "no"} numbers, not ${e.dim}`);
     if (why) return why;
-    return e.name === "hash-256" ? `${e.name} (VINE_EMBEDDER=hash; matches words, not meaning)` : `${e.name} (VINE_EMBEDDER; ${e.dim} dimensions, matches meaning)`;
+    return e.name.startsWith("hash-256") ? `${e.name} (VINE_EMBEDDER=hash; matches words, not meaning)` : `${e.name} (VINE_EMBEDDER; ${e.dim} dimensions, matches meaning)`;
   });
   await check("data directory", async () => {
     const { defaultDataDir } = await import("../core/graph.js");
