@@ -86,26 +86,43 @@ one written before any change was made against the second, run once at the
 end. "Right action" is choosing the right tool; "fully right" also needs the
 right text and the right link to an existing item.
 
-| Qwen 3.5, 0.8B, held-out set | Right action | Fully right | Links right | Seconds a turn |
-|---|---|---|---|---|
-| Chat loop as first written | 9 / 20 | 7 / 20 | 0 / 4 | 2.5 |
-| "The person says: " before the message | 10 / 20 | 8 / 20 | 1 / 4 | 2.5 |
-| That, and the reason asked for before the kind (what the app uses) | **17 / 20** | 11 / 20 | 2 / 4 | 4.1 |
-| Two smaller decisions in place of one | 10 / 20 | 7 / 20 | 2 / 4 | 2.8 |
-| Two decisions, with the reason | 11 / 20 | 8 / 20 | 2 / 4 | 3.6 |
+Both models on the held-out set, with the prompt the app uses (the message
+framed as "The person says: …", and the reason asked for before the kind):
+
+| Held-out set, the app's prompt | Download | Right action | Fully right | Links right | Links it shouldn't have made | Seconds a turn |
+|---|---|---|---|---|---|---|
+| Qwen 3.5, 0.8B | about 0.4 GB | 17 / 20 | 11 / 20 | 2 / 4 | 1 | 4.1 |
+| Qwen 3.5, 2B | about 1.0 GB | 18 / 20 | 15 / 20 | 3 / 4 | 0 | 5.1 |
+
+The larger model is the more accurate, mostly in getting the whole turn
+right, not only the action. Set up gives both models' figures from this one
+table, in the same words, so the choice is download size and speed against
+accuracy.
+
+What the prompt changes did, on the same set:
+
+| Held-out set, right action (fully right) | Qwen 3.5, 0.8B | Qwen 3.5, 2B |
+|---|---|---|
+| Chat loop as first written | 9 (7) | 15 (13) |
+| "The person says: " before the message | 10 (8) | not run |
+| That, and the reason asked for before the kind (what the app uses) | 17 (11) | 18 (15) |
+| Two smaller decisions in place of one | 10 (7) | not run |
+| Two decisions, with the reason | 11 (8) | not run |
 
 - As first written, the small model called nearly every message a question
   to look up. Asking it to say what the message does before naming its kind
   is what fixed that; on the unseen set the same change took it from 7 to 15.
-- "Fully right" understates it: three of the nine misses are the test's
+- "Fully right" understates it: three of the small model's nine misses are the test's
   stand-in search (word overlap) finding nothing to answer from. The app's
   search is by meaning.
 - Its real weak spots: linking a new fact to the item it answers or replaces
   (2 of 4, and one link it shouldn't have made), and "we still don't know…"
   taken as a lookup. Hence Undo, and the note under the chat.
-- Qwen 3.5, 2B scored 14 of 20 on the unseen set with the loop as first
-  written, where 0.8B scored 6. It was not run on the variants or the
-  held-out set.
+- The prompt changes matter far more to the small model (9 to 17) than to
+  the larger one (15 to 18): the larger one mostly got it right already.
+- These are 20 messages. A difference of one or two between rows is within
+  what another 20 messages could reverse; the gap in "fully right" between
+  the two models (11 and 15) is the clearest difference here.
 - In the app, in Claude's pane: the 0.4 GB model downloaded in under a
   minute; a question was answered from the context in 6.3 s and a fact
   recorded in 5.6 s.
