@@ -5,8 +5,10 @@ name: release
 # release, made from that version's changelog section.
 #
 # It starts by itself when a push to main changes package.json and the version
-# it carries has no tag yet. Nobody approves the run: the pull request that
-# bumps the version is the approval. By hand: Actions > release > Run
+# it carries has no tag yet. That push is the version bump, which the version
+# workflow (version.yml) makes on main once pull requests have left notes
+# files in changes/. Nobody approves the run: the pull requests that added the
+# notes are the approval. By hand: Actions > release > Run
 # workflow, on main; that is also how a run that was cut short is finished.
 #
 # Nothing is public until all of it exists. The GitHub release is a draft
@@ -15,9 +17,13 @@ name: release
 # install.sh downloads from, move. The run ends by installing both ways, from
 # npm and with the installer on a PATH that holds no Node.
 #
-# It changes no file. The version bump and the changelog section land in a
-# pull request first (`npm version patch`); scripts/release-plan.mjs stops the
-# run when this commit can't be released, and says why.
+# It changes no file. The version bump and the changelog section are made
+# first, in one commit: `npm version` moves every copy of the version
+# (scripts/sync-versions.mjs) and gathers the notes files into CHANGELOG.md
+# (scripts/gather-changes.mjs). version.yml runs it on main; by hand it is
+# `npm run release:bump` in a pull request. scripts/release-plan.mjs stops the
+# run when this commit can't be released, and says why: one reason is notes
+# still in changes/, a bump made without gathering them.
 #
 # npm takes the publish through trusted publishing (OIDC): no token is stored.
 # On npmjs.com the package names this repository, this file (release.yml) and
