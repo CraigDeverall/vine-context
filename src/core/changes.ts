@@ -113,5 +113,32 @@ export function compareChanges(a: Pick<Change, "at" | "author" | "seq" | "lane">
   return a.seq - b.seq;
 }
 
+/**
+ * The least role a change's author needs for it to count. A `withdraw` of
+ * someone else's item needs admin too: that is checked where it is applied.
+ */
+export function needs(kind: Kind): Role {
+  if (DATA_KINDS.has(kind)) return "contributor";
+  return kind === "rename" || kind === "create" ? "reader" : "admin";
+}
+
+/**
+ * What a removal or demotion says its author held of the member's changes when
+ * it was signed: the last `seq` in each of the member's lanes ("" is the lane
+ * with no name). Signed with the change, so every machine reads the same one.
+ */
+export type Cutoff = Record<string, number>;
+
+/** The cutoff in a change's body: undefined if it has none, null if it is malformed. */
+export function cutoffOf(body: Record<string, any>): Cutoff | undefined | null {
+  const c = body.cutoff;
+  if (c === undefined) return undefined;
+  if (!c || typeof c !== "object" || Array.isArray(c)) return null;
+  const entries = Object.entries(c);
+  if (entries.length > 256) return null;
+  for (const [lane, seq] of entries) if ((lane !== "" && !LANE.test(lane)) || !Number.isInteger(seq) || (seq as number) < 0) return null;
+  return c as Cutoff;
+}
+
 /** How many changes a machine has from each author (or author's lane): what it tells the other side when they sync. */
 export type Have = Record<string, number>;

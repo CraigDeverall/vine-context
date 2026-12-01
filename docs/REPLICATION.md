@@ -183,8 +183,8 @@ Membership is changes in the same log, signed by an admin:
 | --- | --- | --- |
 | `create` | the graph's creator (change 1 of the log) | graph name, the creator's key as the first admin |
 | `add_member` | admin | key, name, role, the invite it used |
-| `set_role` | admin | key, new role |
-| `remove_member` | admin | key |
+| `set_role` | admin | key, new role; when it lowers a role, a cutoff (below) |
+| `remove_member` | admin | key, and a cutoff (below) |
 | `rename` | the member themselves | new name |
 | `describe` | admin | what the context is for (section 11) |
 | `rekey` | admin | the hash of a new group secret, and the keys of the members it is for (section 7) |
@@ -192,6 +192,43 @@ Membership is changes in the same log, signed by an admin:
 - A change is valid if its author was a member with a suitable role **at the
   change's `at`**. So a reader's writes are refused by every machine, and a
   removed member's later writes are refused everywhere.
+- **A change's time is its author's word**, so a removed member could sign a
+  change dated before their removal. To stop that, `remove_member`, and a
+  `set_role` that lowers a role, carry a **cutoff**: the number of the last
+  change of that member's, in each of their lanes, that the admin's machine
+  held when it signed. A change by that member is refused on every machine,
+  whenever it arrives, if it is dated at or before the removal, is numbered
+  above the cutoff (or is in a lane the cutoff doesn't name), and needs more
+  than the role they were left with. A demotion from admin to contributor
+  therefore refuses a backdated `add_member`, and a backdated withdrawal of
+  someone else's item, but keeps the member's own claims. The cutoff is in the
+  signed change, so every machine applies the same one: nothing depends on
+  the order changes arrive in.
+  - *The cost:* what the member honestly wrote before the removal, but had not
+    yet got to that admin, is refused too.
+  - *Writes to the graph* (claims, replies, links, withdrawals) are cut by
+    any admin's removal or demotion. They never change who is a member, so
+    refusing them can't change whether the removal stands.
+  - *Membership changes* are cut only by the **creator's** removals and
+    demotions. A removed admin could otherwise "earlier" remove the admin who
+    removed them, each change would refuse the other, and the times can't
+    settle it because the one who lies picks theirs. The creator can't be
+    removed or demoted, so nothing they sign is ever cut and their cutoffs
+    are worked out first, from the changes alone. When another admin removes
+    an admin, the removed one can still backdate a membership change, as
+    before cutoffs; the creator removing or demoting them as well closes it.
+  - *An admin is trusted to state the cutoff honestly.* One who states it low
+    refuses more of the removed member's earlier work than they should. An
+    admin could already withdraw any item.
+  - *Older versions:* a removal with no cutoff (from vine 0.2.9 or earlier)
+    cuts nothing, and those versions ignore the cutoff, so a context is only
+    protected once every member's machine runs 0.2.10 or later.
+  - *Not covered:* a current member can still date their own change in the
+    past, so it appears in an earlier "as of" view. And a member's machine
+    can sign two different changes with one number: each machine keeps the
+    first it is sent. A removed member can use that to give a machine that
+    has not yet heard of the removal a change under a number the admin
+    already held, and that machine then differs from the rest.
 - **Two admins disagreeing at the same time:** removal beats a role change;
   otherwise the later change wins. The graph's creator can't be removed or
   demoted, so a graph always has an admin.
@@ -318,7 +355,8 @@ What keeps the mesh connected, and makes a failure visible:
 | Real WebRTC between hosts in one process, with in-process signalling: join, sync both ways, Undo in the hold, offline catch-up, members syncing while the creator is away, roles and removal everywhere, three copies converging, the sync digest, sharing kept across a restart, one code for one machine, held writes surviving a restart, a silent link dropped by its pings and set up again, the group secret changing on removal (the old room falls silent, a member who was away is given the new secret, a wrong secret is ignored, two admins apart end on one secret), a new lane after fetching the graph again | `test/replica.test.ts` |
 | A handshake passed along by someone in the middle who holds the group secret is refused | `test/handshake.test.ts` |
 | Applying in any order: a link or withdrawal that arrives before its claim, two withdrawals of one item, a change applied twice | `test/temporal-claims.test.ts` |
-| Membership in any order: removal against a role change, two role changes, a removed admin's later changes, the creator, two members taking one name | `test/members.test.ts` |
+| Membership in any order: removal against a role change, two role changes, a removed admin's later changes, the creator, two members taking one name. Backdated changes: a removed member's write and new lane, two admins removing at once, a removed admin's backdated and later-dated removals of their remover, removal by an admin who is not the creator, a demotion, a member added back | `test/members.test.ts` |
+| Forged backdated changes from a removed member, sent to two machines in different orders, are refused by both, and again after a rebuild | `test/replica.test.ts` |
 | A relay that stops answering, and one that keeps dropping | `test/nostr.test.ts` |
 | A member who is found but can't be connected to | `test/unreachable.test.ts` |
 | The real public relays, with the built CLI: three members, the creator offline | `scripts/relay-check.mjs` (run by hand, not in CI) |

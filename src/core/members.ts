@@ -10,10 +10,36 @@
 // Conflicts between admins: removal beats a later role change (a removed key
 // stays out until it is added again); otherwise the later change wins. The
 // graph's creator can't be removed or demoted, so a graph always has an admin.
+//
+// Backdating: a change's time is its author's word, so a removed or demoted
+// member could sign a change dated before their removal and have it count. A
+// removal (and a role change that lowers a role) therefore carries a cutoff:
+// the last change of that member's, in each of their lanes, that its author
+// held when signing it. A change by that member dated at or before the
+// removal, numbered above the cutoff (or in a lane it doesn't name), and
+// needing more than the role they were left with, is refused on every machine,
+// whenever it arrives. The cost: what the member honestly wrote but had not
+// yet got to that admin is refused too.
+//
+// That rule covers the member's writes to the graph (claims, replies, links,
+// withdrawals), whichever admin removed them: those never change who is a
+// member, so refusing them can't change whether the removal itself stands.
+//
+// A backdated membership change is different: a removed admin could "earlier"
+// remove the admin who removed them, and each change would then refuse the
+// other. The times are no help, since the one who lies picks theirs. So only
+// the creator's removals and demotions refuse backdated membership changes.
+// The creator can't be removed or demoted, so nothing they sign is ever cut,
+// and their cutoffs are worked out first, from the changes alone. When
+// another admin removes an admin, the removed one can still backdate a
+// membership change, as before cutoffs: the creator removing or demoting them
+// closes it. A removal without a cutoff (from before cutoffs, or an older
+// vine) cuts nothing.
+//
 // The context's description (what it is for, so agents can tell where a claim
 // belongs) is set by an admin with `describe`; the latest one counts.
 
-import { compareChanges, MEMBER_KINDS, RANK, ROLES, type Change, type Role } from "./changes.js";
+import { compareChanges, cutoffOf, MEMBER_KINDS, needs, RANK, ROLES, type Change, type Cutoff, type Role } from "./changes.js";
 import { fingerprint, NAME_RE } from "./identity.js";
 
 export interface Member {
@@ -36,6 +62,28 @@ interface Span {
   role: Role | null;
 }
 
+/** One removal's or demotion's cutoff, for the member it names. */
+interface Cut {
+  /** The removal or demotion. */
+  by: string;
+  at: number;
+  cutoff: Cutoff;
+  /** The role the member was left with: null if removed. */
+  role: Role | null;
+}
+
+/** What a cut needs to know of a change. */
+type Cuttable = Pick<Change, "id" | "kind" | "author" | "at" | "seq" | "lane">;
+
+const CUT_REASON = "it is dated before its author was removed or demoted, by an admin who had not been sent it";
+
+function cuts(k: Cut, c: Cuttable, need: Role): boolean {
+  // Only the cutoff's own entries: a lane may be called `constructor` or `toString`, which every object has.
+  const lane = c.lane ?? "";
+  const held = Object.hasOwn(k.cutoff, lane) ? k.cutoff[lane]! : 0;
+  return c.id !== k.by && Date.parse(c.at) <= k.at && c.seq > held && RANK[need] > (k.role ? RANK[k.role] : -1);
+}
+
 export class Members {
   readonly graphId?: string;
   readonly graphName?: string;
@@ -52,6 +100,8 @@ export class Members {
   readonly commits = new Set<string>();
   private members = new Map<string, Member>();
   private spans = new Map<string, Span[]>();
+  /** The cutoffs in force, by the member each names. */
+  private cutsOn = new Map<string, Cut[]>();
   /** Membership changes that were refused, with why: shown in status, never applied. */
   readonly refused: { id: string; reason: string }[] = [];
 
@@ -63,10 +113,58 @@ export class Members {
     this.graphId = create.graph;
     this.graphName = String(create.body.name ?? "graph");
     this.createdAt = create.at;
+
+    // The membership changes the creator's cutoffs refuse: see "Backdating" at the top of this file.
+    const cut = new Set<string>();
+    for (const r of list) {
+      if (r.author !== create.author || (r.kind !== "remove_member" && r.kind !== "set_role")) continue;
+      const cutoff = cutoffOf(r.body);
+      const key = r.body.key;
+      if (!cutoff || typeof key !== "string" || key === create.author) continue;
+      if (r.kind === "set_role" && !ROLES.includes(r.body.role)) continue;
+      const k: Cut = { by: r.id, at: Date.parse(r.at), cutoff, role: r.kind === "remove_member" ? null : r.body.role };
+      for (const c of list) if (c.author === key && cuts(k, c, needs(c.kind))) cut.add(c.id);
+    }
+    this.run(list, create, cut);
+  }
+
+  /** Folds the membership changes in order, leaving out the cut ones. */
+  private run(list: Change[], create: Change, cut: Set<string>) {
+    this.description = null;
+    this.descriptionSetBy = null;
+    this.rekey = undefined;
+    this.commits.clear();
+    this.members.clear();
+    this.spans.clear();
+    this.cutsOn.clear();
+    this.refused.length = 0;
     for (const c of list) {
-      const why = this.fold(c, create);
+      const why = cut.has(c.id) ? CUT_REASON : this.fold(c, create);
       if (why) this.refused.push({ id: c.id, reason: why });
     }
+  }
+
+  /** Notes an admin's cutoff for a member. It counts even if the member was already removed: two admins may remove at once. */
+  private noteCut(c: Change, key: string, role: Role | null) {
+    const cutoff = cutoffOf(c.body);
+    if (!cutoff) return;
+    const ks = this.cutsOn.get(key) ?? [];
+    ks.push({ by: c.id, at: Date.parse(c.at), cutoff, role });
+    this.cutsOn.set(key, ks);
+  }
+
+  /** Does any removal or demotion here carry a cutoff? Then a membership change can refuse data already applied. */
+  get hasCuts(): boolean {
+    return this.cutsOn.size > 0;
+  }
+
+  /**
+   * Is this write to the graph cut off by its author's removal or demotion?
+   * `need` is the role it needs (by default its kind's; admin for withdrawing
+   * another's item). Membership changes are cut when the log is folded.
+   */
+  cutOff(c: Cuttable, need: Role = needs(c.kind)): boolean {
+    return (this.cutsOn.get(c.author) ?? []).some((k) => cuts(k, c, need));
   }
 
   private fold(c: Change, create: Change): string | undefined {
@@ -111,19 +209,25 @@ export class Members {
       }
       case "set_role": {
         if (!isAdmin) return "only an admin can change roles";
+        if (cutoffOf(b) === null) return "bad set_role";
         const m = typeof b.key === "string" ? this.members.get(b.key) : undefined;
-        if (!m || m.removed_at) return "not a member";
+        if (!m) return "not a member";
         if (!ROLES.includes(b.role)) return "bad role";
         if (m.creator && b.role !== "admin") return "the graph's creator stays an admin";
+        this.noteCut(c, m.key, b.role);
+        if (m.removed_at) return "not a member";
         m.role = b.role;
         this.span(m.key, t, b.role);
         return;
       }
       case "remove_member": {
         if (!isAdmin) return "only an admin can remove someone";
+        if (cutoffOf(b) === null) return "bad remove_member";
         const m = typeof b.key === "string" ? this.members.get(b.key) : undefined;
-        if (!m || m.removed_at) return "not a member";
+        if (!m) return "not a member";
         if (m.creator) return "the graph's creator can't be removed";
+        this.noteCut(c, m.key, null);
+        if (m.removed_at) return "not a member";
         m.removed_at = c.at;
         this.span(m.key, t, null);
         return;

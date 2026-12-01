@@ -2,6 +2,28 @@
 
 ## 0.2.10 (2026-12-01)
 
+### A removed member can't date a change before their removal
+
+A change's time is set by its author, so a removed or demoted member could
+sign a change dated before their removal and every machine accepted it. A
+removal, and a role change that lowers a role, now says how many of that
+member's changes the admin held. Anything of theirs beyond that, dated at or
+before the removal and needing the role they lost, is refused on every
+machine.
+
+- Any admin's removal refuses the member's backdated claims, replies, links
+  and withdrawals.
+- Only the creator's removal or demotion refuses backdated membership
+  changes, such as a removed admin "earlier" removing someone or adding a
+  key of their own. When another admin removes an admin, the creator should
+  remove them too.
+
+- What a member honestly wrote but had not yet sent to that admin is refused
+  too.
+- Every member needs 0.2.10 for this to hold: older versions ignore the
+  cutoff. Removals made before 0.2.10 work as they did.
+- The rule is in [docs/REPLICATION.md](docs/REPLICATION.md).
+
 ### Six more ways to read the graph
 
 Each follows links further than one step, and needs no model key:
