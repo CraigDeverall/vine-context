@@ -1,5 +1,5 @@
 // Serves the built page on http://localhost:4173 (OPFS and WebRTC need an http origin).
-//   node apps/web/serve.mjs [--test-dir <folder>]
+//   node apps/web/serve.mjs [--test-dir <folder>] [--base <path>]
 // With --test-dir, it also serves selftest.ts what it needs from a terminal host's
 // folder (test-host.ts): GET /test/code and /test/state, POST /test/say (a claim for
 // the host to add) and POST /test/report (written to <folder>/report-<browser>.json).
@@ -16,11 +16,16 @@ const dist = join(dirname(fileURLToPath(import.meta.url)), (process.env.VINE_WEB
 const t = process.argv.indexOf("--test-dir");
 const testDir = t > 0 ? process.argv[t + 1] : undefined;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".map": "application/json", ".wasm": "application/wasm" };
+// --base /some/path serves the folder from under that path only, as a host that publishes it to a sub-path does (GitHub Pages).
+const bAt = process.argv.indexOf("--base");
+const base = bAt > 0 ? process.argv[bAt + 1].replace(/^\/+|\/+$/g, "") + "/" : "";
 let handedOut = 0;
 const body = (req) => new Promise((resolve) => { let s = ""; req.on("data", (c) => (s += c)); req.on("end", () => resolve(s)); });
 
 createServer(async (req, res) => {
-  const path = normalize(new URL(req.url, "http://x").pathname).replace(/^\/+/, "") || "index.html";
+  const asked = normalize(new URL(req.url, "http://x").pathname).replace(/^\/+/, "");
+  if (base && !`${asked}/`.startsWith(base)) return void res.writeHead(404).end("not found");
+  const path = asked.slice(base.length).replace(/^\/+/, "") || "index.html";
   try {
     if (path.startsWith("test/")) {
       if (!testDir) return void res.writeHead(404).end();

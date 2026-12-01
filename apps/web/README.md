@@ -281,3 +281,20 @@ open -a Safari http://localhost:4173/selftest.html        # then read /tmp/vine-
 `embed-test.ts` compares the sentence model with vectors from the native
 embedder (it needs an `embed-ref.json` made with `ModelEmbedder`).
 `npm install` here takes about 500 MB, most of it transformers.js's Node parts.
+
+## Publishing
+
+`.github/workflows/web.yml` builds the page on every change to it, and from
+`main` publishes it with GitHub Pages. A pull request only builds.
+
+```bash
+node apps/web/site.mjs                                    # dist-site/: the app and its worker, 15 MB
+PORT=4175 VINE_WEB_DIST=dist-site node apps/web/serve.mjs --base /vine-context   # as Pages serves it, from a sub-path
+```
+
+Every address in the page is relative, so the folder works from any path. The
+models are not in it: the sentence model, the reranker and a chat model are
+downloaded from their own hosts when someone chooses them.
+
+A browser keeps its contexts under the address the page was opened at. Moving
+the page to another address later leaves them behind at the old one.

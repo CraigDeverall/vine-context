@@ -1,0 +1,74 @@
+name: web
+
+# Builds Vine Context for a browser (apps/web) and, from main, publishes it with
+# GitHub Pages. A pull request only builds it: nothing is published until the
+# change is on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - apps/web/**
+      - apps/src/**
+      - src/**
+      - models/**
+      - examples/data/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/web.yml
+  pull_request:
+    paths:
+      - apps/web/**
+      - apps/src/**
+      - src/**
+      - models/**
+      - examples/data/**
+      - package.json
+      - package-lock.json
+      - .github/workflows/web.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One publish at a time, and one that has started is left to finish.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            apps/web/package-lock.json
+      # The interface and the bundler come from the root package; the browser's own parts from apps/web.
+      - run: npm ci
+      - run: npm ci --prefix apps/web
+      - run: npx tsc -p apps/web
+      - run: node apps/web/site.mjs
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: apps/web/dist-site
+          # .nojekyll is a dotfile, and the upload leaves those out unless told.
+          include-hidden-files: true
+
+  deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
