@@ -37,7 +37,20 @@ createServer(async (req, res) => {
         writeFileSync(join(testDir, `${name}.json`), await body(req));
         return void res.writeHead(204).end();
       }
-      if (req.method === "POST" && what === "openai") {
+      // A stand-in for a model server that can't take tools, for checking the chat's fallback to its
+      // one-decision-at-a-time loop: it refuses a request with tools, and passes the rest on.
+      if (req.method === "POST" && what === "openai-notools/chat/completions") {
+        if (!process.env.OPENAI_API_KEY) return void res.writeHead(503).end();
+        const b = JSON.parse(await body(req));
+        if (b.tools) return void res.writeHead(400, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "tools are not supported by this test route" } }));
+        // The hosted models take only their default temperature and name the limit differently.
+        delete b.temperature;
+        if (b.max_tokens) (delete b.max_tokens, (b.max_completion_tokens = 2000));
+        const r = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: JSON.stringify(b) });
+        res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store" });
+        return void res.end(await r.text());
+      }
+      if (req.method === "POST" && (what === "openai" || what === "openai/chat/completions")) {
         if (!process.env.OPENAI_API_KEY) return void res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "This server was started without OPENAI_API_KEY." } }));
         const r = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: await body(req) });
         res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store" });

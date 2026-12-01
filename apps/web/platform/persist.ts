@@ -70,10 +70,19 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
     const target = latest === 0 ? 1 : 0;
     const raw = new TextEncoder().encode(JSON.stringify({ seq: ++seq, files: snapshot(folder) } satisfies Saved));
     const h = slots[target]!;
-    h.truncate(0);
-    h.write(raw, { at: 0 });
-    h.flush();
-    latest = target;
+    // The other slot is the only good copy until this one is whole. So it becomes the latest only
+    // once every byte is written: a write cut short (a full disk, a spent allowance) would otherwise
+    // send the next save over the good copy, and leave neither readable.
+    try {
+      h.truncate(0);
+      const written = h.write(raw, { at: 0 });
+      h.flush();
+      if (written !== raw.length) throw new Error(`${written} of ${raw.length} bytes were written`);
+      latest = target;
+    } catch (e) {
+      seq--;
+      console.warn(`vine: couldn't save (${(e as Error).message}). The last save is kept, and this is tried again at the next change.`);
+    }
   };
   onChange((path) => {
     if (path.startsWith(folder) && !timer) timer = setTimeout(save, 50);

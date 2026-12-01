@@ -262,7 +262,7 @@ function App() {
           listLabel="Context"
           lazy
           items={[
-            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
+            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} data={data} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
             { value: "claims", label: "Claims", badge: <Badge tone="neutral">{data.claims.length}</Badge>, content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
             { value: "questions", label: "Questions", badge: <Badge tone="neutral">{data.questions.length}</Badge>, content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
             { value: "graph", label: "Graph", content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
