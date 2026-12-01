@@ -33,7 +33,8 @@ import { NameCard, SettingsArea } from "./SettingsArea.js";
 import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
-import { connect, type Row } from "./vine.js";
+import { connect } from "./tabs.js";
+import type { Row } from "./vine.js";
 
 /** The site that says what Vine Context is: the app links back to it. */
 const SITE = "https://vine-context.org/";

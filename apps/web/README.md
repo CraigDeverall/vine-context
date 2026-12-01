@@ -69,8 +69,20 @@ views in `apps/src` (`app/`):
   page only, and Relate's OPFS store in a worker only. So
   `platform/datachannel.ts` (worker) is a stand-in that tells
   `platform/rtc-page.ts` + `rtc-direct.ts` (page) what to do.
-- One tab per profile: the OPFS file is held exclusively, and a second tab is
-  told so. `#p=name` gives a tab another profile.
+- Several tabs on one profile (`app/tabs.ts`). The OPFS file is held
+  exclusively, so one tab runs vine: the first to take the profile's lock (Web
+  Locks). The others are the same app with their requests sent to that tab
+  over a `BroadcastChannel`, and vine's events sent back. When that tab closes,
+  the next in line takes the lock and loads itself again as the one that runs
+  vine. A chat model in the browser is loaded by each tab that chats.
+  `#p=name` gives a tab another profile.
+- A recorded text that says "I", "me" or "my" names the person instead, since
+  others read it ("I am on the train" is recorded as "Craig is on the
+  train"). With a small model it is one more short step (`models/chat.ts`,
+  about 1.5 s, only for such a text), kept only when the result names the
+  person and has no "I" left. The first step's prompt is as it was measured.
+  Checked by hand with Qwen 3.5 0.8B on two messages; the chat test sets have
+  not been re-run with it.
 
 ## What is kept in the browser, and where
 

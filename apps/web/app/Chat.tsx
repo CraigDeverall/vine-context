@@ -19,7 +19,6 @@ import { EmptyState } from "@squonkstack/ui/empty-state";
 import { HStack } from "@squonkstack/ui/hstack";
 import { AddIcon, ChatIcon, DeleteIcon, SendIcon } from "@squonkstack/ui/icon";
 import { Motion } from "@squonkstack/ui/motion";
-import { ProgressBar } from "@squonkstack/ui/progress-bar";
 import { ScrollBox } from "@squonkstack/ui/scroll-box";
 import { Text } from "@squonkstack/ui/text";
 import { Textarea } from "@squonkstack/ui/textarea";
@@ -36,6 +35,7 @@ import { deleteChat, listChats, loadChat, saveChat, type ChatSummary } from "./c
 import type { ContextData } from "./Context.js";
 import { Graph } from "./Graph.js";
 import { saveView, viewOf } from "./local.js";
+import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
 import type { Row, Vine } from "./vine.js";
 
@@ -220,6 +220,7 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
       `You are the assistant in "${context}", a shared context of Vine Context: what a group knows, as dated claims and open questions, kept by every member and synced between them. You are talking with ${data.info.you?.name ?? "a member"}.`,
       `It holds ${data.claims.length} current ${data.claims.length === 1 ? "claim" : "claims"} and ${data.questions.length} open ${data.questions.length === 1 ? "question" : "questions"}, and has ${people} ${people === 1 ? "person" : "people"} in it.${data.info.description ? ` It is for: ${data.info.description}` : ""}`,
       "Use it during ordinary conversation, not only when asked. When the person states a decision, a fact or something still unknown, record it (add_claim, ask_question), searching first for what is already there and linking to it. Before answering what the group may already know, look there (search, open_questions).",
+      ...(data.info.you?.name ? [`What you record is read by the other members and their agents, so write it to stand alone: use "${data.info.you.name}" in place of "I", "me" or "my".`] : []),
       "Reply in plain sentences, briefly, as a person would. Say what you recorded in one short line; the person sees each record beside your reply, with a way to undo it. Don't show ids unless asked. If the person only greets you or asks about you, just answer.",
       String(spec?.guide ?? ""),
     ].join("\n\n");
@@ -254,7 +255,7 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
 
   /** A turn with a small model: it says what the message is, and the page makes the call. */
   async function asLoop(say: string): Promise<Reply> {
-    const t = await turn(provider!, say, notebook, APP_OPTIONS);
+    const t = await turn(provider!, say, notebook, { ...APP_OPTIONS, name: data.info.you?.name });
     if (t.tool === "answer") return { text: t.reply || "Hello." };
     if (t.tool === "search") {
       const found = t.found ?? [];
@@ -305,7 +306,7 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
         }
       }
       if (!reply) {
-        await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note: note.slice(0, 90) }));
+        await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note }));
         setLoading(undefined);
         reply = await asLoop(say);
       }
@@ -415,7 +416,15 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
             const views = (m.steps ?? []).map((s, i) => ({ i, el: view(s) })).filter((v) => v.el);
             return (
               <HStack key={m.id} justify={m.from === "you" ? "end" : "start"}>
-                <Block background={m.from === "you" ? "subtle" : "surface"} bordered={m.from === "vine"} radius="md" padding="sm" maxWidth={views.length ? "100%" : "85%"} width={views.length ? "100%" : undefined}>
+                {/* A reply that carries a view (a receipt, the graph) has no bubble of its own: a rounded card inside a rounded bubble reads as two frames. */}
+                <Block
+                  background={views.length ? "transparent" : m.from === "you" ? "subtle" : "surface"}
+                  bordered={m.from === "vine" && !views.length}
+                  radius="md"
+                  padding={views.length ? "none" : "sm"}
+                  maxWidth={views.length ? "100%" : "85%"}
+                  width={views.length ? "100%" : undefined}
+                >
                   <VStack gap="xs">
                     <Text tone={m.failed ? "error" : "primary"} style={{ whiteSpace: "pre-wrap" }}>
                       {m.text}
@@ -466,12 +475,7 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
           <div ref={end} />
         </VStack>
       </ScrollBox>
-      {loading && <ProgressBar value={loading.value} label="Loading the chat model" showValue />}
-      {loading?.note && (
-        <Text tone="muted" truncate>
-          {loading.note}
-        </Text>
-      )}
+      {loading && <Progress label="Loading the chat model" value={loading.value} note={loading.note} />}
       {/* Said before the first message, then it fades: each record's receipt says the same where it matters. */}
       <Motion.Presence show={messages.length === 0}>
         <div>

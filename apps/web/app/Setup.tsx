@@ -9,7 +9,6 @@ import { Button } from "@squonkstack/ui/button";
 import { Card } from "@squonkstack/ui/card";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { ProgressBar } from "@squonkstack/ui/progress-bar";
 import { RadioGroup } from "@squonkstack/ui/radio";
 import { Split } from "@squonkstack/ui/split";
 import { Switch } from "@squonkstack/ui/switch";
@@ -19,6 +18,7 @@ import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
 import type React from "react";
 import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
+import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
 import { gigabytes, runChecks, type Checks, type Settings } from "./settings.js";
 import type { Vine } from "./vine.js";
@@ -88,7 +88,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
         if (rerank) finish("reranker");
       } else await vine.ask("set_rerank", { on: false });
       if (chat.kind !== "none") {
-        await providerFor(chat)!.prepare((fraction, text) => setProgress((p) => ({ ...p, chat: { ...p.chat!, value: Math.round(fraction * 100), note: text.slice(0, 90) } })));
+        await providerFor(chat)!.prepare((fraction, text) => setProgress((p) => ({ ...p, chat: { ...p.chat!, value: Math.round(fraction * 100), note: text } })));
         finish("chat", chat.kind === "openai" ? "The server answered." : undefined);
       }
       onDone({ done: true, meaning, rerank: meaning && rerank, chat });
@@ -221,14 +221,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
         <Card variant="filled">
           <VStack gap="sm">
             {Object.entries(progress).map(([k, p]) => (
-              <VStack gap="xxs" key={k}>
-                <ProgressBar value={p.value} label={p.label} showValue tone={p.done ? "success" : "primary"} />
-                {p.note && (
-                  <Text tone="muted" truncate>
-                    {p.note}
-                  </Text>
-                )}
-              </VStack>
+              <Progress key={k} label={p.label} value={p.value} note={p.note} done={p.done} />
             ))}
           </VStack>
         </Card>

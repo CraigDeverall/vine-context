@@ -130,6 +130,27 @@ const LINK_EXAMPLES: [string, Row][] = [
   ["New fact: Ana holds the spare key.\nItem: (question) Who holds the spare key?", { how: "answers" }],
 ];
 
+// A fact or question is read by everyone in the group, and by their agents: "I" there says nothing about who.
+// Its own short step, only for a text that speaks in the first person, so the first step's prompt stays as it was measured.
+const NAME_PROMPT = `A person wrote the SENTENCE about themselves. It goes into a notebook that other people read, so rewrite it to use the person's name instead of "I" and "me". Write "my" as the person's name with 's, or as "the" or "their". Leave no "I", "me" or "my" in it. Change nothing else, and keep "we" and "our" as they are.`;
+const NAME_EXAMPLES: [string, Row][] = [
+  ["Person: Maya\nSentence: I am excited about the trip.", { text: "Maya is excited about the trip." }],
+  ["Person: Tom\nSentence: The landlord told me the rent is going up.", { text: "The landlord told Tom the rent is going up." }],
+  ["Person: Ana\nSentence: My bike was stolen last night.", { text: "Ana's bike was stolen last night." }],
+  ["Person: Sam\nSentence: I think we should renew the lease.", { text: "Sam thinks we should renew the lease." }],
+  ["Person: Priya\nSentence: I'm on my way to the viewing.", { text: "Priya is on the way to the viewing." }],
+  ["Person: Jo\nSentence: I have booked my flights.", { text: "Jo has booked their flights." }],
+  ["Person: Lee\nSentence: When do I get my deposit back?", { text: "When does Lee get the deposit back?" }],
+];
+/** A text that speaks as its writer: "I", "I'm", "me", "my", "mine", "myself". */
+export const FIRST_PERSON = /(^|[^\p{L}\p{N}_])(I|I['’](m|ve|ll|d)|me|my|mine|myself)(?![\p{L}\p{N}_])/u;
+
+/** The naming step's ask: the text with the person's name where it said "I". */
+export function nameAsk(text: string, name: string): Ask {
+  const schema = { type: "object", properties: { text: { type: "string" } }, required: ["text"], additionalProperties: false };
+  return { system: NAME_PROMPT, examples: NAME_EXAMPLES, user: `Person: ${name}\nSentence: ${text}`, schema, maxTokens: 120 };
+}
+
 const ANSWER_PROMPT = `Answer the person's question in one or two short sentences, using ONLY the notebook items given. If the items don't answer it, say the notebook doesn't have that yet. Don't add anything that isn't in the items.`;
 
 /** The reranker's score for a text that has nothing to do with the query sits near -11; one that bears on it, above this. */
@@ -145,6 +166,8 @@ export interface TurnOptions {
   staged?: boolean;
   /** Have the model say in a few words what the message does before it names the kind. */
   reason?: boolean;
+  /** Who is writing, as the context's members know them. Given, a recorded text that says "I" names them instead. */
+  name?: string;
 }
 
 /**
@@ -206,6 +229,17 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
 
   if (tool === "beliefs" || tool === "review") return { tool, args: {}, steps };
   if (tool === "answer") return { tool, args: { text: k.text }, reply: k.text, steps };
+
+  // What is recorded is read by others: "I am on the train" becomes "Craig is on the train".
+  if ((tool === "add_claim" || tool === "ask_question") && o.name?.trim() && FIRST_PERSON.test(k.text)) {
+    try {
+      const named = String((JSON.parse(await ask(model, steps, "name", nameAsk(k.text, o.name.trim()))) as { text?: unknown }).text ?? "").trim();
+      // Kept only if it did what was asked: it names the person, no "I" or "my" is left, and it is still about the same length.
+      if (named.includes(o.name.trim()) && !FIRST_PERSON.test(named) && named.length < k.text.length * 2 + o.name.length) k.text = named;
+    } catch {
+      // The text stays as the person wrote it.
+    }
+  }
   if (tool === "ask_question") return { tool, args: { text: k.text }, steps };
 
   if (tool === "search") {
