@@ -55,16 +55,27 @@ async function readCopy(name: string): Promise<Saved | undefined> {
     return undefined;
   }
 }
-/** Writes the copy. It never holds up or fails a save: the slots are the save. */
-function writeCopy(name: string, saved: Saved): void {
-  void idb()
-    .then((db) => {
-      const tx = db.transaction("profiles", "readwrite");
-      tx.objectStore("profiles").put(saved, name);
-      tx.oncomplete = tx.onerror = tx.onabort = () => db.close();
-    })
+/** Writes the copy. It never holds up or fails a save: the slots are the save. Resolves once it is written, or couldn't be. */
+function writeCopy(name: string, saved: Saved): Promise<void> {
+  return idb()
+    .then(
+      (db) =>
+        new Promise<void>((resolve) => {
+          const tx = db.transaction("profiles", "readwrite");
+          tx.objectStore("profiles").put(saved, name);
+          tx.oncomplete = tx.onerror = tx.onabort = () => (db.close(), resolve());
+        }),
+    )
     .catch(() => undefined);
 }
+/** Set by persist: writes what is in memory now over every saved copy. */
+let everywhere: (() => Promise<void>) | undefined;
+/**
+ * Saves now, over both slots and the copy. An ordinary save leaves the save before it in the other
+ * slot, which is right for a tab closed mid-write and wrong for something deleted: the slot that
+ * was not written would still hold it (a deleted context's history and its group's secret).
+ */
+export const saveEverywhere = (): Promise<void> => everywhere?.() ?? Promise.resolve();
 const MAX = 512 * 1024 * 1024;
 
 function read(h: SyncHandle): Saved | undefined {
@@ -106,7 +117,8 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
   seed(saved, "base64");
 
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const save = () => {
+  const save = (): Promise<void> | undefined => {
+    clearTimeout(timer);
     timer = undefined;
     const target = latest === 0 ? 1 : 0;
     const state: Saved = { seq: ++seq, files: snapshot(folder) };
@@ -121,16 +133,24 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
       h.flush();
       if (written !== raw.length) throw new Error(`${written} of ${raw.length} bytes were written`);
       latest = target;
-      writeCopy(name, state);
+      return writeCopy(name, state);
     } catch (e) {
       seq--;
       console.warn(`vine: couldn't save (${(e as Error).message}). The last save is kept, and this is tried again at the next change.`);
+      return undefined;
+    }
+  };
+  everywhere = async () => {
+    for (let i = 0; i < slots.length; i++) {
+      const copied = save();
+      if (!copied) throw new Error("This browser couldn't save, so an earlier save may still hold what was removed. Try again.");
+      await copied;
     }
   };
   onChange((path) => {
-    if (path.startsWith(folder) && !timer) timer = setTimeout(save, 50);
+    if (path.startsWith(folder) && !timer) timer = setTimeout(() => void save(), 50);
   });
   // What was restored from the copy goes back into a slot at once, not at the next change.
-  if (copy) save();
+  if (copy) void save();
   return { files: Object.keys(saved).length, slots_readable: readable, from_copy: Boolean(copy) };
 }

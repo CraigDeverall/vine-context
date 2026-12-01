@@ -17,7 +17,7 @@ import { Button } from "@squonkstack/ui/button";
 import { Code } from "@squonkstack/ui/code";
 import { EmptyState } from "@squonkstack/ui/empty-state";
 import { HStack } from "@squonkstack/ui/hstack";
-import { ChatIcon, SendIcon } from "@squonkstack/ui/icon";
+import { AddIcon, ChatIcon, DeleteIcon, SendIcon } from "@squonkstack/ui/icon";
 import { Motion } from "@squonkstack/ui/motion";
 import { ProgressBar } from "@squonkstack/ui/progress-bar";
 import { ScrollBox } from "@squonkstack/ui/scroll-box";
@@ -32,8 +32,10 @@ import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../model
 import { APP_OPTIONS, asItems, SEARCH_LIMIT, turn, type Notebook } from "../models/chat.js";
 import type { ProviderConfig } from "../models/provider.js";
 import { callTool, viewData, workerBridge } from "./bridge.js";
+import { deleteChat, listChats, loadChat, saveChat, type ChatSummary } from "./chats.js";
 import type { ContextData } from "./Context.js";
 import { Graph } from "./Graph.js";
+import { saveView, viewOf } from "./local.js";
 import { providerFor } from "./provider-cache.js";
 import type { Row, Vine } from "./vine.js";
 
@@ -99,8 +101,22 @@ function ToolLine({ step, title }: { step: Step; title: string }) {
   );
 }
 
-export function Chat({ vine, context, config, data, ask, onAsked, onSettings }: { vine: Vine; context: string; config: ProviderConfig; data: ContextData; /** A message another view wants sent, as if the person had typed it. */ ask?: string; onAsked?(): void; onSettings(): void }) {
+/** When a chat was last used, as the list says it. */
+const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+export function Chat({ vine, profile, context, config, data, ask, onAsked, onSettings }: { vine: Vine; profile: string; context: string; config: ProviderConfig; data: ContextData; /** A message another view wants sent, as if the person had typed it. */ ask?: string; onAsked?(): void; onSettings(): void }) {
   const [messages, setMessages] = useState<Message[]>([]);
+  /** The saved chat on screen. None until the first message of a new one. */
+  const [chatId, setChatId] = useState<string>();
+  /** This context's saved chats, and whether the list is open. */
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [listing, setListing] = useState(false);
+  /** The chat that was open last time has been read (or there was none): nothing is sent or saved before. */
+  const [loaded, setLoaded] = useState(false);
+  const [saveError, setSaveError] = useState<string>();
+  /** The chat whose delete button was pressed, until it is confirmed or kept. */
+  const [doomed, setDoomed] = useState<string>();
+  const created = useRef(0);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
   const [working, setWorking] = useState<string[]>([]);
@@ -123,15 +139,60 @@ export function Chat({ vine, context, config, data, ask, onAsked, onSettings }: 
     void vine.host<Row>(context, "describe").then(setSpec, () => setSpec(undefined));
   }, [vine, context]);
 
+  /** Puts a saved chat on screen, or with no id an empty one. */
+  const show = async (id?: string) => {
+    const saved = id ? await loadChat<Message>(id).catch(() => undefined) : undefined;
+    const found = saved && saved.profile === profile && saved.context === context ? saved : undefined;
+    setMessages(found?.messages ?? []);
+    wire.current = (found?.wire as Wire | undefined) ?? [];
+    nextId.current = Math.max(0, ...(found?.messages ?? []).map((m) => m.id)) + 1;
+    created.current = found?.created ?? 0;
+    setChatId(found?.id);
+    saveView(profile, context, { chat: found?.id ?? null });
+    setListing(false);
+  };
+  const relist = () => listChats(profile, context).then(setChats, () => undefined);
+
+  // The chat that was open when this context was last on screen comes back, with the list of the others.
+  useEffect(() => {
+    let stale = false;
+    void (async () => {
+      const all = await listChats(profile, context).catch(() => []);
+      if (stale) return;
+      setChats(all);
+      const last = viewOf(profile, context).chat;
+      // null is a new chat the person started and left empty; nothing remembered is the most recent one.
+      await show(last === null ? undefined : (last ?? all[0]?.id));
+      if (!stale) setLoaded(true);
+    })();
+    return () => {
+      stale = true;
+    };
+    // Once for a context: `show` changes on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profile, context]);
+
+  // Saved after every message, so closing the tab loses nothing that was on screen.
+  useEffect(() => {
+    if (!loaded || !chatId || !messages.length) return;
+    const first = messages.find((m) => m.from === "you")?.text ?? messages[0]!.text;
+    const title = first.replace(/\s+/g, " ").trim();
+    void saveChat({ id: chatId, profile, context, title: title.length > 80 ? `${title.slice(0, 79)}…` : title, created: created.current, updated: Date.now(), messages, wire: wire.current })
+      .then(() => (setSaveError(undefined), relist()))
+      .catch((e) => setSaveError(String((e as Error)?.message ?? e)));
+    // `relist` changes on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [messages, chatId, loaded]);
+
   // A view elsewhere on the page asked for something: it is sent as a message, once.
   useEffect(() => {
     // Not before the context's tools are known: a model that takes tools would be sent down the other path.
-    if (!ask || busy || !provider || (config.kind === "openai" && !spec)) return;
+    if (!ask || busy || !loaded || !provider || (config.kind === "openai" && !spec)) return;
     onAsked?.();
     void send(ask);
     // Only when something new is asked, or the tools arrive: `send` and `busy` change on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ask, spec]);
+  }, [ask, spec, loaded]);
 
   const titles = useMemo(() => new Map<string, string>([...((spec?.tools ?? []) as ToolSpec[]), SHOW_GRAPH].map((t) => [t.name, t.title])), [spec]);
 
@@ -220,7 +281,14 @@ export function Chat({ vine, context, config, data, ask, onAsked, onSettings }: 
 
   async function send(text?: string) {
     const say = (text ?? draft).trim();
-    if (!say || busy) return;
+    if (!say || busy || !loaded) return;
+    // The first message of a new chat is what makes it one worth keeping.
+    if (!chatId) {
+      const id = crypto.randomUUID();
+      created.current = Date.now();
+      setChatId(id);
+      saveView(profile, context, { chat: id });
+    }
     if (text === undefined) setDraft("");
     add({ from: "you", text: say });
     setBusy(true);
@@ -274,8 +342,70 @@ export function Chat({ vine, context, config, data, ask, onAsked, onSettings }: 
     return null;
   };
 
+  const remove = async (id: string) => {
+    setDoomed(undefined);
+    await deleteChat(id).catch((e) => setSaveError(String((e as Error)?.message ?? e)));
+    if (id === chatId) await show(undefined);
+    await relist();
+  };
+  const others = chats.filter((c) => c.id !== chatId).length;
+
   return (
     <VStack gap="md">
+      <HStack gap="sm" align="center" justify="between" wrap>
+        <Text tone="muted" style={small}>
+          {chats.length === 0 ? "Chats with this context are saved in this browser." : `${chats.length} saved ${chats.length === 1 ? "chat" : "chats"} with this context, in this browser.`}
+        </Text>
+        <HStack gap="xs">
+          {chats.length > 0 && (
+            <Button variant="ghost" disabled={busy} aria-expanded={listing} onClick={() => setListing((v) => !v)}>
+              {listing ? "Hide chats" : others ? `Chats (${chats.length})` : "Chats"}
+            </Button>
+          )}
+          <Button variant="ghost" disabled={busy || !loaded || messages.length === 0} onClick={() => void show(undefined)}>
+            <AddIcon /> New chat
+          </Button>
+        </HStack>
+      </HStack>
+      {saveError && <Alert tone="warning">This chat couldn't be saved in this browser: {saveError}</Alert>}
+      {listing && (
+        <VStack gap="xs" aria-label="Saved chats">
+          {chats.map((c) => (
+            <Block key={c.id} bordered radius="md" padding="sm" background={c.id === chatId ? "subtle" : "surface"}>
+              <HStack gap="sm" align="center" justify="between">
+                <VStack gap="none" style={{ minWidth: 0 }}>
+                  <Text truncate>{c.title}</Text>
+                  <Text tone="muted" style={small}>
+                    {when(c.updated)}, {c.messages} {c.messages === 1 ? "message" : "messages"}
+                    {c.id === chatId ? ", showing" : ""}
+                  </Text>
+                </VStack>
+                <HStack gap="xs">
+                  {c.id !== chatId && doomed !== c.id && (
+                    <Button variant="ghost" disabled={busy} onClick={() => void show(c.id)}>
+                      Open
+                    </Button>
+                  )}
+                  {doomed === c.id ? (
+                    <>
+                      <Button variant="ghost" onClick={() => setDoomed(undefined)}>
+                        Keep
+                      </Button>
+                      <Button variant="danger" disabled={busy} onClick={() => void remove(c.id)}>
+                        Delete
+                      </Button>
+                    </>
+                  ) : (
+                    <Button variant="ghost" disabled={busy} aria-label={`Delete the chat "${c.title}"`} onClick={() => setDoomed(c.id)}>
+                      <DeleteIcon />
+                    </Button>
+                  )}
+                </HStack>
+              </HStack>
+            </Block>
+          ))}
+        </VStack>
+      )}
       <ScrollBox maxHeight="60vh" aria-label="Conversation" tabIndex={0}>
         <VStack gap="sm">
           {messages.length === 0 && (
@@ -364,9 +494,9 @@ export function Chat({ vine, context, config, data, ask, onAsked, onSettings }: 
               void send();
             }
           }}
-          disabled={busy}
+          disabled={busy || !loaded}
         />
-        <Button variant="primary" pending={busy} disabled={busy || !draft.trim()} onClick={() => void send()}>
+        <Button variant="primary" pending={busy} disabled={busy || !loaded || !draft.trim()} onClick={() => void send()}>
           <SendIcon /> Send
         </Button>
       </HStack>

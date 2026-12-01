@@ -17,10 +17,10 @@ import { DEFAULT_STUN } from "../../src/p2p/ice.js";
 import { parseCode } from "../../src/p2p/link.js";
 import { nostrSignaller } from "../../src/p2p/signal.js";
 import { fromPage } from "./platform/datachannel.js";
-import { existsSync, mkdirSync, readdirSync, seed, writeFileSync } from "./platform/fs.js";
-import { persist } from "./platform/persist.js";
+import { existsSync, mkdirSync, readdirSync, rmSync, seed, writeFileSync } from "./platform/fs.js";
+import { persist, saveEverywhere } from "./platform/persist.js";
 import { loadModel, modelState, ready } from "./platform/embed.js";
-import { counts, failNext, onBroken, onStore, prepareStore, reopenStore } from "./platform/relate.js";
+import { counts, failNext, onBroken, onStore, prepareStore, removeStore, reopenStore } from "./platform/relate.js";
 import { loadReranker, rerank, RERANK_DEPTH, rerankState } from "./platform/rerank.js";
 
 const DATA = "/data";
@@ -31,6 +31,8 @@ const recovering = new Map<string, Promise<void>>();
 const recoveries = new Map<string, number>();
 const MAX_RECOVERIES = 3;
 const storeDir = (name: string) => `${DATA}/graphs/${name}`;
+/** The name a context's store has in OPFS, under relate/. */
+const storeName = (name: string) => `vine-${profile}-${name}`.slice(0, 64);
 const post = (m: unknown) => (self as unknown as Worker).postMessage(m);
 const log = (context: string, msg: string) => post({ event: "log", data: { context, msg } });
 
@@ -118,7 +120,7 @@ const contexts = (): string[] => (existsSync(`${DATA}/hosts`) ? readdirSync(`${D
 async function start(name: string, ice: Ice | undefined = defaultIce) {
   if (hosts.has(name)) return info(name);
   // Relate's OPFS database opens async and vine opens its store synchronously: so, first.
-  await prepareStore(storeDir(name), `vine-${profile}-${name}`.slice(0, 64), new URL("./relate_bg.wasm", self.location.href));
+  await prepareStore(storeDir(name), storeName(name), new URL("./relate_bg.wasm", self.location.href));
   const options: HostOptions = { dataDir: DATA, graph: name, idleSeconds: 0, signal: nostrSignaller, log: (m) => log(name, m) };
   if (ice?.servers) options.ice = Object.assign(() => ({ servers: ice.servers as never, ...(ice.policy ? { policy: ice.policy } : {}) }), {});
   const host = await Host.start(options);
@@ -213,8 +215,34 @@ async function join(p: { code: string; ice?: Ice }) {
   return { context: welcome.graph.name, role: welcome.role, changes: welcome.changes.length, seconds: Math.round((performance.now() - started) / 100) / 10 };
 }
 
+/**
+ * Deletes this browser's copy of a context, as `delete_context` does on a machine (src/mcp/server.ts):
+ * its store, its change log, its group and its join codes. It is not leaving the group: nothing is
+ * written to the context, so other members keep their copies and still list this browser's person.
+ */
+async function remove(p: { name: string }) {
+  const name = String(p.name ?? "");
+  if (!contexts().includes(name)) throw new Error(`This browser has no context called '${name}'.`);
+  await recovering.get(name)?.catch(() => undefined);
+  const h = hosts.get(name);
+  if (h) {
+    h.local.close();
+    h.host.stop();
+    hosts.delete(name);
+  }
+  recoveries.delete(name);
+  // The store first: if its files can't be removed, the context is still whole and can be opened again.
+  await removeStore(storeDir(name), storeName(name));
+  rmSync(`${DATA}/hosts/${name}`, { recursive: true, force: true });
+  rmSync(storeDir(name), { recursive: true, force: true });
+  // Over both saved slots and the spare copy, so none of them still holds it.
+  await saveEverywhere();
+  return { deleted: name, contexts: contexts() };
+}
+
 const methods: Record<string, (p: any) => unknown> = {
   boot,
+  remove,
   contexts,
   create: (p: { name: string; ice?: Ice }) => start(p.name, p.ice),
   open: (p: { name: string; ice?: Ice }) => start(p.name, p.ice),

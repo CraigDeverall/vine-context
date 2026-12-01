@@ -10,7 +10,7 @@ import { Grid } from "@squonkstack/ui/grid";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { FieldRow } from "./narrow.js";
-import { ArrowLeftIcon, ChatIcon, LaptopIcon, NetworkIcon, RefreshIcon, UserIcon } from "@squonkstack/ui/icon";
+import { ArrowLeftIcon, ChatIcon, LaptopIcon, LayersIcon, NetworkIcon, RefreshIcon, UserIcon } from "@squonkstack/ui/icon";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
 import { Switch } from "@squonkstack/ui/switch";
@@ -19,6 +19,7 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { ContextsCard } from "./Contexts.js";
 import { checkConnection, readIce, saveIce, turnOf, type ConnectionCheck, type Ice, type Reach } from "./network.js";
 import type { Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
@@ -199,7 +200,36 @@ function ConnectionCard() {
   );
 }
 
-export function SettingsArea({ vine, settings, booted, backTo, onBack, onSettings, onName }: { vine: Vine; settings: Settings; booted: Row; backTo: string; onBack(): void; onSettings(s: Settings): void; onName(name: string, reload: boolean): void }) {
+export function SettingsArea({
+  vine,
+  settings,
+  booted,
+  backTo,
+  tab = "you",
+  contexts,
+  context,
+  locked,
+  onOpen,
+  onDeleted,
+  onBack,
+  onSettings,
+  onName,
+}: {
+  vine: Vine;
+  settings: Settings;
+  booted: Row;
+  backTo: string;
+  /** The tab Settings opens at. */
+  tab?: string;
+  contexts: string[];
+  context?: string;
+  locked?: boolean;
+  onOpen(name: string): void;
+  onDeleted(name: string, left: string[]): void;
+  onBack(): void;
+  onSettings(s: Settings): void;
+  onName(name: string, reload: boolean): void;
+}) {
   return (
     <VStack gap="lg">
       <VStack gap="sm">
@@ -214,8 +244,10 @@ export function SettingsArea({ vine, settings, booted, backTo, onBack, onSetting
       <Tabs
         listLabel="Settings"
         lazy
+        defaultValue={tab}
         items={[
           { value: "you", label: "You", icon: <UserIcon />, content: <NameCard vine={vine} name={String(booted.name ?? "")} onSaved={onName} /> },
+          { value: "contexts", label: "Contexts", icon: <LayersIcon />, content: <ContextsCard vine={vine} contexts={contexts} current={context} locked={locked} onOpen={onOpen} onDeleted={onDeleted} /> },
           { value: "connection", label: "Connection", icon: <NetworkIcon />, content: <ConnectionCard /> },
           { value: "models", label: "Search and chat", icon: <ChatIcon />, content: <Setup vine={vine} settings={settings} onDone={onSettings} mode="settings" /> },
           {
