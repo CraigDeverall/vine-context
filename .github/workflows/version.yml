@@ -1,0 +1,110 @@
+name: version
+
+# Bumps the version on main when notes files are waiting in changes/.
+#
+# A pull request that changes shipped code adds a notes file and leaves the
+# version alone (changes/README.md), so two pull requests never edit the same
+# version lines. When a push brings notes to main, this run makes the bump
+# there: `npm version` with the largest bump any note asks for
+# (scripts/next-bump.mjs). That is one commit, "Release 1.2.3": every copy of
+# the version moved (scripts/sync-versions.mjs), the notes gathered into a
+# dated section of CHANGELOG.md and deleted (scripts/gather-changes.mjs).
+#
+# It does not make the tag and publishes nothing. The push changes
+# package.json, so release.yml starts by itself and makes the tag (v1.2.3)
+# when it publishes.
+#
+# The push is made with a deploy key, the secret RELEASE_DEPLOY_KEY: a push
+# made with the run's own token starts no workflow, so the release would never
+# run. The key needs write access, and must be in the bypass list of main's
+# ruleset: main takes changes through pull requests and the merge queue only.
+# Without the secret the run changes nothing and its summary says what to do
+# by hand: `npm run release:bump` in a pull request.
+#
+# If main moves while it works, the push is refused. It then starts again from
+# the new main and makes the bump there, up to three times. It never rebases
+# a bump: the notes on the new main may ask for another version.
+#
+# By hand: Actions > version > Run workflow. It always works on main.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "changes/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One bump at a time; a second run waits for the first.
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+jobs:
+  bump:
+    name: Bump the version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      # The version script uses nothing but Node itself, so nothing is installed.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # Notes may be gone already: an earlier run's bump gathered them.
+      - id: notes
+        env:
+          HAS_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}
+        run: |
+          if ! level=$(node scripts/next-bump.mjs 2> problem.txt); then
+            if [ -n "$(find changes -name '*.md' ! -iname README.md 2> /dev/null)" ]; then
+              echo "::error title=Version not bumped::$(cat problem.txt)"
+              exit 1
+            fi
+            echo "No notes files in changes/: nothing to release." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ "$HAS_KEY" != true ]; then
+            {
+              echo "Notes files are waiting in changes/ (they ask for a $level release), but the secret RELEASE_DEPLOY_KEY is not set, so the version was not bumped."
+              echo
+              echo "To make the bump by hand, run \`npm run release:bump\` on a branch and open a pull request. Merging it starts the release."
+            } >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+          rm -f problem.txt
+      # Again, over SSH with the deploy key: the push below then starts release.yml.
+      - if: steps.notes.outputs.go == 'true'
+        uses: actions/checkout@v7
+        with:
+          ref: main
+          ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
+      - name: Bump, and push to main
+        if: steps.notes.outputs.go == 'true'
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          for attempt in 1 2 3; do
+            # From main as it is now: a bump made on an older main is thrown away, not rebased.
+            git fetch --depth 1 origin main
+            git reset --hard FETCH_HEAD
+            if ! level=$(node scripts/next-bump.mjs); then
+              echo "Main has no notes files any more: another bump gathered them." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            npm version "$level" -m "Release %s"
+            version=$(node -p "require('./package.json').version")
+            # npm tags the commit here. The tag is release.yml's to make, when it publishes: it is never pushed.
+            git tag -d "v$version"
+            if git push origin HEAD:main; then
+              echo "Bumped to $version ($level) on main. The release workflow starts from that push." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            echo "The push was refused (attempt $attempt). Starting again from main as it is now."
+          done
+          echo "::error title=Version not bumped::The push to main was refused three times. Either main moved each time (run this workflow again), or the deploy key may not push there (it needs write access and a place in the bypass list of main's ruleset)."
+          exit 1

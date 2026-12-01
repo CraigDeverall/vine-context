@@ -3,14 +3,17 @@
 //
 // The release workflow (.github/workflows/release.yml) runs this before it
 // checks anything else, and again right before it publishes. It releases the
-// version package.json carries: the bump and the changelog section land in a
-// pull request first (`npm version patch`), so nothing here changes a file.
+// version package.json carries: the bump and the changelog section are made
+// first, in one commit (`npm version`, which the version workflow runs on main
+// and `npm run release:bump` runs by hand), so nothing here changes a file.
 //
 //   node scripts/release-plan.mjs                  say what a release would do; exit 1 if it may not go ahead
 //   node scripts/release-plan.mjs --notes FILE     also write the release notes (the version's changelog section) to FILE
 //
 // It stops when:
 //   - the version is not a plain 1.2.3
+//   - changes/ still holds notes files: the bump was made without gathering
+//     them into the changelog (scripts/gather-changes.mjs)
 //   - CHANGELOG.md has no section for it
 //   - its tag (v1.2.3) is on another commit, or exists while npm lacks the version
 //   - npm lacks the version and it is not newer than npm's latest
@@ -35,6 +38,7 @@ import { execFileSync } from "node:child_process";
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
+import { CHANGES, noteFiles } from "./changes.mjs";
 
 const root = resolve(import.meta.dirname, "..");
 
@@ -58,11 +62,13 @@ export function compareReleases(a, b) {
  * What to do, from the facts: `{ publish }` or `{ stop }`.
  * `tagCommit` is the commit the version's tag is on, `published` npm's entry
  * for the version, `latest` npm's latest version; each is undefined if absent.
+ * `pending` is the notes files still in changes/.
  */
-export function releasePlan({ version, notes, head, tagCommit, published, latest }) {
+export function releasePlan({ version, notes, head, tagCommit, published, latest, pending = [] }) {
   const tag = `v${version}`;
-  const bump = "Bump the version in a pull request (`npm version patch`), then release again.";
+  const bump = "Bump the version (`npm run release:bump`, in a pull request), then release again.";
   if (!/^\d+\.\d+\.\d+$/.test(version)) return { stop: `The version is ${version}: this workflow releases plain versions (1.2.3) only.` };
+  if (pending.length) return { stop: `changes/ still holds ${pending.length} notes file(s) (${pending.slice(0, 3).join(", ")}${pending.length > 3 ? ", ..." : ""}), so the notes for ${version} are incomplete: the bump was made without gathering them, or they arrived after it. Bump the version again with \`npm run release:bump\`, which moves them into CHANGELOG.md.` };
   if (!notes) return { stop: `CHANGELOG.md has no section for ${version} ("## ${version} (date)"), so there are no release notes.` };
   if (tagCommit && tagCommit !== head) return { stop: `${tag} is already on another commit (${tagCommit.slice(0, 7)}). ${bump}` };
   if (!published) {
@@ -128,7 +134,7 @@ async function main() {
     embedderRegistry[pin.name] = { versions: Object.keys(record.versions ?? {}), latest: record["dist-tags"]?.latest };
   }
 
-  const plan = releasePlan({ version, notes, head, tagCommit, published, latest });
+  const plan = releasePlan({ version, notes, head, tagCommit, published, latest, pending: noteFiles(root).map((name) => `${CHANGES}/${name}`) });
   const embedder = embedderPlan(pins, embedderRegistry);
   const stop = plan.stop ?? embedder.stop;
   if (stop) {

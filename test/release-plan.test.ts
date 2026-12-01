@@ -2,7 +2,8 @@
 // taken back cleanly. scripts/release-plan.mjs decides whether a commit may be
 // released; these are the cases it must stop, and the two it lets through.
 
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 
@@ -15,6 +16,7 @@ interface Facts {
   tagCommit?: string;
   published?: { gitHead?: string };
   latest?: string;
+  pending?: string[];
 }
 interface Pin {
   name: string;
@@ -73,6 +75,7 @@ describe("the release plan", () => {
     const stopped = {
       "a prerelease": facts({ version: "1.2.3-beta.1" }),
       "no changelog section": facts({ notes: "" }),
+      "notes files left in changes/": facts({ pending: ["changes/a.md"] }),
       "the tag on another commit": facts({ tagCommit: OTHER }),
       "a tag npm never got": facts({ tagCommit: HEAD }),
       "the same version as npm's latest, under another number": facts({ version: "1.2.2", latest: "1.2.3" }),
@@ -83,6 +86,54 @@ describe("the release plan", () => {
       expect(plan.stop, name).toBeTruthy();
       expect(plan.publish, name).toBeUndefined();
     }
+  });
+});
+
+describe("a release with notes files left in changes/", () => {
+  it("is stopped, with the files and the command that gathers them", () => {
+    const { stop } = releasePlan(facts({ pending: ["changes/a.md", "changes/b.md"] }));
+    expect(stop).toMatch(/changes\/ still holds 2 notes file\(s\) \(changes\/a\.md, changes\/b\.md\)/);
+    expect(stop).toContain("npm run release:bump");
+    // Even one npm already has: its notes would be incomplete.
+    expect(releasePlan(facts({ published: { gitHead: HEAD }, latest: "1.2.3", pending: ["changes/a.md"] })).stop).toBeTruthy();
+    expect(releasePlan(facts({ pending: [] }))).toEqual({ publish: true });
+  });
+
+  it("is what the script looks for, and README.md is not a notes file", async () => {
+    expect(readFileSync(join(root, "scripts/release-plan.mjs"), "utf8")).toContain("pending: noteFiles(root).map(");
+    const { noteFiles } = (await import("../scripts/changes.mjs" as string)) as { noteFiles(root: string): string[] };
+    const dir = mkdtempSync(join(tmpdir(), "vine-notes-"));
+    expect(noteFiles(dir)).toEqual([]);
+    mkdirSync(join(dir, "changes"));
+    for (const name of ["README.md", "b.md", "a.md", "notes.txt"]) writeFileSync(join(dir, "changes", name), "### A change\n");
+    expect(noteFiles(dir)).toEqual(["a.md", "b.md"]);
+  });
+});
+
+describe("the version workflow", () => {
+  const workflow = readFileSync(join(root, ".github/workflows/version.yml"), "utf8").replace(/\r\n/g, "\n");
+
+  it("starts when notes files reach main, or by hand, one run at a time", () => {
+    expect(workflow).toMatch(/^on:\n {2}push:\n {4}branches: \[main\]\n {4}paths:\n {6}- "changes\/\*\*"\n {2}workflow_dispatch:/m);
+    expect(workflow).toMatch(/^permissions:\n {2}contents: read\n/m);
+    expect(workflow).toMatch(/^concurrency:\n {2}group: version\n {2}cancel-in-progress: false\n/m);
+  });
+
+  it("bumps by what the notes ask for, pushes with the deploy key and leaves the tag to the release", () => {
+    expect(workflow).toContain("ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}");
+    expect(workflow).toContain('npm version "$level" -m "Release %s"');
+    expect(workflow.indexOf('git tag -d "v$version"')).toBeGreaterThan(workflow.indexOf("npm version"));
+    expect(workflow.indexOf("git push origin HEAD:main")).toBeGreaterThan(workflow.indexOf('git tag -d "v$version"'));
+    expect(workflow).not.toMatch(/push[^\n]*--(follow-)?tags|gh release|npm publish/);
+    // Each try starts from main as it is: a bump is never rebased.
+    expect(workflow).toContain("git reset --hard FETCH_HEAD");
+    expect(workflow).not.toContain("pull --rebase");
+  });
+
+  it("changes nothing without the deploy key, and says how to bump by hand", () => {
+    expect(workflow).toContain("HAS_KEY: ${{ secrets.RELEASE_DEPLOY_KEY != '' }}");
+    expect(workflow).toContain("npm run release:bump");
+    expect(JSON.parse(readFileSync(join(root, "package.json"), "utf8")).scripts["release:bump"]).toBe("npm version $(node scripts/next-bump.mjs)");
   });
 });
 
