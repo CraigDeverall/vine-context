@@ -20,8 +20,10 @@ views in `apps/src` (`app/`):
   that ships with vine (`examples/data`: four people, ten days). It opens in
   a profile of its own, where the visitor is its creator and can change
   anything; it is not shared, because every visitor holds the same key.
-- Five tabs: **Chat**, **Claims** (add, search, list), **Questions** (ask,
-  list), **Graph** and **People** (who is linked, and join codes). A picker
+- Six tabs: **Chat**, **Claims** (add, search, list), **Questions** (ask,
+  list), **Conflicts** (vine's conflicts view; its "ask my agent to help
+  settle it" goes to the chat), **Graph** and **People** (who is linked, and
+  join codes). A picker
   appears once this browser has more than one context.
 - **Chat** (`app/Chat.tsx`) reads as an agent's chat does with the plugin: a
   plain reply, a line for each tool used, and vine's own views in the
@@ -231,6 +233,13 @@ no matching current claim):
   for persistent storage, and it says so when it starts with nothing saved in
   a browser that had saved something. Both were checked by removing a test
   profile's files by hand.
+  A later look showed it is every file the page holds, not only the slots:
+  a Relate store's folder was left with no files in it, and opening it then
+  failed with "OPFS returned a length this engine cannot store", which stopped
+  the app starting. A store that fails to open that way is now removed and
+  built again from the change log (`platform/relate.ts`); that was checked on
+  the store the loss had broken. Ten idle minutes with the pane hidden, and no
+  download running, lost nothing.
 
 - **Two tabs can't link directly in Claude's pane.** It hides local addresses
   and nothing resolves them, so even a bare WebRTC loopback on one page fails
@@ -240,8 +249,7 @@ no matching current claim):
   check reports a relay that does not exist as "No answer".
 - **The sentence model and its runtime are fetched from huggingface.co and
   jsdelivr** on first use (about 34 MB), then cached by the browser.
-- **No conflicts tab**: the conflicts view shows only in chat. Only items can
-  be selected in the graph, not relationships. At phone width the tabs scroll
+- Only items can be selected in the graph, not relationships. At phone width the tabs scroll
   out of view.
 - **A hosted model with a key** works only where the provider speaks
   OpenAI's chat API and allows calls from a browser; an Anthropic-style API

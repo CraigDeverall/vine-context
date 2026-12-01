@@ -99,7 +99,7 @@ function ToolLine({ step, title }: { step: Step; title: string }) {
   );
 }
 
-export function Chat({ vine, context, config, data, onSettings }: { vine: Vine; context: string; config: ProviderConfig; data: ContextData; onSettings(): void }) {
+export function Chat({ vine, context, config, data, ask, onAsked, onSettings }: { vine: Vine; context: string; config: ProviderConfig; data: ContextData; /** A message another view wants sent, as if the person had typed it. */ ask?: string; onAsked?(): void; onSettings(): void }) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -122,6 +122,16 @@ export function Chat({ vine, context, config, data, onSettings }: { vine: Vine; 
   useEffect(() => {
     void vine.host<Row>(context, "describe").then(setSpec, () => setSpec(undefined));
   }, [vine, context]);
+
+  // A view elsewhere on the page asked for something: it is sent as a message, once.
+  useEffect(() => {
+    // Not before the context's tools are known: a model that takes tools would be sent down the other path.
+    if (!ask || busy || !provider || (config.kind === "openai" && !spec)) return;
+    onAsked?.();
+    void send(ask);
+    // Only when something new is asked, or the tools arrive: `send` and `busy` change on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ask, spec]);
 
   const titles = useMemo(() => new Map<string, string>([...((spec?.tools ?? []) as ToolSpec[]), SHOW_GRAPH].map((t) => [t.name, t.title])), [spec]);
 

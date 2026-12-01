@@ -9,7 +9,7 @@ import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
-import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon } from "@squonkstack/ui/icon";
+import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon, WarningIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
@@ -26,7 +26,7 @@ import { Chat } from "./Chat.js";
 import { Graph } from "./Graph.js";
 import { readIce } from "./network.js";
 import { NameCard, SettingsArea } from "./SettingsArea.js";
-import { Claims, People, Questions, type ContextData } from "./Context.js";
+import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
 import { connect, type Row } from "./vine.js";
@@ -148,6 +148,14 @@ function App() {
   const [opening, setOpening] = useState<string>();
   /** The saved files were missing when the page started: put back from the spare copy, or gone. */
   const [lost, setLost] = useState<"restored" | "gone">();
+  const [tab, setTab] = useState("chat");
+  /** Something a view asked the chat for ("help me settle this conflict"), until the chat takes it. */
+  const [ask, setAsk] = useState<string>();
+  const askChat = (text: string) => {
+    if (settings.chat.kind === "none") return void setNotice("Chat is off, so there is no assistant to ask. Choose a chat model in Settings, or settle it from the Claims tab by adding the claim that is right.");
+    setAsk(text);
+    setTab("chat");
+  };
   const lastKey = `vine-context-${profile}`;
   const [data, setData] = useState<ContextData>();
   const [notice, setNotice] = useState<string>();
@@ -186,8 +194,13 @@ function App() {
 
   const refresh = useCallback(async () => {
     if (!context) return;
-    const [info, claims, questions] = await Promise.all([vine.host<Row>(context, "info"), vine.call<Row[]>(context, "beliefs", { limit: 200 }), vine.call<Row[]>(context, "open_questions", { limit: 200 })]);
-    setData({ info, claims, questions });
+    const [info, claims, questions, conflicts] = await Promise.all([
+      vine.host<Row>(context, "info"),
+      vine.call<Row[]>(context, "beliefs", { limit: 200 }),
+      vine.call<Row[]>(context, "open_questions", { limit: 200 }),
+      vine.call<Row[]>(context, "conflicts", {}),
+    ]);
+    setData({ info, claims, questions, conflicts });
   }, [vine, context]);
 
   useEffect(() => {
@@ -319,10 +332,19 @@ function App() {
           key={context}
           listLabel="Context"
           lazy
+          value={tab}
+          onValueChange={setTab}
           items={[
-            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} data={data} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
+            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
             { value: "claims", label: "Claims", badge: <Badge tone="neutral">{data.claims.length}</Badge>, content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
             { value: "questions", label: "Questions", badge: <Badge tone="neutral">{data.questions.length}</Badge>, content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
+            {
+              value: "conflicts",
+              label: "Conflicts",
+              badge: <Badge tone={data.conflicts.length ? "warning" : "neutral"}>{data.conflicts.length}</Badge>,
+              content: <ConflictsTab vine={vine} context={context} data={data} onAsk={askChat} />,
+              icon: <WarningIcon />,
+            },
             { value: "graph", label: "Graph", content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
             { value: "people", label: "People", badge: <Badge tone="neutral">{(data.info.people ?? []).length}</Badge>, content: <People vine={vine} context={context} data={data} canInvite={!isExample} />, icon: <UsersIcon /> },
           ]}

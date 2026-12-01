@@ -114,24 +114,41 @@ function openai(c: { baseUrl: string; model: string; apiKey?: string }): ChatPro
     if (!res.ok) throw Object.assign(new Error(`${url} answered ${res.status}: ${(await res.text()).slice(0, 200)}`), { status: res.status });
     return String((await res.json()).choices?.[0]?.message?.content ?? "");
   };
+  // The newer hosted models refuse `max_tokens` and any temperature but their own: a server that
+  // says so is asked the other way from then on, with room for the thinking those models do first.
+  let newer = false;
+  const reshape = (body: Row) => {
+    const { max_tokens, temperature: _temperature, ...rest } = body;
+    return { ...rest, ...(max_tokens ? { max_completion_tokens: Math.max(Number(max_tokens) * 10, 1000) } : {}) };
+  };
+  const send = async (body: Row) => {
+    if (newer) return post(reshape(body));
+    try {
+      return await post(body);
+    } catch (e) {
+      if ((e as { status?: number }).status !== 400 || !/max_tokens|temperature/i.test(String((e as Error).message))) throw e;
+      newer = true;
+      return post(reshape(body));
+    }
+  };
   // Not every server takes a schema; one that refused it once isn't asked again.
   let schemas = true;
   return {
     label: `${c.model} at ${new URL(url).host}`,
     async prepare() {
-      await post({ model: c.model, messages: [{ role: "user", content: "Say OK." }], max_tokens: 5 });
+      await send({ model: c.model, messages: [{ role: "user", content: "Say OK." }], max_tokens: 5 });
     },
     async complete(a) {
       const base = { model: c.model, messages: messages(a), temperature: 0, max_tokens: a.maxTokens ?? 200 };
       if (a.schema && schemas) {
         try {
-          return unthink(await post({ ...base, response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: a.schema } } }));
+          return unthink(await send({ ...base, response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: a.schema } } }));
         } catch (e) {
           if ((e as { status?: number }).status !== 400) throw e;
           schemas = false;
         }
       }
-      const text = unthink(await post(a.schema ? { ...base, messages: [...base.messages.slice(0, -1), { role: "user", content: `${a.user}\n\nAnswer with one JSON object matching this schema, and nothing else:\n${JSON.stringify(a.schema)}` }] } : base));
+      const text = unthink(await send(a.schema ? { ...base, messages: [...base.messages.slice(0, -1), { role: "user", content: `${a.user}\n\nAnswer with one JSON object matching this schema, and nothing else:\n${JSON.stringify(a.schema)}` }] } : base));
       return a.schema ? firstJson(text) : text;
     },
   };

@@ -14,6 +14,8 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useState, type FormEvent } from "react";
+import { Conflicts } from "../../src/views/Conflicts.js";
+import { viewData, workerBridge } from "./bridge.js";
 import type { Row, Vine } from "./vine.js";
 
 /** What the tabs show, read again whenever the context changes. */
@@ -21,6 +23,8 @@ export interface ContextData {
   info: Row;
   claims: Row[];
   questions: Row[];
+  /** Pairs of current claims where one contradicts the other. */
+  conflicts: Row[];
 }
 
 function useAction() {
@@ -216,4 +220,14 @@ export function People({ vine, context, data, canInvite = true }: { vine: Vine; 
       </VStack>}
     </VStack>
   );
+}
+
+/**
+ * What needs settling: vine's own conflicts view (apps/src/views/Conflicts.tsx), the one an agent shows
+ * in a chat. Its "ask my agent to help settle it" goes to this page's chat (`onAsk`).
+ */
+export function ConflictsTab({ vine, context, data, onAsk }: { vine: Vine; context: string; data: ContextData; onAsk(text: string): void }) {
+  const tool = "conflicts";
+  const title = "Conflicts";
+  return <Conflicts b={workerBridge(vine, context, viewData(context, tool, title, {}, data.conflicts), { wrap: { tool, title }, say: onAsk })} />;
 }

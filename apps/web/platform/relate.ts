@@ -34,7 +34,7 @@ const ISO_MOMENT = /^\d{4}-\d\d-\d\dT/;
 /** What Relate says when what is on disk may not be what it was told to write. */
 const STORAGE = /storage error|close and reopen/i;
 
-export const counts = { statements: 0, fused: 0, undone: 0, broken: 0, reopened: 0 };
+export const counts = { statements: 0, fused: 0, undone: 0, broken: 0, reopened: 0, discarded: 0 };
 
 let brokenListener: ((dir: string, why: string) => void) | undefined;
 /** Called once each time a store breaks (a storage error, or a rollback that can't be honoured). */
@@ -179,7 +179,20 @@ export const Database = {
 export async function prepareStore(dir: string, name: string, wasm?: BufferSource | URL | string): Promise<void> {
   if (open.has(dir)) return;
   await loadRelate(wasm);
-  open.set(dir, new DatabaseHandle(await RelateDb.open(`opfs://${name}`), dir, name));
+  let db: RelateDb;
+  try {
+    db = await RelateDb.open(`opfs://${name}`);
+  } catch (e) {
+    // The store's files are there in name only (seen on 1 Dec 2026: the browser had lost every file it
+    // held for the page, and what was left could not be sized). Nothing in them is worth keeping: the
+    // folder is removed, and vine builds the store again from its change log.
+    if (!/storage error/i.test(String((e as Error)?.message ?? e))) throw e;
+    counts.discarded++;
+    const base = await (await navigator.storage.getDirectory()).getDirectoryHandle("relate", { create: true });
+    await base.removeEntry(name, { recursive: true });
+    db = await RelateDb.open(`opfs://${name}`);
+  }
+  open.set(dir, new DatabaseHandle(db, dir, name));
 }
 
 /**
