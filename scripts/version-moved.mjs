@@ -5,7 +5,8 @@
 // code that ships under an old version leaves installs stale. This compares
 // the working tree with the latest release tag (v1.2.3): if anything under
 // plugin/, src/, apps/ or models/ changed and package.json still has that
-// tag's version, it says so.
+// tag's version, it says so. apps/web is left out: the browser client is not
+// in the npm package or the plugin, and is published by itself (web.yml).
 //
 //   node scripts/version-moved.mjs            a warning (a GitHub annotation in CI); always exits 0
 //   node scripts/version-moved.mjs --strict   exits 1 instead: what `npm run versions:check` and CI run
@@ -18,6 +19,7 @@ import { join, resolve } from "node:path";
 
 const root = resolve(import.meta.dirname, "..");
 const SHIPPED = ["plugin", "src", "apps", "models"];
+const NOT_SHIPPED = [":(exclude)apps/web"];
 const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
 const strict = process.argv.includes("--strict");
 
@@ -29,7 +31,7 @@ try {
   process.exit(0);
 }
 const { version } = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
-const changed = git("diff", "--name-only", tag, "--", ...SHIPPED).split("\n").filter(Boolean);
+const changed = git("diff", "--name-only", tag, "--", ...SHIPPED, ...NOT_SHIPPED).split("\n").filter(Boolean);
 
 if (!changed.length) console.log(`ok    nothing shipped has changed since ${tag}`);
 else if (`v${version}` !== tag) console.log(`ok    ${changed.length} shipped file(s) changed since ${tag}, and the version moved to ${version}`);
