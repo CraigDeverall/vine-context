@@ -39,7 +39,9 @@ views in `apps/src` (`app/`):
 - **Settings** (`app/SettingsArea.tsx`), from the cog, with a way back: your
   name (one for every context in this browser), the connection (a TURN relay
   form, and a check that runs by itself: it gathers candidates as a real link
-  would), search and chat models, and this browser's key.
+  would), search and chat models, this browser's key, and the contexts this
+  browser holds (**Contexts**, also behind "Manage" beside a context's name):
+  open one, or delete this browser's copy of one.
 - **Where the chat model comes from** (`models/provider.ts`): a small model
   in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
   (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this
@@ -69,6 +71,36 @@ views in `apps/src` (`app/`):
   `platform/rtc-page.ts` + `rtc-direct.ts` (page) what to do.
 - One tab per profile: the OPFS file is held exclusively, and a second tab is
   told so. `#p=name` gives a tab another profile.
+
+## What is kept in the browser, and where
+
+Everything is kept under the page's address, per profile (`main` unless the
+tab asked for another).
+
+| What | Where | Notes |
+|---|---|---|
+| Your name, this browser's signing key, each context's group secret, change log and join codes | The worker's saved files: two OPFS slot files (`vine-<profile>.a.json`, `.b.json`) and a spare copy in IndexedDB (`vine-saved`) | Written by `platform/persist.ts` |
+| Each context's store (the graph and its search vectors) | OPFS, `relate/vine-<profile>-<context>/` | Rebuilt from the change log if it breaks |
+| Set up done, search by meaning, reranker, the chat model, and a model server's address and key | `localStorage`, `vine-settings-<profile>` | The key was already kept here and is not copied anywhere else |
+| The TURN relay, with its name and password | `localStorage`, `vine-ice` | One for every profile |
+| The context that was open last | `localStorage`, `vine-context-<profile>` | |
+| The tab each context was left on | `localStorage`, `vine-view-<profile>` (`app/local.ts`) | Nothing secret |
+| That this browser has saved something (its key's fingerprint) | `localStorage`, `vine-known-<profile>` | For the "saved contexts are missing" notice |
+
+Not kept: the chat conversation, which is gone when the page is loaded again
+or another context is shown.
+
+**Deleting a context** (Settings, Contexts) means what `delete_context` means
+on a machine: this browser's copy goes and nothing is written to the context,
+so it is not leaving the group. Other members keep their copies and still list
+this browser's person. The worker's `remove` stops the context's host, removes
+its store's folder from OPFS, removes its files, and then saves over both slot
+files and the IndexedDB copy: an ordinary save leaves the save before it in
+the other slot, which would still hold the deleted context's change log and
+group secret. The page drops what it kept about the context in `localStorage`.
+Checked in Chromium (Claude's pane) by reading both slots, the copy and the
+`relate` folder after deleting a context that was on screen, one that was
+open behind another, one not opened since the page loaded, and the last one.
 
 ## Test results, 1 Dec 2026
 

@@ -9,7 +9,7 @@ import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
-import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon, WarningIcon } from "@squonkstack/ui/icon";
+import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LayersIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon, WarningIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
@@ -25,6 +25,7 @@ import { VineTheme } from "../../src/theme.js";
 import { Chat } from "./Chat.js";
 import { Graph } from "./Graph.js";
 import { TabLabel, useNarrow, useSelectedTabInView } from "./narrow.js";
+import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
 import { readIce } from "./network.js";
 import { NameCard, SettingsArea } from "./SettingsArea.js";
 import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
@@ -140,7 +141,8 @@ function App() {
   const [booted, setBooted] = useState<Row>();
   const [failed, setFailed] = useState<string>();
   const [settingUp, setSettingUp] = useState(!settings.done);
-  const [inSettings, setInSettings] = useState(false);
+  /** Settings is open, at this tab of it. */
+  const [inSettings, setInSettings] = useState<string>();
   const [context, setContext] = useState<string>();
   /** Every context this browser has, and whether another is being started or joined. */
   const [contexts, setContexts] = useState<string[]>([]);
@@ -149,7 +151,9 @@ function App() {
   const [opening, setOpening] = useState<string>();
   /** The saved files were missing when the page started: put back from the spare copy, or gone. */
   const [lost, setLost] = useState<"restored" | "gone">();
-  const [tab, setTab] = useState("chat");
+  const [tab, setTabNow] = useState("chat");
+  /** A context that was just deleted from this browser, said once. */
+  const [deleted, setDeleted] = useState<string>();
   /** Something a view asked the chat for ("help me settle this conflict"), until the chat takes it. */
   const [ask, setAsk] = useState<string>();
   const askChat = (text: string) => {
@@ -162,8 +166,16 @@ function App() {
   const name = (value: string, label: string) => <TabLabel shown={!narrow || tab === value}>{label}</TabLabel>;
   const count = (value: string, n: number) => (!narrow || tab === value ? <Badge tone="neutral">{n}</Badge> : undefined);
   useSelectedTabInView();
-  const lastKey = `vine-context-${profile}`;
+  const lastKey = lastKeyOf(profile);
   const [data, setData] = useState<ContextData>();
+  // The tab a context was left on is the one it opens on, in this visit and the next.
+  const setTab = (t: string) => {
+    setTabNow(t);
+    if (context) saveView(profile, context, { tab: t });
+  };
+  useEffect(() => {
+    if (context) setTabNow(viewOf(profile, context).tab ?? "chat");
+  }, [context]);
   const [notice, setNotice] = useState<string>();
   // What the worker was started with: changing it needs the page loaded again.
   const [bootedMeaning] = useState(settings.meaning);
@@ -228,6 +240,18 @@ function App() {
     localStorage.setItem(lastKey, name);
   };
 
+  /** A context's files are gone from this browser: what the page kept about it goes too, and another is shown. */
+  const afterDelete = async (name: string, left: string[]) => {
+    forgetView(profile, name);
+    setContexts(left);
+    setDeleted(name);
+    if (name !== context) return;
+    setData(undefined);
+    setContext(undefined);
+    setInSettings(undefined);
+    if (left[0]) await show(left[0]);
+  };
+
   const finishSetup = (s: Settings) => {
     saveSettings(profile, s);
     setSettings(s);
@@ -255,7 +279,21 @@ function App() {
       </HStack>
     );
   else if (settingUp) body = <Setup vine={vine} settings={settings} onDone={finishSetup} name={<NameCard vine={vine} name={String(booted.name ?? "")} onSaved={renamed} />} />;
-  else if (inSettings) body = <SettingsArea vine={vine} settings={settings} booted={booted} backTo={context ?? "start"} onBack={() => setInSettings(false)} onSettings={finishSetup} onName={renamed} />;
+  else if (inSettings)
+    body = (
+      <SettingsArea
+        vine={vine} settings={settings} booted={booted} backTo={context ?? "start"}
+        tab={inSettings}
+        contexts={contexts}
+        context={context}
+        locked={isExample}
+        onOpen={(name) => void show(name).then(() => setInSettings(undefined), (e) => setNotice(String(e?.message ?? e)))}
+        onDeleted={(name, left) => void afterDelete(name, left).catch((e) => setFailed(String(e?.message ?? e)))}
+        onBack={() => setInSettings(undefined)}
+        onSettings={finishSetup}
+        onName={renamed}
+      />
+    );
   else if (opening && !context)
     body = (
       <HStack gap="sm" align="center">
@@ -315,6 +353,11 @@ function App() {
                 <AddIcon /> Add a context
               </Button>
             )}
+            {!isExample && (
+              <Button variant="ghost" onClick={() => setInSettings("contexts")}>
+                <LayersIcon /> Manage
+              </Button>
+            )}
           </HStack>
         </Split>
         {isExample && (
@@ -341,7 +384,7 @@ function App() {
           value={tab}
           onValueChange={setTab}
           items={[
-            { value: "chat", label: name("chat", "Chat"), content: <Chat vine={vine} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
+            { value: "chat", label: name("chat", "Chat"), content: <Chat vine={vine} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings("models")} />, icon: <ChatIcon /> },
             { value: "claims", label: name("claims", "Claims"), badge: count("claims", data.claims.length), content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
             { value: "questions", label: name("questions", "Questions"), badge: count("questions", data.questions.length), content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
             {
@@ -364,7 +407,7 @@ function App() {
       <VStack gap="lg">
         <Split align="center">
           <Brand />
-          {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings(true)} />}
+          {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings("you")} />}
         </Split>
         {lost === "gone" && (
           <Alert tone="error" title="This browser's saved contexts are missing" onDismiss={() => setLost(undefined)}>
@@ -374,6 +417,11 @@ function App() {
         {lost === "restored" && (
           <Alert tone="warning" variant="tinted" onDismiss={() => setLost(undefined)}>
             This browser's saved files were missing and have been put back from a spare copy. Nothing should be lost.
+          </Alert>
+        )}
+        {deleted && (
+          <Alert tone="success" variant="tinted" onDismiss={() => setDeleted(undefined)}>
+            {deleted} was deleted from this browser. Other members keep their copies.
           </Alert>
         )}
         {body}

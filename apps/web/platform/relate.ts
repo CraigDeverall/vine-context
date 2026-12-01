@@ -229,6 +229,34 @@ export async function reopenStore(dir: string): Promise<void> {
 }
 
 /**
+ * Removes a store for good: its database is let go and its folder in OPFS deleted. `name` is the
+ * one it was opened under (prepareStore). A store that was never opened in this tab is removed too.
+ */
+export async function removeStore(dir: string, name: string): Promise<void> {
+  const h = open.get(dir);
+  open.delete(dir);
+  try {
+    h?.db.free();
+  } catch {
+    // already gone
+  }
+  const base = await (await navigator.storage.getDirectory()).getDirectoryHandle("relate", { create: true });
+  let last: unknown;
+  for (let i = 0; i < 10; i++) {
+    try {
+      await base.removeEntry(name, { recursive: true });
+      return;
+    } catch (e) {
+      if ((e as Error)?.name === "NotFoundError") return;
+      // the database's file handles may take a moment to be let go
+      last = e;
+      await new Promise((r) => setTimeout(r, 100 * (i + 1)));
+    }
+  }
+  throw new Error(`The store's files could not be removed: ${(last as Error)?.message ?? last}`);
+}
+
+/**
  * A statement straight on a store, beside vine's own connection: for the worker to fill in
  * vectors (see embed.ts). One thread runs everything, so it can't cut into a vine statement.
  */
