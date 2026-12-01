@@ -96,6 +96,9 @@ type Calls = { tool: string; args: any }[]
 /** What the stubbed search finds close in meaning, best first, by query. */
 const HITS: Record<string, string[]> = { outage: ['c_cache', 'c_new', 'c_gone'] }
 
+/** Set by a test to stand for a machine where no browser tab can be opened. */
+const noBrowser = { on: false }
+
 function engine(on: any, calls: Calls, prompts: string[] = [], state: unknown = ACTIVITY, failing: Record<string, string> = {}) {
   on('command.register', () => ({ value: { command: 'contexts' } }))
   on('clock.every', () => ({ value: undefined }))
@@ -136,6 +139,11 @@ function engine(on: any, calls: Calls, prompts: string[] = [], state: unknown = 
     if (e.tool === 'search') {
       const rows = (HITS[e.args.query] ?? []).map(id => ({ id }))
       return { value: { content: [{ type: 'text', text: JSON.stringify(rows) }], isError: false } }
+    }
+    // The server opens the browser tab itself and answers with what it did.
+    if (e.tool === 'open_view') {
+      const out = e.args.browser ? { view: 'browser', url: 'http://127.0.0.1:4999/?view=explorer#token=t', opened: !noBrowser.on } : { view: e.args.view }
+      return { value: { content: [{ type: 'text', text: JSON.stringify(out) }], isError: false, structuredContent: out } }
     }
     if (e.tool === 'share_context') return { value: { content: [{ type: 'text', text: '{}' }], isError: false, structuredContent: { context: e.args.context ?? 'team', code: 'vine1_x.y', send: 'Join my context graph: /vine-context:join vine1_x.y', invite: { id: 'inv_1', label: e.args.label ?? null, role: e.args.role ?? 'contributor' } } } }
     return { value: { content: [{ type: 'text', text: '{}' }], isError: false } }
@@ -904,4 +912,37 @@ test('an answer the app cut off is an error in the panel, and the band and the p
   expect(await pane.find({ type: 'Text', text: /couldn’t be read here/ })).toBeDefined()
   expect(await pane.find({ key: 'tab-overview' })).toBeDefined()
   await pane.unmount()
+})
+
+test('/explorer and the panel\'s Explorer button open the graph in the browser, with no prompt to the agent', async ($, on) => {
+  const calls: Calls = []
+  const prompts: string[] = []
+  engine(on, calls, prompts)
+  await $.session.start(START)
+  const opens = () => calls.filter(c => c.tool === 'open_view')
+
+  // The command: one call to the server, which opens the tab.
+  const ran = await $.command.run({ ...RUN, command: 'explorer' })
+  expect(opens()).toEqual([{ tool: 'open_view', args: { view: 'explorer', browser: true } }])
+  expect(JSON.stringify(ran)).toMatch(/Explorer opened in your browser/)
+
+  // The button, in the panel's header beside the way to the chat's contexts.
+  await $.command.run(RUN)
+  const desk = await $.ui.mount({ ...PANE, surface: 'desktop' })
+  expect((await desk.find({ key: 'explorer' }))?.text).toBe('Explorer ›')
+  await desk.press({ key: 'explorer' })
+  expect(opens()).toHaveLength(2)
+  expect(opens()[1]).toEqual(opens()[0])
+  expect(await desk.find({ key: 'dismiss-message' })).toBeUndefined() // no error
+  expect(prompts).toEqual([])
+
+  // Where no tab can be opened, the panel says so instead.
+  noBrowser.on = true
+  try {
+    await desk.press({ key: 'explorer' })
+    expect(await desk.find({ type: 'Text', text: /No browser tab could be opened/ })).toBeDefined()
+  } finally {
+    noBrowser.on = false
+  }
+  await desk.unmount()
 })

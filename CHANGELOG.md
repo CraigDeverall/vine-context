@@ -1,5 +1,40 @@
 # Changelog
 
+## 0.2.11 (2026-12-02)
+
+### Search can use an embedding service of your choice
+
+Search still turns text into vectors on your own machine by default. You can
+now choose a service instead: OpenAI, or anything that speaks OpenAI's
+embeddings API, hosted (Mistral, Together, Jina, Voyage, Azure's `/openai/v1`
+API, LiteLLM and other gateways) or self-hosted (Ollama, LM Studio, vLLM,
+LocalAI, llama.cpp, Hugging Face TEI, Infinity).
+
+- `vine embedder add NAME --provider openai|ollama ...` saves a profile, with
+  its key in your keychain, an environment variable or a file only you can
+  read; `vine embedder use NAME` turns it on; `vine embedder show` says where
+  each setting came from; `vine embedder test` sends one text.
+- Or set it all with environment variables: `VINE_EMBEDDER=openai` or
+  `ollama`, with `VINE_EMBEDDER_MODEL`, `_BASE_URL`, `_DIMENSIONS`,
+  `_API_KEY`, `_HEADERS` and others, or the provider's own `OPENAI_API_KEY`,
+  `OPENAI_BASE_URL` and `OLLAMA_HOST`. A provider's key alone never turns a
+  service on.
+- The service sees the text of every claim and question in your contexts on
+  this machine. Other members' copies are not affected: each machine makes its
+  own vectors, and they are never synced.
+- When the service is away, claims are still saved, without a search vector,
+  and get one when it answers again; searches match keywords meanwhile.
+- Models that want a prefix before queries and stored text (nomic-embed-text,
+  e5, bge) can have one; Ollama's common models get theirs by default.
+
+### The Explorer opens from Claude Code
+
+- `/explorer` opens the chat's context as a graph in the browser: its claims,
+  questions and the links between them, with a key, a filter and a time
+  slider. It updates by itself.
+- The `/contexts` panel's header has *Explorer ›*, which does the same.
+- Neither sends a prompt to the agent: the server opens the tab.
+
 ## 0.2.10 (2026-12-01)
 
 ### A removed member can't date a change before their removal

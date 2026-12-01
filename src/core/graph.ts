@@ -19,7 +19,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import type { Change } from "./changes.js";
 import { uuidv7 } from "./changes.js";
-import { contentWords, makeEmbedder, type Embedder } from "./embed.js";
+import { contentWords, makeEmbedder, type Embedder, type Purpose } from "./embed.js";
 import { claimsPack, type InputSpecT, type Model, type Pack, type ToolSpec } from "./pack.js";
 import { loadRelate, type Connection, type Database, type RelateModule } from "./relate.js";
 import { defaultDataDir } from "./paths.js";
@@ -204,6 +204,7 @@ export class Graph {
     private conn: Connection,
     private R: RelateModule,
     private store: Store,
+    private log?: (msg: string) => void,
   ) {
     for (const t of pack.tools) this.validators.set(t.name, z.object(inputShape(t.input)).strict());
   }
@@ -230,17 +231,21 @@ export class Graph {
       openStores.set(dir, store);
     }
     const { db, conn } = store;
-    const embedder = opts.embedder ?? makeEmbedder(undefined, opts.log);
+    const embedder = opts.embedder ?? makeEmbedder(undefined, opts.log, { dataDir: opts.dataDir ?? defaultDataDir() });
     const found = conn.query("MATCH (m:_VineMeta {key: 'meta'}) RETURN m {.*} AS m").rows[0]?.m as Meta | undefined;
+    // A remote embedder learns its vector length here; if its service is away, the length this store recorded will do.
+    await embedder.prepare?.(found ? { name: found.embedder, dim: Number(found.embedding_dim) } : undefined);
     const pack = claimsPack();
     if (found && found.model !== pack.model.name)
       throw new ToolError(`Graph '${name}' uses the model '${found.model}', which this version of vine-context no longer supports (only '${pack.model.name}').`);
-    const graph = new Graph(name, dir, pack, embedder, db, conn, R, store);
+    const graph = new Graph(name, dir, pack, embedder, db, conn, R, store, opts.log);
     if (found && found.embedder !== embedder.name) {
       opts.log?.(`graph '${name}': its vectors were made by ${found.embedder}; making them again with ${embedder.name}`);
-      graph.reembed();
+      await graph.reembed();
     }
     graph.applyModel(found);
+    // Texts saved while a remote service was away get their vectors now, if it answers.
+    if (embedder.remote) await graph.backfill();
     return graph;
   }
 
@@ -249,28 +254,124 @@ export class Graph {
    * was last written with another. Vectors are made from the text and are never
    * sent to peers, so this changes nothing a peer can see. The index is dropped
    * first because the new vectors may have another length; applyModel makes it again.
+   *
+   * The vectors are all made before the store is written, so a slow or remote
+   * embedder never holds a transaction open. If a remote service fails part way,
+   * the texts it didn't do are left without a vector, for backfill() to fill in.
    */
-  private reembed(): void {
-    const { search, nodes } = this.pack.model;
+  private async reembed(): Promise<void> {
+    const { search } = this.pack.model;
     if (!search) return;
+    const rows = this.searchRows();
+    const vectors = await this.vectors(rows.map((r) => r.text), "document");
     this.conn.query("DROP INDEX search_embedding IF EXISTS");
     this.conn.begin();
     try {
-      for (const label of search.labels) {
-        const key = nodes[label]?.key;
-        if (!key) throw new Error(`'${label}' is searched but has no key to re-embed it by`);
-        const rows = this.conn.query(`MATCH (n:${label}) RETURN n.${key} AS key, n.${search.text} AS text`).rows;
-        for (const row of rows) {
-          const text = typeof row.text === "string" ? row.text : "";
-          const embedding = contentWords(text).length ? this.embedder.embed(text) : null;
-          this.conn.query(`MATCH (n:${label} {${key}: $key}) SET n.embedding = $embedding`, { key: String(row.key), embedding });
-        }
-      }
+      for (const [i, row] of rows.entries())
+        this.conn.query(`MATCH (n:${row.label} {${row.keyName}: $key}) SET n.embedding = $embedding`, { key: row.key, embedding: vectors[i] ?? null });
       this.conn.commit();
     } catch (e) {
       this.conn.rollback();
       throw new Error(`re-embedding graph '${this.name}' with '${this.embedder.name}' failed: ${(e as Error).message}`);
     }
+  }
+
+  /** Every searchable node's key and text, or only those that have text but no vector. */
+  private searchRows(missingOnly = false): { label: string; keyName: string; key: string; text: string }[] {
+    const { search, nodes } = this.pack.model;
+    if (!search) return [];
+    const out: { label: string; keyName: string; key: string; text: string }[] = [];
+    for (const label of search.labels) {
+      const keyName = nodes[label]?.key;
+      if (!keyName) throw new Error(`'${label}' is searched but has no key to re-embed it by`);
+      const where = missingOnly ? " WHERE n.embedding IS NULL" : "";
+      for (const row of this.conn.query(`MATCH (n:${label})${where} RETURN n.${keyName} AS key, n.${search.text} AS text`).rows) {
+        const text = typeof row.text === "string" ? row.text : "";
+        if (missingOnly && !contentWords(text).length) continue;
+        out.push({ label, keyName, key: String(row.key), text });
+      }
+    }
+    return out;
+  }
+
+  /**
+   * Vectors for some texts. A remote service that is away or refuses gives
+   * nulls instead: a claim is still saved, and a search falls back to its
+   * keywords. The built-in embedders' errors are real faults and are thrown.
+   */
+  private async vectors(texts: string[], purpose: Purpose): Promise<(number[] | null)[]> {
+    if (!texts.length) return [];
+    if (!this.embedder.remote) return this.embedder.embed(texts, purpose);
+    try {
+      const v = await this.embedder.embed(texts, purpose);
+      if (this.missing) this.scheduleBackfill();
+      return v;
+    } catch (e) {
+      this.missing = true;
+      const now = Date.now();
+      if (now - this.warnedAt > 60_000) {
+        this.warnedAt = now;
+        this.log?.(
+          `graph '${this.name}': search embedder: ${(e as Error).message}. ` +
+            (purpose === "query" ? "Searching by keywords only." : "Saved without a search vector; it gets one when the service answers."),
+        );
+      }
+      return texts.map(() => null);
+    }
+  }
+
+  private async vector(text: string, purpose: Purpose): Promise<number[] | null> {
+    return (await this.vectors([text], purpose))[0] ?? null;
+  }
+
+  /** Whether some text may be waiting for a vector, after a remote service failed. */
+  private missing = false;
+  private warnedAt = 0;
+  private backfillAt = 0;
+
+  private scheduleBackfill(): void {
+    const now = Date.now();
+    if (now - this.backfillAt < 60_000) return;
+    this.backfillAt = now;
+    void this.serial(() => this.backfill()).catch((e) => this.log?.(`graph '${this.name}': filling in search vectors failed: ${(e as Error).message}`));
+  }
+
+  /**
+   * Gives a vector to every searchable text that has none, which happens when a
+   * remote service was away when the text arrived. Returns how many it filled.
+   */
+  async backfill(): Promise<number> {
+    const rows = this.searchRows(true);
+    if (!rows.length) {
+      this.missing = false;
+      return 0;
+    }
+    let vectors: (number[] | null)[];
+    try {
+      vectors = await this.embedder.embed(
+        rows.map((r) => r.text),
+        "document",
+      );
+    } catch (e) {
+      this.missing = true;
+      this.log?.(`graph '${this.name}': ${rows.length} text(s) still have no search vector: ${(e as Error).message}`);
+      return 0;
+    }
+    let filled = 0;
+    for (const [i, row] of rows.entries()) {
+      const v = vectors[i];
+      if (!v) continue;
+      this.conn.query(`MATCH (n:${row.label} {${row.keyName}: $key}) WHERE n.embedding IS NULL SET n.embedding = $embedding`, { key: row.key, embedding: v });
+      filled++;
+    }
+    this.missing = filled < rows.length;
+    if (filled) this.log?.(`graph '${this.name}': gave ${filled} text(s) their search vector`);
+    return filled;
+  }
+
+  /** How many searchable texts have no vector (a remote service was away when they arrived). */
+  missingVectors(): number {
+    return this.searchRows(true).length;
   }
 
   private applyModel(found: Meta | undefined): void {
@@ -347,7 +448,7 @@ export class Graph {
   }
 
   /** The parameters a tool's Cypher sees: its input, the server's own, and the derived ones. */
-  private params(tool: ToolSpec, input: Record<string, unknown>, caller: Caller, now: string, embed: boolean): Record<string, unknown> {
+  private async params(tool: ToolSpec, input: Record<string, unknown>, caller: Caller, now: string, embed: boolean): Promise<Record<string, unknown>> {
     const params: Record<string, unknown> = {};
     for (const name of Object.keys(tool.input)) params[name] = input[name] ?? null;
     params.now = now;
@@ -360,7 +461,7 @@ export class Graph {
         const text = input[d.embed];
         if (typeof text !== "string") params[name] = null;
         else if (!contentWords(text).length) throw new ToolError(`'${d.embed}' needs at least one letter or digit.`);
-        else params[name] = embed ? this.embedder.embed(text) : null;
+        else params[name] = embed ? await this.vector(text, "query") : null;
       } else if ("terms" in d) {
         const text = input[d.terms];
         params[name] = typeof text === "string" ? contentWords(text).join(" ") || null : null;
@@ -404,7 +505,7 @@ export class Graph {
     const t = this.tool(toolName, caller);
     if (t.tool.kind === "write") throw new ToolError(`'${toolName}' is a write: it goes through the change log (prepare, then apply).`);
     const input = t.parse(args);
-    const params = this.params(t.tool, input, caller, new Date().toISOString(), true);
+    const params = await this.params(t.tool, input, caller, new Date().toISOString(), true);
     return this.serial(() => this.runSteps(t.tool, params, false));
   }
 
@@ -413,7 +514,7 @@ export class Graph {
     const t = this.tool(toolName, caller);
     if (t.tool.kind !== "write" || !t.tool.apply) throw new ToolError(`'${toolName}' is not a write.`);
     const input = t.parse(args);
-    const params = this.params(t.tool, input, caller, now, false);
+    const params = await this.params(t.tool, input, caller, now, false);
     await this.serial(() => this.runSteps(t.tool, params, false));
     switch (t.tool.apply) {
       case "claim":
@@ -481,7 +582,7 @@ export class Graph {
         const exists = await this.rows(`OPTIONAL MATCH (n:Claim|Question {id: $node}) RETURN n.change AS change`, { node });
         if (exists[0]?.change !== null && exists[0]?.change !== undefined)
           return exists[0].change === c.id ? { status: "applied", result: { id: node, recorded_at: c.at } } : { status: "refused", reason: `${node} already exists` };
-        const embedding = contentWords(text).length ? this.embedder.embed(text) : null;
+        const embedding = contentWords(text).length ? await this.vector(text, "document") : null;
         await this.rows(
           `CREATE (n:${label} {id: $node, text: $text, embedding: $embedding, recorded_at: datetime($at), recorded_by: $by, author: $author, change: $change})` +
             (c.kind === "claim"

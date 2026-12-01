@@ -11,7 +11,7 @@
 
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
-import { contentWords, makeEmbedder, type Embedder } from "./embed.js";
+import { contentWords, embedOne, HashEmbedder, makeEmbedder, type Embedder } from "./embed.js";
 import { ChangeLog } from "./log.js";
 import { Members } from "./members.js";
 import { loadRelate, type Connection, type RelateModule } from "./relate.js";
@@ -81,7 +81,15 @@ export class Catalogue {
   /** A fresh in-memory catalogue for a data folder; find() fills it on first use. */
   static async open(dataDir: string, opts: { embedder?: Embedder; log?(msg: string): void } = {}): Promise<Catalogue> {
     const R = await loadRelate();
-    const embedder = opts.embedder ?? makeEmbedder(undefined, opts.log);
+    let embedder = opts.embedder ?? makeEmbedder(undefined, opts.log, { dataDir });
+    if (embedder.prepare)
+      try {
+        await embedder.prepare();
+      } catch (e) {
+        // The catalogue is rebuilt in memory each time, so the built-in embedder can stand in for a service that is away.
+        opts.log?.(`finding contexts: ${(e as Error).message} Matching words instead.`);
+        embedder = new HashEmbedder();
+      }
     const conn = R.Database.open(":memory:").connect();
     conn.query("CREATE CONSTRAINT context_name_key IF NOT EXISTS FOR (n:Context) REQUIRE n.name IS UNIQUE");
     conn.query(
@@ -105,7 +113,7 @@ export class Catalogue {
    * Returns how many cards it (re)wrote.
    */
   sync(names: string[]): Promise<number> {
-    return this.serial(() => {
+    return this.serial(async () => {
       const want = new Set(names);
       let wrote = 0;
       for (const name of [...this.stamps.keys()])
@@ -118,7 +126,7 @@ export class Catalogue {
         if (this.stamps.get(name) === s) continue;
         const card = readCard(this.dataDir, name);
         const text = cardText(card);
-        const embedding = contentWords(text).length ? this.embedder.embed(text) : null;
+        const embedding = contentWords(text).length ? await this.vector(text, "document") : null;
         this.conn.query(
           "MERGE (n:Context {name: $name}) SET n.id = $id, n.description = $description, n.text = $text, n.embedding = $embedding, " +
             "n.members = $members, n.created_at = $created_at, n.last_change_at = $last_change_at",
@@ -129,6 +137,16 @@ export class Catalogue {
       }
       return wrote;
     });
+  }
+
+  /** A text's vector; null when a remote service is away (a search then matches keywords only). */
+  private async vector(text: string, purpose: "document" | "query"): Promise<number[] | null> {
+    try {
+      return await embedOne(this.embedder, text, purpose);
+    } catch (e) {
+      if (!this.embedder.remote) throw e;
+      return null;
+    }
   }
 
   /** The contexts that best match a text, by hybrid search over name and description. */
@@ -144,7 +162,7 @@ export class Catalogue {
           "RETURN n.name AS name, n.id AS id, n.description AS description, n.members AS members, " +
           "n.created_at AS created_at, n.last_change_at AS last_change_at, round(score, 4) AS score " +
           "ORDER BY score DESC, name LIMIT $limit",
-        { vector: this.embedder.embed(query), terms: terms.join(" "), limit } as never,
+        { vector: await this.vector(query, "query"), terms: terms.join(" "), limit } as never,
       );
       return r.rows.map((row) => toJson(row, this.R) as unknown as ContextHit);
     });

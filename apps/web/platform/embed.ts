@@ -12,7 +12,7 @@
 // The model, its pooling and its int8 weights are the native embedder's, and
 // its vectors match (cosine 0.999 and up), so it records the same name and a
 // context's index is the same whichever made it.
-import { contentWords, makeEmbedder as realMakeEmbedder, MODELS, type Embedder } from "../../../src/core/embed.js";
+import { contentWords, LocalEmbedder, makeEmbedder as realMakeEmbedder, MODELS, type Embedder } from "../../../src/core/embed.js";
 
 export * from "../../../src/core/embed.js";
 
@@ -62,10 +62,11 @@ export async function ready(text: unknown): Promise<number[] | undefined> {
   }
 }
 
-class BrowserModelEmbedder implements Embedder {
+// Answers at once, from the vectors `ready` has made: a text it has not seen gets none.
+class BrowserModelEmbedder extends LocalEmbedder {
   readonly name = SPEC.name;
   readonly dim = SPEC.dim;
-  embed(text: string): number[] | null {
+  embedText(text: string): number[] | null {
     if (!contentWords(text).length) return null;
     const v = made.get(text);
     if (!v) modelState.missed++;
