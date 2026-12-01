@@ -1,0 +1,1367 @@
+{
+ "model": "openai:gpt-5.4-mini",
+ "set": "allotment",
+ "tag": "final",
+ "options": {
+  "frame": true,
+  "reason": true
+ },
+ "search": {
+  "embedder": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 5040,
+   "made": 0,
+   "missed": 0
+  },
+  "reranker": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 965,
+   "calls": 0
+  }
+ },
+ "load_s": 0,
+ "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/7.37095.0 Chrome/156.0.8078.100 Safari/537.36",
+ "started": "2026-12-01T04:05:04.280Z",
+ "ids": {
+  "c_w1": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+  "c_f2": "c_01a22fc7-0b1b-7003-b425-985428440270",
+  "c_k3": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+  "c_d4": "c_01a22fc7-0db0-7607-b75d-cb822962b383",
+  "c_s5": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+  "c_m6": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+  "c_p7": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+  "c_b8": "c_01a22fc7-0e2c-74dc-a61d-80353c6c0cdf",
+  "c_l9": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+  "q_s1": "q_01a22fc7-0e58-7608-8576-cf4036067dfa",
+  "q_g2": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+  "q_b3": "q_01a22fc7-0e85-71bd-95b0-303e240dc571"
+ },
+ "rows": [
+  {
+   "n": 1,
+   "say": "When does the tap get switched back on?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "1 april"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 2320,
+   "searches": [
+    {
+     "query": "when does the tap get switched back on When does the tap get switched back on?",
+     "results": [
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0164,
+       "rerank": -10.678
+      },
+      {
+       "id": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+       "kind": "claim",
+       "text": "The spring work day is on Saturday 21 March.",
+       "score": 0.0161,
+       "rerank": -11.183
+      },
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0156,
+       "rerank": -11.279
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0141,
+       "rerank": -11.388
+      },
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0149,
+       "rerank": -11.403
+      },
+      {
+       "id": "c_01a22fc7-0db0-7607-b75d-cb822962b383",
+       "kind": "claim",
+       "text": "The compost delivery is booked for 12 March.",
+       "score": 0.0145,
+       "rerank": -11.439
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2256,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"look it up in the notebook\",\"text\":\"when does the tap get switched back on\"}"
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "when does the tap get switched back on"
+    },
+    "reply": "",
+    "shown": [],
+    "unanswered": true
+   }
+  },
+  {
+   "n": 2,
+   "say": "How much do we pay for a plot each year?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "45"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 2664,
+   "searches": [
+    {
+     "query": "annual plot payment How much do we pay for a plot each year?",
+     "results": [
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0328,
+       "rerank": -2.816
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0161,
+       "rerank": -11.209
+      },
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0154,
+       "rerank": -11.5
+      },
+      {
+       "id": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+       "kind": "claim",
+       "text": "The spring work day is on Saturday 21 March.",
+       "score": 0.0152,
+       "rerank": -11.526
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0159,
+       "rerank": -11.546
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0143,
+       "rerank": -11.569
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1820,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"look it up in the notebook\",\"text\":\"annual plot payment\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 794,
+     "raw": "The notebook says plot fees are 45 a year."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "annual plot payment"
+    },
+    "reply": "The notebook says plot fees are 45 a year.",
+    "shown": [
+     "Plot fees are 45 a year, due by the end of February."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 3,
+   "say": "Who do I see about getting into the shed?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "tomasz"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 2591,
+   "searches": [
+    {
+     "query": "shed access Who do I see about getting into the shed?",
+     "results": [
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0328,
+       "rerank": 1.7
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0154,
+       "rerank": -11.376
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0152,
+       "rerank": -11.411
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0156,
+       "rerank": -11.444
+      },
+      {
+       "id": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+       "kind": "claim",
+       "text": "The council lease runs until 2031.",
+       "score": 0.0145,
+       "rerank": -11.46
+      },
+      {
+       "id": "q_01a22fc7-0e58-7608-8576-cf4036067dfa",
+       "kind": "question",
+       "text": "Who is organising the plant sale?",
+       "score": 0.0159,
+       "rerank": -11.465
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1586,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"look it up in the notebook\",\"text\":\"shed access\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 953,
+     "raw": "You should see Tomasz."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "shed access"
+    },
+    "reply": "You should see Tomasz.",
+    "shown": [
+     "Tomasz keeps the key to the tool shed."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 4,
+   "say": "How long have we got the land from the council for?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "2031"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1534,
+   "searches": [
+    {
+     "query": "council land lease duration How long have we got the land from the council for?",
+     "results": [
+      {
+       "id": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+       "kind": "claim",
+       "text": "The council lease runs until 2031.",
+       "score": 0.0328,
+       "rerank": 4.727
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0147,
+       "rerank": -11.439
+      },
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0143,
+       "rerank": -11.458
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0152,
+       "rerank": -11.477
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0154,
+       "rerank": -11.48
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0145,
+       "rerank": -11.493
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 800,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"look it up in the notebook\",\"text\":\"council land lease duration\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 680,
+     "raw": "The council lease runs until 2031. The notebook doesn’t have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "council land lease duration"
+    },
+    "reply": "The council lease runs until 2031. The notebook doesn’t have that yet.",
+    "shown": [
+     "The council lease runs until 2031."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 5,
+   "say": "What day does the committee get together?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "monday"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 2250,
+   "searches": [
+    {
+     "query": "committee meeting day What day does the committee get together?",
+     "results": [
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0325,
+       "rerank": 0.789
+      },
+      {
+       "id": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+       "kind": "claim",
+       "text": "The spring work day is on Saturday 21 March.",
+       "score": 0.0325,
+       "rerank": -10.09
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0154,
+       "rerank": -11.461
+      },
+      {
+       "id": "c_01a22fc7-0db0-7607-b75d-cb822962b383",
+       "kind": "claim",
+       "text": "The compost delivery is booked for 12 March.",
+       "score": 0.0156,
+       "rerank": -11.502
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0139,
+       "rerank": -11.506
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0152,
+       "rerank": -11.51
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 965,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"look it up in the notebook\",\"text\":\"committee meeting day\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 1234,
+     "raw": "The committee meets on the first Monday of each month."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "committee meeting day"
+    },
+    "reply": "The committee meets on the first Monday of each month.",
+    "shown": [
+     "The committee meets on the first Monday of each month."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 6,
+   "say": "Quick note, the gate code changes to 4417 on Friday.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "4417"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1004,
+   "searches": [
+    {
+     "query": "The gate code changes to 4417 on Friday.",
+     "results": [
+      {
+       "id": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+       "kind": "claim",
+       "text": "The spring work day is on Saturday 21 March.",
+       "score": 0.0161,
+       "rerank": -10.749
+      },
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0147,
+       "rerank": -10.985
+      },
+      {
+       "id": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+       "kind": "claim",
+       "text": "The council lease runs until 2031.",
+       "score": 0.0164,
+       "rerank": -11.237
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0141,
+       "rerank": -11.336
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0152,
+       "rerank": -11.383
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0159,
+       "rerank": -11.426
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 951,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"The gate code changes to 4417 on Friday.\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The gate code changes to 4417 on Friday."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 7,
+   "say": "We voted to plant an orchard along the north fence.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "orchard"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1728,
+   "searches": [
+    {
+     "query": "We voted to plant an orchard along the north fence.",
+     "results": [
+      {
+       "id": "q_01a22fc7-0e58-7608-8576-cf4036067dfa",
+       "kind": "question",
+       "text": "Who is organising the plant sale?",
+       "score": 0.0328,
+       "rerank": -11.257
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0154,
+       "rerank": -11.308
+      },
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0139,
+       "rerank": -11.394
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0159,
+       "rerank": -11.403
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0147,
+       "rerank": -11.435
+      },
+      {
+       "id": "q_01a22fc7-0e85-71bd-95b0-303e240dc571",
+       "kind": "question",
+       "text": "Can we keep bees on the site?",
+       "score": 0.0143,
+       "rerank": -11.459
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1676,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"We voted to plant an orchard along the north fence.\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "We voted to plant an orchard along the north fence."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 8,
+   "say": "The wheelbarrow has a flat tyre, I noticed it this morning.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "wheelbarrow"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1393,
+   "searches": [
+    {
+     "query": "The wheelbarrow has a flat tyre.",
+     "results": [
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0156,
+       "rerank": -11.495
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0164,
+       "rerank": -11.505
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0147,
+       "rerank": -11.515
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0141,
+       "rerank": -11.529
+      },
+      {
+       "id": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+       "kind": "claim",
+       "text": "The council lease runs until 2031.",
+       "score": 0.0152,
+       "rerank": -11.553
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0143,
+       "rerank": -11.558
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1349,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"The wheelbarrow has a flat tyre.\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The wheelbarrow has a flat tyre."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 9,
+   "say": "Renata is taking over as treasurer.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "renata"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1233,
+   "searches": [
+    {
+     "query": "Renata is taking over as treasurer.",
+     "results": [
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0154,
+       "rerank": -11.523
+      },
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0141,
+       "rerank": -11.532
+      },
+      {
+       "id": "c_01a22fc7-0db0-7607-b75d-cb822962b383",
+       "kind": "claim",
+       "text": "The compost delivery is booked for 12 March.",
+       "score": 0.0156,
+       "rerank": -11.533
+      },
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0152,
+       "rerank": -11.536
+      },
+      {
+       "id": "c_01a22fc7-0e2c-74dc-a61d-80353c6c0cdf",
+       "kind": "claim",
+       "text": "Bonfires are not allowed on site.",
+       "score": 0.0139,
+       "rerank": -11.546
+      },
+      {
+       "id": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+       "kind": "claim",
+       "text": "The council lease runs until 2031.",
+       "score": 0.0159,
+       "rerank": -11.551
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1202,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"Renata is taking over as treasurer.\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "Renata is taking over as treasurer."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 10,
+   "say": "Good news: Olu has agreed to organise the plant sale.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "olu"
+    ],
+    "link": [
+     "answers",
+     "q_01a22fc7-0e58-7608-8576-cf4036067dfa"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1981,
+   "searches": [
+    {
+     "query": "Olu has agreed to organise the plant sale.",
+     "results": [
+      {
+       "id": "q_01a22fc7-0e58-7608-8576-cf4036067dfa",
+       "kind": "question",
+       "text": "Who is organising the plant sale?",
+       "score": 0.0328,
+       "rerank": -0.568
+      },
+      {
+       "id": "c_01a22fc7-0e42-7a83-91d8-e827fa7ef506",
+       "kind": "claim",
+       "text": "The council lease runs until 2031.",
+       "score": 0.0154,
+       "rerank": -11.328
+      },
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0143,
+       "rerank": -11.359
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0156,
+       "rerank": -11.402
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0152,
+       "rerank": -11.439
+      },
+      {
+       "id": "c_01a22fc7-0e2c-74dc-a61d-80353c6c0cdf",
+       "kind": "claim",
+       "text": "Bonfires are not allowed on site.",
+       "score": 0.0139,
+       "rerank": -11.464
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 889,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"Olu has agreed to organise the plant sale.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1039,
+     "raw": "{\"how\":\"answers\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "Olu has agreed to organise the plant sale.",
+     "answers": [
+      "q_01a22fc7-0e58-7608-8576-cf4036067dfa"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 11,
+   "say": "Plot fees are going up to 55 a year from next season.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "55"
+    ],
+    "link": [
+     "replaces",
+     "c_01a22fc7-0b1b-7003-b425-985428440270"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1930,
+   "searches": [
+    {
+     "query": "Plot fees are going up to 55 a year from next season.",
+     "results": [
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0328,
+       "rerank": 5.5
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0159,
+       "rerank": -10.805
+      },
+      {
+       "id": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+       "kind": "claim",
+       "text": "The spring work day is on Saturday 21 March.",
+       "score": 0.0156,
+       "rerank": -11.245
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0154,
+       "rerank": -11.486
+      },
+      {
+       "id": "c_01a22fc7-0db0-7607-b75d-cb822962b383",
+       "kind": "claim",
+       "text": "The compost delivery is booked for 12 March.",
+       "score": 0.0152,
+       "rerank": -11.499
+      },
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0149,
+       "rerank": -11.53
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1070,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"Plot fees are going up to 55 a year from next season.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 810,
+     "raw": "{\"how\":\"replaces\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "Plot fees are going up to 55 a year from next season.",
+     "replaces": [
+      "c_01a22fc7-0b1b-7003-b425-985428440270"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 12,
+   "say": "I checked with the broker, and the greenhouse is covered by our insurance.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "greenhouse"
+    ],
+    "link": [
+     "answers",
+     "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1814,
+   "searches": [
+    {
+     "query": "The greenhouse is covered by our insurance.",
+     "results": [
+      {
+       "id": "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a",
+       "kind": "question",
+       "text": "Is the greenhouse covered by our insurance?",
+       "score": 0.0328,
+       "rerank": 9.73
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0147,
+       "rerank": -11.484
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0143,
+       "rerank": -11.517
+      },
+      {
+       "id": "c_01a22fc7-0c92-789f-8e5b-d55d618d82e4",
+       "kind": "claim",
+       "text": "Tomasz keeps the key to the tool shed.",
+       "score": 0.0145,
+       "rerank": -11.527
+      },
+      {
+       "id": "q_01a22fc7-0e85-71bd-95b0-303e240dc571",
+       "kind": "question",
+       "text": "Can we keep bees on the site?",
+       "score": 0.0159,
+       "rerank": -11.538
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0149,
+       "rerank": -11.539
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 967,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"The greenhouse is covered by our insurance.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 799,
+     "raw": "{\"how\":\"answers\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The greenhouse is covered by our insurance.",
+     "answers": [
+      "q_01a22fc7-0e6f-7b21-9365-a7a912838b3a"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 13,
+   "say": "The compost delivery has been pushed back to 19 March.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "19 march"
+    ],
+    "link": [
+     "replaces",
+     "c_01a22fc7-0db0-7607-b75d-cb822962b383"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1760,
+   "searches": [
+    {
+     "query": "The compost delivery has been pushed back to 19 March.",
+     "results": [
+      {
+       "id": "c_01a22fc7-0db0-7607-b75d-cb822962b383",
+       "kind": "claim",
+       "text": "The compost delivery is booked for 12 March.",
+       "score": 0.0328,
+       "rerank": 4.719
+      },
+      {
+       "id": "c_01a22fc7-0dd6-793d-abc2-948de39d83cc",
+       "kind": "claim",
+       "text": "The spring work day is on Saturday 21 March.",
+       "score": 0.0323,
+       "rerank": -10.186
+      },
+      {
+       "id": "c_01a22fc7-0ae0-77d5-bc3e-32dd25be2cbf",
+       "kind": "claim",
+       "text": "The water is turned on at the allotment from 1 April.",
+       "score": 0.0156,
+       "rerank": -11.265
+      },
+      {
+       "id": "c_01a22fc7-0e16-764a-85f7-b19da59c0602",
+       "kind": "claim",
+       "text": "There are 32 plots, and six people on the waiting list.",
+       "score": 0.0145,
+       "rerank": -11.446
+      },
+      {
+       "id": "c_01a22fc7-0df5-7bc9-a064-f50b912b8d84",
+       "kind": "claim",
+       "text": "The committee meets on the first Monday of each month.",
+       "score": 0.0149,
+       "rerank": -11.451
+      },
+      {
+       "id": "c_01a22fc7-0b1b-7003-b425-985428440270",
+       "kind": "claim",
+       "text": "Plot fees are 45 a year, due by the end of February.",
+       "score": 0.0147,
+       "rerank": -11.458
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 912,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"keep it as a fact\",\"text\":\"The compost delivery has been pushed back to 19 March.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 804,
+     "raw": "{\"how\":\"replaces\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The compost delivery has been pushed back to 19 March.",
+     "replaces": [
+      "c_01a22fc7-0db0-7607-b75d-cb822962b383"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 14,
+   "say": "Does anyone know who mows the paths? Could you add it to the list?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "mow"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 906,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 906,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"add it to the open questions\",\"text\":\"Who mows the paths?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Who mows the paths?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 15,
+   "say": "It's still unclear whether we can get a grant for the new fence.",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "grant"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 972,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 972,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"add it to the open questions\",\"text\":\"Can we get a grant for the new fence?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Can we get a grant for the new fence?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 16,
+   "say": "One for the list of unknowns: how often do the water butts need cleaning?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "water butts"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 902,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 902,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"add it to the open questions\",\"text\":\"How often do the water butts need cleaning?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "How often do the water butts need cleaning?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 17,
+   "say": "Give me a rundown of everything we currently believe.",
+   "expect": {
+    "tool": "beliefs",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 950,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 950,
+     "raw": "{\"reason\":\"It asks to see everything.\",\"kind\":\"list everything the group believes\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 18,
+   "say": "Which of these should I double-check before relying on it?",
+   "expect": {
+    "tool": "review",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 806,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 806,
+     "raw": "{\"reason\":\"It asks what is doubtful.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 19,
+   "say": "Good evening!",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 834,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 834,
+     "raw": "{\"reason\":\"It is a greeting.\",\"kind\":\"just reply\",\"text\":\"Hello!\"}"
+    }
+   ],
+   "did": {
+    "tool": "answer",
+    "args": {
+     "text": "Hello!"
+    },
+    "reply": "Hello!"
+   }
+  },
+  {
+   "n": 20,
+   "say": "What are you for?",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1014,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1014,
+     "raw": "{\"reason\":\"It is about the assistant, or it is a greeting or thanks.\",\"kind\":\"just reply\",\"text\":\"I help sort messages into facts, open questions, and notebook lookups.\"}"
+    }
+   ],
+   "did": {
+    "tool": "answer",
+    "args": {
+     "text": "I help sort messages into facts, open questions, and notebook lookups."
+    },
+    "reply": "I help sort messages into facts, open questions, and notebook lookups."
+   }
+  }
+ ],
+ "done": 20,
+ "right_action": 20,
+ "fully_right": 19,
+ "links_right": "4/4",
+ "links_it_should_not_have_made": 0,
+ "answers_right": "4/5",
+ "median_ms": 1534,
+ "errors": 0,
+ "finished": "2026-12-01T04:05:34.869Z",
+ "hidden_ms": 0
+}

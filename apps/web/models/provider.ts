@@ -39,7 +39,8 @@ export type ProviderConfig =
 
 /**
  * The models offered for running in the browser. `tested` and `seconds` are both models' results on the same
- * 20 held-out messages with the prompt the app uses (see README.md): say them in the same form, so the
+ * 20 held-out messages (chat-test/sets.ts, "allotment"), run on vine's real search with the prompt the app uses
+ * (see README.md): say them in the same form, so the
  * choice is size and speed against accuracy.
  */
 export const LOCAL_MODELS = [
@@ -47,15 +48,15 @@ export const LOCAL_MODELS = [
     id: "Qwen3.5-0.8B-q4f16_1-MLC",
     name: "Qwen 3.5, 0.8B",
     download: "About 0.4 GB",
-    seconds: 4,
-    tested: "In tests it chose the right action for 17 of 20 messages and got 11 fully right, and linked a new fact to the right item 2 times of 4.",
+    seconds: 5,
+    tested: "In tests it chose the right action for 19 of 20 messages and got 17 fully right, and linked a new fact to the right item 4 times of 4.",
   },
   {
     id: "Qwen3.5-2B-q4f16_1-MLC",
     name: "Qwen 3.5, 2B",
     download: "About 1.0 GB",
-    seconds: 5,
-    tested: "In the same tests it chose the right action for 18 of 20 messages and got 15 fully right, and linked a new fact to the right item 3 times of 4.",
+    seconds: 8,
+    tested: "In the same tests it chose the right action for 19 of 20 messages and got 18 fully right, and linked a new fact to the right item 4 times of 4.",
   },
 ] as const;
 

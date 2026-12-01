@@ -15,7 +15,7 @@
 // The model never writes to the context. It says what it would do, and the
 // page makes the tool call, so a wrong guess is one undo away (vine holds a
 // write for ten seconds before it leaves this browser).
-import type { ChatProvider, Row } from "./provider.js";
+import type { Ask, ChatProvider, Row } from "./provider.js";
 
 export interface Item {
   id: string;
@@ -171,6 +171,27 @@ async function ask(model: ChatProvider, steps: Turn["steps"], step: string, a: P
   return raw;
 }
 
+/** The first step's ask: what kind of message this is, and its text. Exported for the chat test's timing probe. */
+export function kindAsk(say: string, o: TurnOptions = {}, kinds = Object.keys(KINDS) as Kind[]): Ask {
+  const framed = (s: string) => (o.frame || o.staged ? `The person says: ${s}` : s);
+  // With `reason`, the reason comes first in the reply, so the kind is chosen after it is written.
+  const schema = {
+    type: "object",
+    properties: { ...(o.reason ? { reason: { type: "string" } } : {}), kind: { enum: kinds }, text: { type: "string" } },
+    required: [...(o.reason ? ["reason"] : []), "kind", "text"],
+    additionalProperties: false,
+  };
+  const examples = KIND_EXAMPLES.filter(([, a]) => kinds.includes(a.kind)).map(([u, a]) => [framed(u), o.reason ? { reason: REASONS[a.kind], ...a } : a] as [string, Row]);
+  const system = KIND_PROMPT + (o.reason ? "\n\nFirst give the reason in a few words: what the message does. Then what to do." : "");
+  return { system, examples, user: framed(say), schema, maxTokens: o.reason ? 160 : 120 };
+}
+
+/** The link step's ask: how a new fact relates to the one closest item. */
+export function linkAsk(fact: string, target: Item): Ask {
+  const schema = { type: "object", properties: { how: { enum: ["none", "answers", "replaces", "supports"] } }, required: ["how"], additionalProperties: false };
+  return { system: LINK_PROMPT, examples: LINK_EXAMPLES, user: `New fact: ${fact}\nItem: (${target.kind}) ${target.text}`, schema, maxTokens: 20 };
+}
+
 export async function turn(model: ChatProvider, say: string, notebook: Notebook, o: TurnOptions = {}): Promise<Turn> {
   const steps: Turn["steps"] = [];
   const framed = (s: string) => (o.frame || o.staged ? `The person says: ${s}` : s);
@@ -180,16 +201,7 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
     const stage = JSON.parse(await ask(model, steps, "does", { system: STAGE_PROMPT, examples: STAGE_EXAMPLES, user: framed(say), schema, maxTokens: 20 })) as { does: string };
     kinds = STAGE_KINDS[stage.does] ?? kinds;
   }
-  // With `reason`, the reason comes first in the reply, so the kind is chosen after it is written.
-  const kindSchema = {
-    type: "object",
-    properties: { ...(o.reason ? { reason: { type: "string" } } : {}), kind: { enum: kinds }, text: { type: "string" } },
-    required: [...(o.reason ? ["reason"] : []), "kind", "text"],
-    additionalProperties: false,
-  };
-  const examples = KIND_EXAMPLES.filter(([, a]) => kinds.includes(a.kind)).map(([u, a]) => [framed(u), o.reason ? { reason: REASONS[a.kind], ...a } : a] as [string, Row]);
-  const system = KIND_PROMPT + (o.reason ? "\n\nFirst give the reason in a few words: what the message does. Then what to do." : "");
-  const k = JSON.parse(await ask(model, steps, "kind", { system, examples, user: framed(say), schema: kindSchema, maxTokens: o.reason ? 160 : 120 })) as { kind: Kind; text: string };
+  const k = JSON.parse(await ask(model, steps, "kind", kindAsk(say, o, kinds))) as { kind: Kind; text: string };
   const tool = KINDS[k.kind] ?? "answer";
 
   if (tool === "beliefs" || tool === "review") return { tool, args: {}, steps };
@@ -211,9 +223,7 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
   const args: Row = { text: k.text };
   const target = related[0];
   if (target) {
-    const linkSchema = { type: "object", properties: { how: { enum: ["none", "answers", "replaces", "supports"] } }, required: ["how"], additionalProperties: false };
-    const user = `New fact: ${k.text}\nItem: (${target.kind}) ${target.text}`;
-    const l = JSON.parse(await ask(model, steps, "link", { system: LINK_PROMPT, examples: LINK_EXAMPLES, user, schema: linkSchema, maxTokens: 20 })) as { how: string };
+    const l = JSON.parse(await ask(model, steps, "link", linkAsk(k.text, target))) as { how: string };
     // The page holds the line the model can't cross: only a question can be answered, only a claim replaced or supported.
     if (l.how !== "none" && (l.how === "answers") === (target.kind === "question")) args[l.how] = [target.id];
   }

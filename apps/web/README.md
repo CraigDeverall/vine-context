@@ -79,53 +79,80 @@ a first visit and then, after reloading itself, as a returning one.
 
 ## The chat model and the reranker, measured
 
-**Chat model** (WebLLM on WebGPU, temperature 0, replies held to a JSON schema;
-the tests are in the untracked `spikes/llm` folder). Three sets of 20
-messages: one the prompt was first written against, one it had not seen, and
-one written before any change was made against the second, run once at the
-end. "Right action" is choosing the right tool; "fully right" also needs the
-right text and the right link to an existing item.
+**Chat model** (WebLLM on WebGPU, temperature 0, replies held to a JSON schema).
+The test is `chattest.html` (`chattest.ts`, sets in `chat-test/sets.ts`, every
+run's full log in `chat-test/results/`): vine's own search in the worker (the
+sentence model, full text, the reranker), the options the app uses, and 20
+messages a set, each scored on the action, the text recorded or the answer
+given, and the link to an existing item. Two sets (`bakery`, `offsite`) were
+used to tune the prompt. The third (`allotment`) was written and committed
+before any of that tuning, and run once for each model at the end, with the
+prompt frozen:
 
-Both models on the held-out set, with the prompt the app uses (the message
-framed as "The person says: …", and the reason asked for before the kind):
+| Held-out set (`allotment`), real search | Download | Right action | Fully right | Links right | Links it shouldn't have made | Questions answered | Median seconds a turn |
+|---|---|---|---|---|---|---|---|
+| Qwen 3.5, 0.8B | about 0.4 GB | 19 / 20 | 17 / 20 | 4 / 4 | 0 | 3 / 5 | 5.1 |
+| Qwen 3.5, 2B | about 1.0 GB | 19 / 20 | 18 / 20 | 4 / 4 | 0 | 4 / 5 | 7.7 |
+| gpt-5.4-mini (hosted, for comparison) | none | 20 / 20 | 19 / 20 | 4 / 4 | 0 | 4 / 5 | 1.5 |
 
-| Held-out set, the app's prompt | Download | Right action | Fully right | Links right | Links it shouldn't have made | Seconds a turn |
-|---|---|---|---|---|---|---|
-| Qwen 3.5, 0.8B | about 0.4 GB | 17 / 20 | 11 / 20 | 2 / 4 | 1 | 4.1 |
-| Qwen 3.5, 2B | about 1.0 GB | 18 / 20 | 15 / 20 | 3 / 4 | 0 | 5.1 |
+Set up gives both browser models' figures from this table, in the same words.
 
-The larger model is the more accurate, mostly in getting the whole turn
-right, not only the action. Set up gives both models' figures from this one
-table, in the same words, so the choice is download size and speed against
-accuracy.
+On the tuning sets (0.8B unless named; right action / fully right / links right):
 
-What the prompt changes did, on the same set:
-
-| Held-out set, right action (fully right) | Qwen 3.5, 0.8B | Qwen 3.5, 2B |
+| | bakery | offsite |
 |---|---|---|
-| Chat loop as first written | 9 (7) | 15 (13) |
-| "The person says: " before the message | 10 (8) | not run |
-| That, and the reason asked for before the kind (what the app uses) | 17 (11) | 18 (15) |
-| Two smaller decisions in place of one | 10 (7) | not run |
-| Two decisions, with the reason | 11 (8) | not run |
+| 0.8B, the prompt before this tuning | 17 / 11 / 0 of 4 | 15 / 9 / 0 of 4 |
+| 0.8B, the frozen prompt | 19 / 17 / 3 of 4 | 19 / 16 / 3 of 4 |
+| 2B, the frozen prompt | 19 / 18 / 4 of 4 | not completed (storage ran out) |
+| gpt-5.4-mini, the frozen prompt | 20 / 20 / 4 of 4 | 20 / 20 / 4 of 4 |
 
-- As first written, the small model called nearly every message a question
-  to look up. Asking it to say what the message does before naming its kind
-  is what fixed that; on the unseen set the same change took it from 7 to 15.
-- "Fully right" understates it: three of the small model's nine misses are the test's
-  stand-in search (word overlap) finding nothing to answer from. The app's
-  search is by meaning.
-- Its real weak spots: linking a new fact to the item it answers or replaces
-  (2 of 4, and one link it shouldn't have made), and "we still don't know…"
-  taken as a lookup. Hence Undo, and the note under the chat.
-- The prompt changes matter far more to the small model (9 to 17) than to
-  the larger one (15 to 18): the larger one mostly got it right already.
-- These are 20 messages. A difference of one or two between rows is within
-  what another 20 messages could reverse; the gap in "fully right" between
-  the two models (11 and 15) is the clearest difference here.
-- In the app, in Claude's pane: the 0.4 GB model downloaded in under a
-  minute; a question was answered from the context in 6.3 s and a fact
-  recorded in 5.6 s.
+What real search showed, and what the prompt changes were:
+
+- Search always returns six results. The right one comes first by a wide
+  reranker margin: unrelated items score about -11.3 to -11.6, related ones
+  -9.5 up to +10. Shown all six, the small model answered "the notebook
+  doesn't have that" or linked to the wrong one. So the chat shows it at most
+  three, none scored under -10, and the link step sees only the closest item.
+- That cut-off is also the one miss all three models share on `allotment`:
+  "When does the tap get switched back on?" found "The water is turned on…"
+  first, but scored -10.7 to -11.2, so nothing was shown and the turn said
+  the notebook had nothing. Paraphrase that far from the claim's wording
+  falls under the line. It was not tuned away, the set being held out.
+- 0.8B still sometimes says "the notebook doesn't have that" with the right
+  single item in front of it (plot fees, on `allotment`), and took "What are
+  you for?" as a lookup. 2B recorded "one for the list of unknowns: …" as a
+  fact.
+- The prompt now has 16 worked examples (it had 8), with the commonest kinds
+  last: 0.8B leans on the last examples it reads. Labels say what to do ("look
+  it up in the notebook") rather than describe the message. A structured
+  answer (`{answered, reply}`) made lookups worse and was dropped.
+- These are 20 messages a set. A difference of one or two is within what
+  another 20 could reverse.
+
+**What got worse: a turn is slower.** 0.8B went from about 3.5 s to 5.1 s a
+turn, 2B from about 5.2 s to 7.7 s. WebLLM's own figures (`chattest.html#probe=1`,
+saved as `chat-test/results/probe.*.json`) put it in reading the prompt: the
+first step's prompt is 1,260 tokens with 16 examples (840 with 8), read at about
+370 tokens a second on this Mac, so 3.4 s before a word of the reply; writing
+its 30 or so tokens adds about 1.3 s. Search is under 0.1 s a turn. The JSON
+grammar costs about 1.3 s once per load, then almost nothing. Fewer examples
+would win back about a second at the risk of the accuracy above; not tried.
+
+How the test was checked:
+
+- Hiding the browser pane did not slow the model: the same probe, hidden and
+  shown, gave the first step 4.8 s and 5.0 s and the same reading and writing
+  rates. A hidden pane still reports the page as visible, so the test also
+  records how long the page itself was hidden (`hidden_ms`).
+- The word-matching that scores the text (`has`) failed no answer that was
+  right: across every saved run, the one answer failed on wording alone was
+  wrong.
+- A leftover test server on port 4174 was serving the app's build folder,
+  not the test's, so runs through it used whichever test page the app had
+  last built. The server is started with `VINE_WEB_DIST=dist-test` now.
+- In the app, in Claude's pane, before this tuning: the 0.4 GB model
+  downloaded in under a minute; a question was answered from the context in
+  6.3 s and a fact recorded in 5.6 s.
 
 **Reranker** (`platform/rerank.ts`: `ms-marco-TinyBERT-L-2-v2` under
 transformers.js, about 5 MB, reading search's first twenty results). On by

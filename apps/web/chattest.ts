@@ -20,7 +20,7 @@
 // with their scores, each raw reply, and what the turn would have done. It is
 // posted to the test server (POST /test/save) when a set finishes.
 import { SETS, type Case } from "./chat-test/sets.js";
-import { APP_OPTIONS, asItems, SEARCH_LIMIT, turn, type Notebook, type Turn } from "./models/chat.js";
+import { APP_OPTIONS, asItems, kindAsk, linkAsk, SEARCH_LIMIT, turn, type Notebook, type Turn } from "./models/chat.js";
 import { makeProvider, messages, type Ask, type ChatProvider } from "./models/provider.js";
 import { connect, type Row } from "./app/vine.js";
 
@@ -50,7 +50,60 @@ function hosted(model: string): ChatProvider {
   };
 }
 
+/** How long the page spent hidden. A hidden tab's page runs as a background page, so its timings may not be a visible tab's. */
+let hiddenSince = document.visibilityState === "hidden" ? performance.now() : -1;
+let hiddenMs = 0;
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") hiddenSince = performance.now();
+  else if (hiddenSince >= 0) (hiddenMs += performance.now() - hiddenSince), (hiddenSince = -1);
+});
+const hiddenSoFar = () => Math.round(hiddenMs + (hiddenSince >= 0 ? performance.now() - hiddenSince : 0));
+
+/**
+ * #probe=1: where a model step's time goes, from WebLLM's own figures (reading the prompt, writing the reply,
+ * setting up the JSON grammar), for the asks the chat makes. Calls the engine directly with provider.ts's options.
+ */
+async function probe() {
+  const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+  summary.loading = "the chat model";
+  show();
+  const engine = await CreateMLCEngine(modelId);
+  delete summary.loading;
+  const calls: Row[] = [];
+  summary.calls = calls;
+  const call = async (label: string, a: Ask) => {
+    const t0 = performance.now();
+    const r = await engine.chat.completions.create({
+      messages: messages(a) as any,
+      temperature: 0,
+      max_tokens: a.maxTokens ?? 120,
+      ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } as any } : {}),
+      extra_body: { enable_thinking: false },
+    } as any);
+    const u = r.usage as Row;
+    calls.push({ label, ms: Math.round(performance.now() - t0), prompt: u.prompt_tokens, out: u.completion_tokens, first_token_s: +u.extra.time_to_first_token_s.toFixed(3), prefill_tps: Math.round(u.extra.prefill_tokens_per_s), decode_tps: Math.round(u.extra.decode_tokens_per_s), grammar_s: +(u.extra.grammar_init_s ?? 0).toFixed(3), hidden: document.visibilityState === "hidden" });
+    show();
+  };
+  const says = ["Who brings our flour?", "Jonas has the spare shop keys now.", "We haven't figured out whether we need a licence for the pavement tables.", "Thanks a lot!"];
+  const target = { id: "x", kind: "claim" as const, text: "The sourdough loaf sells for 6.50." };
+  for (const s of says) await call("kind", kindAsk(s, APP_OPTIONS));
+  for (const s of says) await call("kind, no examples", { ...kindAsk(s, APP_OPTIONS), examples: [] });
+  for (const s of says) await call("kind, first 8 examples", { ...kindAsk(s, APP_OPTIONS), examples: kindAsk(s, APP_OPTIONS).examples!.slice(8) });
+  for (const s of says) await call("kind, no schema", { ...kindAsk(s, APP_OPTIONS), schema: undefined });
+  for (const s of says.slice(0, 3)) {
+    await call("link, after kind", linkAsk("The sourdough price is going up to 7.00.", target));
+    await call("kind, after link", kindAsk(s, APP_OPTIONS));
+  }
+  for (const s of says.slice(0, 3)) await call("link, after link", linkAsk(s, target));
+  summary.hidden_ms = hiddenSoFar();
+  summary.finished = new Date().toISOString();
+  show();
+  await fetch(`./test/save?name=${encodeURIComponent(`probe.${modelId.replace(/[^a-z0-9.-]/gi, "_")}.${tag}`)}`, { method: "POST", body: JSON.stringify(summary, null, 1) });
+  document.title = "chat test done";
+}
+
 async function main() {
+  if (hash.get("probe")) return probe();
   const vine = connect(profile);
   const boot = await vine.ask<Row>("boot", { profile, embedder: "model", rerank: true, defer: true });
   summary.loading = "the sentence model and the reranker";
@@ -136,7 +189,7 @@ async function main() {
       summary.runs[key] = score(result, set.cases);
       show();
     }
-    Object.assign(result, score(result, set.cases), { finished: new Date().toISOString() });
+    Object.assign(result, score(result, set.cases), { finished: new Date().toISOString(), hidden_ms: hiddenSoFar() });
     summary.runs[key] = { ...score(result, set.cases), misses: rows.filter((r) => !r.ok).map((r) => `${r.n}. ${r.say.slice(0, 50)} -> ${r.did.tool ?? r.did.error}${r.tool ? (r.content ? " (link)" : " (text)") : ""}`) };
     show();
     const saved = await fetch(`./test/save?name=${encodeURIComponent(`${modelId.replace(/[^a-z0-9.-]/gi, "_")}.${key}`)}`, { method: "POST", body: JSON.stringify(result, null, 1) }).catch(() => undefined);
