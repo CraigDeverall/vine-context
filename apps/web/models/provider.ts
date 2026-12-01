@@ -59,7 +59,7 @@ export const LOCAL_MODELS = [
   },
 ] as const;
 
-const messages = (a: Ask) => [
+export const messages = (a: Ask) => [
   { role: "system", content: a.system },
   ...(a.examples ?? []).flatMap(([u, r]) => [
     { role: "user", content: u },

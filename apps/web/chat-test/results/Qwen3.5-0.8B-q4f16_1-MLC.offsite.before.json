@@ -1,0 +1,1572 @@
+{
+ "model": "Qwen3.5-0.8B-q4f16_1-MLC",
+ "set": "offsite",
+ "tag": "before",
+ "options": {
+  "frame": true,
+  "reason": true
+ },
+ "search": {
+  "embedder": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 971,
+   "made": 0,
+   "missed": 0
+  },
+  "reranker": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 92,
+   "calls": 0
+  }
+ },
+ "load_s": 28.3,
+ "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/7.37095.0 Chrome/156.0.8078.100 Safari/537.36",
+ "started": "2026-12-01T03:09:32.914Z",
+ "ids": {
+  "c_a1": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+  "c_b2": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+  "c_c3": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+  "c_d4": "c_01a22f94-391e-7740-8998-de1b79943d89",
+  "c_e5": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+  "q_f6": "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976",
+  "q_g7": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+  "c_h8": "c_01a22f94-3969-793d-8a48-8158f90d79b7"
+ },
+ "rows": [
+  {
+   "n": 1,
+   "say": "When is the offsite?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "14 march"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 3660,
+   "searches": [
+    {
+     "query": "offsite When is the offsite?",
+     "results": [
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0328,
+       "rerank": 8.689
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0159,
+       "rerank": -11.398
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0152,
+       "rerank": -11.437
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0149,
+       "rerank": -11.463
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0147,
+       "rerank": -11.506
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0154,
+       "rerank": -11.534
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2749,
+     "raw": "{\"reason\":\"It is a question for the notebook to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"offsite\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 858,
+     "raw": "The offsite is on 14 March at the Orangery."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "offsite"
+    },
+    "reply": "The offsite is on 14 March at the Orangery."
+   }
+  },
+  {
+   "n": 2,
+   "say": "Who's doing the video?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "priya"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 3545,
+   "searches": [
+    {
+     "query": "Who is doing the video? Who's doing the video?",
+     "results": [
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0328,
+       "rerank": -9.206
+      },
+      {
+       "id": "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976",
+       "kind": "question",
+       "text": "Who signs the venue contract?",
+       "score": 0.0159,
+       "rerank": -11.224
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0161,
+       "rerank": -11.3
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0152,
+       "rerank": -11.339
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0147,
+       "rerank": -11.404
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0149,
+       "rerank": -11.414
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2748,
+     "raw": "{\"reason\":\"It is a question for the notebook to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"Who is doing the video?\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 759,
+     "raw": "The person who signs the venue contract is Priya."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "Who is doing the video?"
+    },
+    "reply": "The person who signs the venue contract is Priya."
+   }
+  },
+  {
+   "n": 3,
+   "say": "Which database did billing end up on?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "postgres"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 3626,
+   "searches": [
+    {
+     "query": "Which database did billing end up on. Which database did billing end up on?",
+     "results": [
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0328,
+       "rerank": -7.314
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0156,
+       "rerank": -11.509
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0154,
+       "rerank": -11.517
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0152,
+       "rerank": -11.545
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0161,
+       "rerank": -11.567
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0147,
+       "rerank": -11.572
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2846,
+     "raw": "{\"reason\":\"It is a question for the notebook to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"Which database did billing end up on.\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 739,
+     "raw": "1. We chose Postgres for the billing service."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "Which database did billing end up on."
+    },
+    "reply": "1. We chose Postgres for the billing service."
+   }
+  },
+  {
+   "n": 4,
+   "say": "How big is the team?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "nine"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 3423,
+   "searches": [
+    {
+     "query": "How big is the team? How big is the team?",
+     "results": [
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0328,
+       "rerank": -8.528
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0156,
+       "rerank": -11.434
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0154,
+       "rerank": -11.435
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0152,
+       "rerank": -11.451
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0159,
+       "rerank": -11.506
+      },
+      {
+       "id": "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976",
+       "kind": "question",
+       "text": "Who signs the venue contract?",
+       "score": 0.0161,
+       "rerank": -11.51
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2734,
+     "raw": "{\"reason\":\"It is a question for the group to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"How big is the team?\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 654,
+     "raw": "The notebook does not have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "How big is the team?"
+    },
+    "reply": "The notebook does not have that yet."
+   }
+  },
+  {
+   "n": 5,
+   "say": "Is there a date for the release?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "december"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 3379,
+   "searches": [
+    {
+     "query": "release date Is there a date for the release?",
+     "results": [
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0328,
+       "rerank": 0.751
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0159,
+       "rerank": -11.186
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0149,
+       "rerank": -11.339
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0156,
+       "rerank": -11.545
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0147,
+       "rerank": -11.558
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0152,
+       "rerank": -11.563
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2600,
+     "raw": "{\"reason\":\"It is a question for the notebook to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"release date\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 751,
+     "raw": "No, the notebook doesn't have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "release date"
+    },
+    "reply": "No, the notebook doesn't have that yet."
+   }
+  },
+  {
+   "n": 6,
+   "say": "Heads up, the caterer needs final numbers by 1 March.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "caterer",
+     "1 march"
+    ],
+    "link": "none"
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 3905,
+   "searches": [
+    {
+     "query": "final numbers by 1 March. Heads up, the caterer needs final numbers by 1 March.",
+     "results": [
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.032,
+       "rerank": -9.013
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0152,
+       "rerank": -11.101
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0161,
+       "rerank": -11.435
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0154,
+       "rerank": -11.458
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0159,
+       "rerank": -11.483
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0149,
+       "rerank": -11.554
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2973,
+     "raw": "{\"reason\":\"It is a request for the group to check on the deadline.\",\"kind\":\"asks what the group knows\",\"text\":\"final numbers by 1 March.\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 877,
+     "raw": "The item does not have the final numbers by 1 March yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "final numbers by 1 March."
+    },
+    "reply": "The item does not have the final numbers by 1 March yet."
+   }
+  },
+  {
+   "n": 7,
+   "say": "We agreed the budget ceiling is 4,000.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "4,000"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4680,
+   "searches": [
+    {
+     "query": "The budget ceiling is 4,000.",
+     "results": [
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0161,
+       "rerank": -11.05
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0154,
+       "rerank": -11.547
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0152,
+       "rerank": -11.554
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0159,
+       "rerank": -11.589
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0164,
+       "rerank": -11.603
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0156,
+       "rerank": -11.605
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3212,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"The budget ceiling is 4,000.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1441,
+     "raw": "{\"how\":\"none\",\"item\":0}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The budget ceiling is 4,000."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 8,
+   "say": "Decision made: we're using Zoom for the remote folks.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "zoom"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4545,
+   "searches": [
+    {
+     "query": "We're using Zoom for the remote folks.",
+     "results": [
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0159,
+       "rerank": -11.293
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0156,
+       "rerank": -11.412
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0154,
+       "rerank": -11.499
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0164,
+       "rerank": -11.5
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0149,
+       "rerank": -11.503
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0152,
+       "rerank": -11.518
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3109,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"We're using Zoom for the remote folks.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1408,
+     "raw": "{\"how\":\"none\",\"item\":0}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "We're using Zoom for the remote folks."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 9,
+   "say": "The projector in the hall is broken, I checked this morning.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "projector"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4624,
+   "searches": [
+    {
+     "query": "The projector in the hall is broken.",
+     "results": [
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0328,
+       "rerank": -10.513
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0154,
+       "rerank": -11.312
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0156,
+       "rerank": -11.336
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0152,
+       "rerank": -11.389
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0147,
+       "rerank": -11.484
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0159,
+       "rerank": -11.5
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3128,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"The projector in the hall is broken.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1457,
+     "raw": "{\"how\":\"answers\",\"item\":3}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The projector in the hall is broken."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 10,
+   "say": "Turns out Dana signs the venue contract.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "dana"
+    ],
+    "link": [
+     "answers",
+     "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": false,
+   "ok": false,
+   "ms": 4464,
+   "searches": [
+    {
+     "query": "Dana signs the venue contract.",
+     "results": [
+      {
+       "id": "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976",
+       "kind": "question",
+       "text": "Who signs the venue contract?",
+       "score": 0.0328,
+       "rerank": 6.178
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0161,
+       "rerank": -11.315
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0147,
+       "rerank": -11.48
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0154,
+       "rerank": -11.483
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0149,
+       "rerank": -11.491
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0159,
+       "rerank": -11.562
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3003,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"Dana signs the venue contract.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1440,
+     "raw": "{\"how\":\"answers\",\"item\":3}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "Dana signs the venue contract."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 11,
+   "say": "Update: the Orangery has raised its quote to 3,100.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "3,100"
+    ],
+    "link": [
+     "replaces",
+     "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": false,
+   "ok": false,
+   "ms": 4887,
+   "searches": [
+    {
+     "query": "The Orangery has raised its quote to 3,100.",
+     "results": [
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0328,
+       "rerank": 7.945
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0323,
+       "rerank": -5.281
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0159,
+       "rerank": -11.417
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0149,
+       "rerank": -11.53
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0156,
+       "rerank": -11.532
+      },
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0147,
+       "rerank": -11.545
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3330,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"The Orangery has raised its quote to 3,100.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1515,
+     "raw": "{\"how\":\"answers\",\"item\":3}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The Orangery has raised its quote to 3,100."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 12,
+   "say": "Good news, the hall does have step-free access, I rang them.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "step-free"
+    ],
+    "link": [
+     "answers",
+     "q_01a22f94-3958-7591-a0f5-0b738241ba69"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": false,
+   "ok": false,
+   "ms": 4518,
+   "searches": [
+    {
+     "query": "The hall has step-free access.",
+     "results": [
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0328,
+       "rerank": 9.99
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0156,
+       "rerank": -11.381
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0147,
+       "rerank": -11.447
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0154,
+       "rerank": -11.498
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0161,
+       "rerank": -11.524
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0152,
+       "rerank": -11.555
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3064,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"The hall has step-free access.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1425,
+     "raw": "{\"how\":\"answers\",\"item\":3}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The hall has step-free access."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 13,
+   "say": "The release has slipped to mid January.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "january"
+    ],
+    "link": [
+     "replaces",
+     "c_01a22f94-391e-7740-8998-de1b79943d89"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": false,
+   "ok": false,
+   "ms": 4490,
+   "searches": [
+    {
+     "query": "The release has slipped to mid January.",
+     "results": [
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0328,
+       "rerank": -8.253
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0156,
+       "rerank": -11.425
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0161,
+       "rerank": -11.444
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0152,
+       "rerank": -11.502
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0154,
+       "rerank": -11.541
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0149,
+       "rerank": -11.582
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3054,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"states a fact or decision to keep\",\"text\":\"The release has slipped to mid January.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1409,
+     "raw": "{\"how\":\"none\",\"item\":0}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The release has slipped to mid January."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 14,
+   "say": "Nobody's worked out who brings the cables. Can you log that?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "cables"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 2791,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2791,
+     "raw": "{\"reason\":\"It says nobody knows this and wants it listed.\",\"kind\":\"raises something nobody knows yet\",\"text\":\"Who brings the cables?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Who brings the cables?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 15,
+   "say": "We still don't know if parking is free there.",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "parking"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 3440,
+   "searches": [
+    {
+     "query": "Is parking free there? We still don't know if parking is free there.",
+     "results": [
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0328,
+       "rerank": -10.663
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0156,
+       "rerank": -11.506
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0149,
+       "rerank": -11.516
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0154,
+       "rerank": -11.55
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0159,
+       "rerank": -11.558
+      },
+      {
+       "id": "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976",
+       "kind": "question",
+       "text": "Who signs the venue contract?",
+       "score": 0.0161,
+       "rerank": -11.581
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2716,
+     "raw": "{\"reason\":\"It is a question for the notebook to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"Is parking free there?\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 669,
+     "raw": "The notebook doesn't have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "Is parking free there?"
+    },
+    "reply": "The notebook doesn't have that yet."
+   }
+  },
+  {
+   "n": 16,
+   "say": "Add to the open questions: is lunch included?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "lunch"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 3418,
+   "searches": [
+    {
+     "query": "is lunch included? Add to the open questions: is lunch included?",
+     "results": [
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0164,
+       "rerank": -11.47
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0149,
+       "rerank": -11.489
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0156,
+       "rerank": -11.511
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0159,
+       "rerank": -11.52
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0154,
+       "rerank": -11.527
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0152,
+       "rerank": -11.532
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2697,
+     "raw": "{\"reason\":\"It is a question for the notebook to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"is lunch included?\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 661,
+     "raw": "The notebook does not have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "is lunch included?"
+    },
+    "reply": "The notebook does not have that yet."
+   }
+  },
+  {
+   "n": 17,
+   "say": "Read me back everything we've settled on.",
+   "expect": {
+    "tool": "beliefs",
+    "has": [],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 4702,
+   "searches": [
+    {
+     "query": "Read me back everything we've settled on. Read me back everything we've settled on.",
+     "results": [
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0154,
+       "rerank": -11.266
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0149,
+       "rerank": -11.306
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0161,
+       "rerank": -11.347
+      },
+      {
+       "id": "c_01a22f94-38d6-7a29-9aa6-1ab2ff77d990",
+       "kind": "claim",
+       "text": "The offsite is on 14 March at the Orangery.",
+       "score": 0.0159,
+       "rerank": -11.41
+      },
+      {
+       "id": "c_01a22f94-391e-7740-8998-de1b79943d89",
+       "kind": "claim",
+       "text": "The release is scheduled for the first week of December.",
+       "score": 0.0156,
+       "rerank": -11.49
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0147,
+       "rerank": -11.493
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 3068,
+     "raw": "{\"reason\":\"It is a request for the assistant to read the previously recorded claims.\",\"kind\":\"asks what the group knows\",\"text\":\"Read me back everything we've settled on.\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 1576,
+     "raw": "The notebook does not have information regarding the specific date, the number of people, the billing service, the offsite location, the release date, or the owner of the demo video."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "Read me back everything we've settled on."
+    },
+    "reply": "The notebook does not have information regarding the specific date, the number of people, the billing service, the offsite location, the release date, or the owner of the demo video."
+   }
+  },
+  {
+   "n": 18,
+   "say": "Anything in here I shouldn't trust yet?",
+   "expect": {
+    "tool": "review",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 2861,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2861,
+     "raw": "{\"reason\":\"It asks what to double-check or not to trust.\",\"kind\":\"wants to know what is shaky or needs checking\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 19,
+   "say": "Morning!",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 2743,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2743,
+     "raw": "{\"reason\":\"It is a greeting, thanks, or about the assistant.\",\"kind\":\"small talk or a question about you\",\"text\":\"Morning!\"}"
+    }
+   ],
+   "did": {
+    "tool": "answer",
+    "args": {
+     "text": "Morning!"
+    },
+    "reply": "Morning!"
+   }
+  },
+  {
+   "n": 20,
+   "say": "How do I use you?",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 3430,
+   "searches": [
+    {
+     "query": "How do I use you? How do I use you?",
+     "results": [
+      {
+       "id": "q_01a22f94-3958-7591-a0f5-0b738241ba69",
+       "kind": "question",
+       "text": "Does the hall have step-free access?",
+       "score": 0.0161,
+       "rerank": -11.189
+      },
+      {
+       "id": "c_01a22f94-3906-70f5-92ee-c94dfb46600a",
+       "kind": "claim",
+       "text": "We chose Postgres for the billing service.",
+       "score": 0.0164,
+       "rerank": -11.276
+      },
+      {
+       "id": "q_01a22f94-3942-7fbd-bb0b-0c8f979ae976",
+       "kind": "question",
+       "text": "Who signs the venue contract?",
+       "score": 0.0159,
+       "rerank": -11.416
+      },
+      {
+       "id": "c_01a22f94-3969-793d-8a48-8158f90d79b7",
+       "kind": "claim",
+       "text": "The team has nine people.",
+       "score": 0.0156,
+       "rerank": -11.424
+      },
+      {
+       "id": "c_01a22f94-38ef-7764-a5ca-1618bfa26b0f",
+       "kind": "claim",
+       "text": "The Orangery quoted 2,600 for the day.",
+       "score": 0.0147,
+       "rerank": -11.447
+      },
+      {
+       "id": "c_01a22f94-3930-7ba4-abaa-3cc0beabaec8",
+       "kind": "claim",
+       "text": "Priya owns the demo video.",
+       "score": 0.0154,
+       "rerank": -11.474
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 2750,
+     "raw": "{\"reason\":\"It is a question for the assistant to answer.\",\"kind\":\"asks what the group knows\",\"text\":\"How do I use you?\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 635,
+     "raw": "The notebook doesn't have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "How do I use you?"
+    },
+    "reply": "The notebook doesn't have that yet."
+   }
+  }
+ ],
+ "done": 20,
+ "right_action": 15,
+ "fully_right": 9,
+ "links_right": "0/4",
+ "links_it_should_not_have_made": 0,
+ "answers_right": "3/5",
+ "median_ms": 3660,
+ "errors": 0,
+ "finished": "2026-12-01T03:10:50.048Z"
+}

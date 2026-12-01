@@ -3,9 +3,14 @@
 // ids to real ones.
 //
 //   1. What kind of message is this?   (one of six, plus its text)
-//   2. For a new fact: the page searches for related items and asks whether it
-//      answers, replaces or supports one of them.   (one item or none)
-//   3. For a question: the page searches, and the model answers from the results.
+//   2. For a new fact: the page searches, and asks whether the fact answers,
+//      replaces or supports the closest item found.
+//   3. For a question: the page searches, and the model answers from the results,
+//      or says they don't answer it.
+//
+// Search always returns something, and a small model given six items of which
+// one matters loses its way (see README.md). So the page hands it at most three,
+// and none that the reranker scored as having nothing to do with the query.
 //
 // The model never writes to the context. It says what it would do, and the
 // page makes the tool call, so a wrong guess is one undo away (vine holds a
@@ -16,10 +21,15 @@ export interface Item {
   id: string;
   kind: "claim" | "question";
   text: string;
+  /** The reranker's score against the query, when the reranker ran. */
+  rerank?: number;
 }
 export interface Notebook {
   search(query: string): Promise<Item[]>;
 }
+/** Rows from vine's search, as the chat's items. */
+export const asItems = (rows: Row[]): Item[] =>
+  rows.map((r) => ({ id: String(r.id), kind: r.kind === "question" ? "question" : "claim", text: String(r.text), ...(typeof r.rerank === "number" ? { rerank: r.rerank } : {}) }));
 export type Tool = "search" | "add_claim" | "ask_question" | "beliefs" | "review" | "answer";
 /** What a turn decided: the tool call to make, and what to say back. */
 export interface Turn {
@@ -28,40 +38,56 @@ export interface Turn {
   reply?: string;
   /** What was found, for a search. */
   found?: Item[];
+  /** For a search: nothing in the notebook answers it. The page offers to add it to the open questions. */
+  unanswered?: boolean;
   /** The model calls made, with their time. */
   steps: { step: string; ms: number; raw: string }[];
 }
 
 const KINDS = {
-  "asks what the group knows": "search",
-  "states a fact or decision to keep": "add_claim",
-  "raises something nobody knows yet": "ask_question",
-  "wants the whole list of beliefs": "beliefs",
-  "wants to know what is shaky or needs checking": "review",
-  "small talk or a question about you": "answer",
+  "look it up in the notebook": "search",
+  "keep it as a fact": "add_claim",
+  "add it to the open questions": "ask_question",
+  "list everything the group believes": "beliefs",
+  "show what is shaky or needs checking": "review",
+  "just reply": "answer",
 } as const;
 type Kind = keyof typeof KINDS;
 
 const KIND_PROMPT = `You are the assistant in a group's shared notebook. The group records what it knows as claims, and what it still needs to find out as open questions.
 
-Decide what kind of message the person sent, and write its text.
+Decide what to do with the person's message, and write its text.
 
-Kinds:
-- "asks what the group knows": they ask YOU about a topic. Text: a short search query.
-- "states a fact or decision to keep": they tell you something that is true or decided. Text: that fact as one full sentence that stands alone, without "note that" or "record this".
-- "raises something nobody knows yet": they say nobody knows, or ask for it to be put on the list. Text: the question.
-- "wants the whole list of beliefs": they ask to see everything the group believes. Text: empty.
-- "wants to know what is shaky or needs checking": they ask what to double-check or not to trust. Text: empty.
-- "small talk or a question about you": thanks, greetings, or asking what you can do. Text: a short friendly reply.`;
+What to do:
+- "look it up in the notebook": they ask YOU a question about a topic. Text: a short search query.
+- "keep it as a fact": they tell you something that is true or decided, as news or a note. Text: that fact as one full sentence that stands alone, without "note that" or "record this".
+- "add it to the open questions": they say something is not known or not settled yet, or they give a question to put on the list. They need not ask you to do anything. Text: the question.
+- "list everything the group believes": they ask to see or hear everything the group believes or has settled. Text: empty.
+- "show what is shaky or needs checking": they ask what to double-check or not to trust. Text: empty.
+- "just reply": a greeting, thanks, or something about you, the assistant: who you are, what you can do, how to use you. Text: a short friendly reply.
+
+Rules:
+- A statement that something is unknown ("we don't know…", "nobody has worked out…") is not a fact to keep and not something to look up. Add it to the open questions.
+- "Do we know X?" asks you to look X up. "We don't know X" says X is unknown.
+- When the message is about "you", just reply: the notebook holds nothing about the assistant.`;
 const KIND_EXAMPLES: [string, { kind: Kind; text: string }][] = [
-  ["Do we know when the lease ends?", { kind: "asks what the group knows", text: "lease end date" }],
-  ["Just so you know, the lease ends on 30 June.", { kind: "states a fact or decision to keep", text: "The lease ends on 30 June." }],
-  ["No idea who holds the spare key. Can we put that on the list?", { kind: "raises something nobody knows yet", text: "Who holds the spare key?" }],
-  ["Who is our landlord?", { kind: "asks what the group knows", text: "landlord" }],
-  ["List all our current beliefs.", { kind: "wants the whole list of beliefs", text: "" }],
-  ["Which of our claims look weak?", { kind: "wants to know what is shaky or needs checking", text: "" }],
-  ["It's settled, we renew for two years.", { kind: "states a fact or decision to keep", text: "We renew the lease for two years." }],
-  ["Cheers!", { kind: "small talk or a question about you", text: "You're welcome." }],
+  // A small model leans on the last examples it read, so the commonest kinds (a lookup, a fact) come last.
+  ["Do we know when the lease ends?", { kind: "look it up in the notebook", text: "lease end date" }],
+  ["We don't know when the lease ends.", { kind: "add it to the open questions", text: "When does the lease end?" }],
+  ["Just so you know, the lease ends on 30 June.", { kind: "keep it as a fact", text: "The lease ends on 30 June." }],
+  ["No idea who holds the spare key. Can we put that on the list?", { kind: "add it to the open questions", text: "Who holds the spare key?" }],
+  ["List all our current beliefs.", { kind: "list everything the group believes", text: "" }],
+  ["Which of our claims look weak?", { kind: "show what is shaky or needs checking", text: "" }],
+  ["Cheers!", { kind: "just reply", text: "You're welcome." }],
+  ["What can you do?", { kind: "just reply", text: "I can look up what the group knows, record a fact or a decision, and add an open question." }],
+  ["It's settled, we renew for two years.", { kind: "keep it as a fact", text: "We renew the lease for two years." }],
+  ["We still haven't worked out who locks up.", { kind: "add it to the open questions", text: "Who locks up?" }],
+  ["FYI, the plumber is coming on Thursday.", { kind: "keep it as a fact", text: "The plumber is coming on Thursday." }],
+  ["Open question: is the deposit refundable?", { kind: "add it to the open questions", text: "Is the deposit refundable?" }],
+  ["How much is the rent?", { kind: "look it up in the notebook", text: "rent amount" }],
+  ["Maya has the meter key now.", { kind: "keep it as a fact", text: "Maya has the meter key." }],
+  ["Who is our landlord?", { kind: "look it up in the notebook", text: "landlord" }],
+  ["The boiler failed its inspection yesterday.", { kind: "keep it as a fact", text: "The boiler failed its inspection yesterday." }],
 ];
 
 // A first, coarser decision for small models: what the message does. See README.md for what it bought.
@@ -82,28 +108,34 @@ const STAGE_EXAMPLES: [string, Row][] = [
   ["The person says: The boiler failed its inspection yesterday.", { does: "tells" }],
 ];
 const STAGE_KINDS: Record<string, Kind[]> = {
-  tells: ["states a fact or decision to keep"],
-  asks: ["asks what the group knows"],
-  unknown: ["raises something nobody knows yet"],
-  other: ["wants the whole list of beliefs", "wants to know what is shaky or needs checking", "small talk or a question about you"],
+  tells: ["keep it as a fact"],
+  asks: ["look it up in the notebook"],
+  unknown: ["add it to the open questions"],
+  other: ["list everything the group believes", "show what is shaky or needs checking", "just reply"],
 };
 
-const LINK_PROMPT = `The person told the group a NEW FACT. Below are items already in the group's notebook. Decide whether the new fact relates to ONE of them:
+const LINK_PROMPT = `The person told the group a NEW FACT. Below is the ITEM in the group's notebook that search found closest to it. Decide how the new fact relates to that item:
 
 - "answers": the item is an open question and the new fact answers it.
-- "replaces": the item is an older claim about the same thing and the new fact is the up-to-date version of it.
+- "replaces": the item is an older claim about the same thing, and the new fact is the up-to-date version of it: a new date, price, person or plan.
 - "supports": the item is a claim and the new fact is evidence for it.
-- "none": the new fact is about something else. Most new facts are "none".
-
-Pick the item by its number, or 0 for none.`;
+- "none": the new fact is about something else.`;
 const LINK_EXAMPLES: [string, Row][] = [
-  ["New fact: The lease ends on 30 June.\nItems:\n1. (question) When does the lease end?\n2. (claim) The rent is 1,200 a month.", { how: "answers", item: 1 }],
-  ["New fact: The rent has gone up to 1,350 a month.\nItems:\n1. (question) When does the lease end?\n2. (claim) The rent is 1,200 a month.", { how: "replaces", item: 2 }],
-  ["New fact: The kitchen tap is dripping.\nItems:\n1. (claim) The rent is 1,200 a month.\n2. (question) Who holds the spare key?", { how: "none", item: 0 }],
-  ["New fact: The landlord confirmed the boiler passed its inspection.\nItems:\n1. (claim) The flat is safe to live in.", { how: "supports", item: 1 }],
+  ["New fact: The lease ends on 30 June.\nItem: (question) When does the lease end?", { how: "answers" }],
+  ["New fact: The rent has gone up to 1,350 a month.\nItem: (claim) The rent is 1,200 a month.", { how: "replaces" }],
+  ["New fact: The kitchen tap is dripping.\nItem: (claim) The rent is 1,200 a month.", { how: "none" }],
+  ["New fact: The landlord confirmed the boiler passed its inspection.\nItem: (claim) The flat is safe to live in.", { how: "supports" }],
+  ["New fact: The move-in date has slipped to 12 July.\nItem: (claim) The move-in date is 5 July.", { how: "replaces" }],
+  ["New fact: The electrician comes on Tuesday.\nItem: (question) Who holds the spare key?", { how: "none" }],
+  ["New fact: Ana holds the spare key.\nItem: (question) Who holds the spare key?", { how: "answers" }],
 ];
 
 const ANSWER_PROMPT = `Answer the person's question in one or two short sentences, using ONLY the notebook items given. If the items don't answer it, say the notebook doesn't have that yet. Don't add anything that isn't in the items.`;
+
+/** The reranker's score for a text that has nothing to do with the query sits near -11; one that bears on it, above this. */
+const UNRELATED = -10;
+/** What the model is shown of a search: the first few results, without those the reranker scored as unrelated. */
+const worthReading = (items: Item[], most: number) => items.filter((i) => i.rerank === undefined || i.rerank > UNRELATED).slice(0, most);
 
 /** How the first step is put to the model. The defaults are what scored best on prompts the loop was not tuned on. */
 export interface TurnOptions {
@@ -115,19 +147,27 @@ export interface TurnOptions {
   reason?: boolean;
 }
 
+/**
+ * What the app uses, and what the chat test scores: the message framed as "The person says: …",
+ * and the reason asked for before the kind. See apps/web/README.md.
+ */
+export const APP_OPTIONS: TurnOptions = { frame: true, reason: true };
+/** How many results the app asks search for on a turn. */
+export const SEARCH_LIMIT = 6;
+
 const REASONS: Record<Kind, string> = {
-  "asks what the group knows": "It is a question for the notebook to answer.",
-  "states a fact or decision to keep": "It is a statement: it tells us something that is true or decided.",
-  "raises something nobody knows yet": "It says nobody knows this and wants it listed.",
-  "wants the whole list of beliefs": "It asks to see everything.",
-  "wants to know what is shaky or needs checking": "It asks what is doubtful.",
-  "small talk or a question about you": "It is a greeting, thanks, or about the assistant.",
+  "look it up in the notebook": "It asks about a topic the notebook might cover.",
+  "keep it as a fact": "It is a statement: it tells us something that is true or decided.",
+  "add it to the open questions": "It says something is not known yet.",
+  "list everything the group believes": "It asks to see everything.",
+  "show what is shaky or needs checking": "It asks what is doubtful.",
+  "just reply": "It is about the assistant, or it is a greeting or thanks.",
 };
 
 async function ask(model: ChatProvider, steps: Turn["steps"], step: string, a: Parameters<ChatProvider["complete"]>[0]): Promise<string> {
   const t0 = performance.now();
   const raw = await model.complete(a);
-  steps.push({ step, ms: Math.round(performance.now() - t0), raw: raw.slice(0, 300) });
+  steps.push({ step, ms: Math.round(performance.now() - t0), raw });
   return raw;
 }
 
@@ -148,7 +188,7 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
     additionalProperties: false,
   };
   const examples = KIND_EXAMPLES.filter(([, a]) => kinds.includes(a.kind)).map(([u, a]) => [framed(u), o.reason ? { reason: REASONS[a.kind], ...a } : a] as [string, Row]);
-  const system = KIND_PROMPT + (o.reason ? "\n\nFirst give the reason in a few words: what the message does." : "");
+  const system = KIND_PROMPT + (o.reason ? "\n\nFirst give the reason in a few words: what the message does. Then what to do." : "");
   const k = JSON.parse(await ask(model, steps, "kind", { system, examples, user: framed(say), schema: kindSchema, maxTokens: o.reason ? 160 : 120 })) as { kind: Kind; text: string };
   const tool = KINDS[k.kind] ?? "answer";
 
@@ -157,22 +197,25 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
   if (tool === "ask_question") return { tool, args: { text: k.text }, steps };
 
   if (tool === "search") {
-    const found = await notebook.search(`${k.text} ${say}`);
-    const items = found.map((f, i) => `${i + 1}. (${f.kind}) ${f.text}`).join("\n") || "(nothing found)";
+    const found = worthReading(await notebook.search(`${k.text} ${say}`), 3);
+    // Nothing that bears on it: there is nothing for the model to read.
+    if (!found.length) return { tool, args: { query: k.text }, reply: "", found, unanswered: true, steps };
+    const items = found.map((f, i) => `${i + 1}. (${f.kind}) ${f.text}`).join("\n");
     const reply = await ask(model, steps, "answer", { system: ANSWER_PROMPT, user: `Notebook items:\n${items}\n\nQuestion: ${say}`, maxTokens: 100 });
     return { tool, args: { query: k.text }, reply: reply.trim(), found, steps };
   }
 
-  // A new fact: is it the answer to, the newer version of, or evidence for, something already there?
-  const related = (await notebook.search(k.text)).slice(0, 4);
+  // A new fact: is it the answer to, the newer version of, or evidence for, the closest thing already there?
+  // One item, not a list: choosing among several is where a small model went wrong.
+  const related = worthReading(await notebook.search(k.text), 1);
   const args: Row = { text: k.text };
-  if (related.length) {
-    const linkSchema = { type: "object", properties: { how: { enum: ["none", "answers", "replaces", "supports"] }, item: { enum: related.map((_, i) => i + 1).concat(0) } }, required: ["how", "item"], additionalProperties: false };
-    const user = `New fact: ${k.text}\nItems:\n${related.map((f, i) => `${i + 1}. (${f.kind}) ${f.text}`).join("\n")}`;
-    const l = JSON.parse(await ask(model, steps, "link", { system: LINK_PROMPT, examples: LINK_EXAMPLES, user, schema: linkSchema, maxTokens: 40 })) as { how: string; item: number };
-    const target = related[l.item - 1];
+  const target = related[0];
+  if (target) {
+    const linkSchema = { type: "object", properties: { how: { enum: ["none", "answers", "replaces", "supports"] } }, required: ["how"], additionalProperties: false };
+    const user = `New fact: ${k.text}\nItem: (${target.kind}) ${target.text}`;
+    const l = JSON.parse(await ask(model, steps, "link", { system: LINK_PROMPT, examples: LINK_EXAMPLES, user, schema: linkSchema, maxTokens: 20 })) as { how: string };
     // The page holds the line the model can't cross: only a question can be answered, only a claim replaced or supported.
-    if (target && l.how !== "none" && (l.how === "answers") === (target.kind === "question")) args[l.how] = [target.id];
+    if (l.how !== "none" && (l.how === "answers") === (target.kind === "question")) args[l.how] = [target.id];
   }
   return { tool, args, found: related, steps };
 }

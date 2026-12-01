@@ -1,0 +1,1261 @@
+{
+ "model": "Qwen3.5-0.8B-q4f16_1-MLC",
+ "set": "bakery",
+ "tag": "tune2",
+ "options": {
+  "frame": true,
+  "reason": true
+ },
+ "search": {
+  "embedder": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 2287,
+   "made": 0,
+   "missed": 0
+  },
+  "reranker": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 448,
+   "calls": 0
+  }
+ },
+ "load_s": 3.8,
+ "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/7.37095.0 Chrome/156.0.8078.100 Safari/537.36",
+ "started": "2026-12-01T03:18:27.303Z",
+ "ids": {
+  "c_m1": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+  "c_n2": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+  "c_p3": "c_01a22f93-0060-7772-83ed-2387feac997f",
+  "c_q4": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+  "c_r5": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+  "q_s6": "q_01a22f93-00a2-7a6b-bdfb-03bc157e1441",
+  "q_t7": "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf",
+  "c_u8": "c_01a22f93-00ce-77f2-8c96-20dc34676eca"
+ },
+ "rows": [
+  {
+   "n": 1,
+   "say": "What time do we open during the week?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "seven"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 6810,
+   "searches": [
+    {
+     "query": "when to open during the week What time do we open during the week?",
+     "results": [
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0161,
+       "rerank": -8.644
+      },
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0156,
+       "rerank": -11.42
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0154,
+       "rerank": -11.461
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0152,
+       "rerank": -11.47
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0149,
+       "rerank": -11.491
+      },
+      {
+       "id": "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf",
+       "kind": "question",
+       "text": "Can the van be parked behind the shop overnight?",
+       "score": 0.0159,
+       "rerank": -11.528
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 6038,
+     "raw": "{\"reason\":\"It asks a question the notebook might answer.\",\"kind\":\"a question to look up in the notebook\",\"text\":\"when to open during the week\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 661,
+     "raw": "The bakery opens at seven on weekdays."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "when to open during the week"
+    },
+    "reply": "The bakery opens at seven on weekdays.",
+    "shown": [
+     "The bakery opens at seven on weekdays."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 2,
+   "say": "Who brings our flour?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "hartley"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 4902,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4902,
+     "raw": "{\"reason\":\"It asks what is doubtful.\",\"kind\":\"a request for what is shaky or needs checking\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 3,
+   "say": "Remind me what a sourdough costs.",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "6.50"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 5008,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5008,
+     "raw": "{\"reason\":\"It asks what is doubtful.\",\"kind\":\"a request for what is shaky or needs checking\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 4,
+   "say": "Any word on when the oven turns up?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "9 february"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 6036,
+   "searches": [
+    {
+     "query": "when does the oven turn up? Any word on when the oven turns up?",
+     "results": [
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0328,
+       "rerank": -5.844
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0154,
+       "rerank": -11.333
+      },
+      {
+       "id": "q_01a22f93-00a2-7a6b-bdfb-03bc157e1441",
+       "kind": "question",
+       "text": "Who is covering the till over Easter?",
+       "score": 0.0161,
+       "rerank": -11.491
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0147,
+       "rerank": -11.496
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0159,
+       "rerank": -11.504
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0152,
+       "rerank": -11.517
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5415,
+     "raw": "{\"reason\":\"It asks a question the notebook might answer.\",\"kind\":\"a question to look up in the notebook\",\"text\":\"when does the oven turn up?\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 561,
+     "raw": "The notebook doesn't have that yet."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "when does the oven turn up?"
+    },
+    "reply": "The notebook doesn't have that yet.",
+    "shown": [
+     "The new oven arrives on 9 February."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 5,
+   "say": "Who runs the stall at the market?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "marta"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 5719,
+   "searches": [
+    {
+     "query": "who runs the stall Who runs the stall at the market?",
+     "results": [
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0328,
+       "rerank": 2.409
+      },
+      {
+       "id": "q_01a22f93-00a2-7a6b-bdfb-03bc157e1441",
+       "kind": "question",
+       "text": "Who is covering the till over Easter?",
+       "score": 0.0159,
+       "rerank": -11.46
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0161,
+       "rerank": -11.49
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0156,
+       "rerank": -11.51
+      },
+      {
+       "id": "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf",
+       "kind": "question",
+       "text": "Can the van be parked behind the shop overnight?",
+       "score": 0.0152,
+       "rerank": -11.542
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0149,
+       "rerank": -11.557
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5090,
+     "raw": "{\"reason\":\"It asks a question the notebook might answer.\",\"kind\":\"a question to look up in the notebook\",\"text\":\"who runs the stall\"}"
+    },
+    {
+     "step": "answer",
+     "ms": 565,
+     "raw": "Marta does the Saturday market stall."
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "who runs the stall"
+    },
+    "reply": "Marta does the Saturday market stall.",
+    "shown": [
+     "Marta does the Saturday market stall."
+    ],
+    "unanswered": false
+   }
+  },
+  {
+   "n": 6,
+   "say": "FYI the health inspector is coming on the 20th.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "inspector",
+     "20th"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 5841,
+   "searches": [
+    {
+     "query": "The health inspector is coming on the 20th.",
+     "results": [
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0159,
+       "rerank": -11.536
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0161,
+       "rerank": -11.574
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0154,
+       "rerank": -11.575
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0156,
+       "rerank": -11.576
+      },
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0149,
+       "rerank": -11.592
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0152,
+       "rerank": -11.593
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5790,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"The health inspector is coming on the 20th.\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The health inspector is coming on the 20th."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 7,
+   "say": "We've decided to stop selling the rye loaf.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "rye"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 7215,
+   "searches": [
+    {
+     "query": "We've decided to stop selling the rye loaf.",
+     "results": [
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0328,
+       "rerank": -8.887
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0149,
+       "rerank": -11.235
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0156,
+       "rerank": -11.397
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0161,
+       "rerank": -11.403
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0159,
+       "rerank": -11.427
+      },
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0147,
+       "rerank": -11.455
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5652,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"We've decided to stop selling the rye loaf.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1520,
+     "raw": "{\"how\":\"none\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "We've decided to stop selling the rye loaf."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 8,
+   "say": "The card reader is playing up again, it dropped three payments today.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "card reader"
+    ],
+    "link": "none"
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 5014,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5014,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"something nobody knows yet\",\"text\":\"What is the card reader doing?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "What is the card reader doing?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 9,
+   "say": "Jonas has the spare shop keys now.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "jonas"
+    ],
+    "link": "none"
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 6625,
+   "searches": [
+    {
+     "query": "Jonas has the spare shop keys now.",
+     "results": [
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0328,
+       "rerank": -8.909
+      },
+      {
+       "id": "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf",
+       "kind": "question",
+       "text": "Can the van be parked behind the shop overnight?",
+       "score": 0.032,
+       "rerank": -11.153
+      },
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0161,
+       "rerank": -11.385
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0154,
+       "rerank": -11.449
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0149,
+       "rerank": -11.478
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0156,
+       "rerank": -11.489
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5250,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"Jonas has the spare shop keys now.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1326,
+     "raw": "{\"how\":\"answers\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "Jonas has the spare shop keys now."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 10,
+   "say": "Sorted: Ines is covering the till over Easter.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "ines"
+    ],
+    "link": [
+     "answers",
+     "q_01a22f93-00a2-7a6b-bdfb-03bc157e1441"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": false,
+   "ok": false,
+   "ms": 6671,
+   "searches": [
+    {
+     "query": "Ines is covering the till over Easter.",
+     "results": [
+      {
+       "id": "q_01a22f93-00a2-7a6b-bdfb-03bc157e1441",
+       "kind": "question",
+       "text": "Who is covering the till over Easter?",
+       "score": 0.0328,
+       "rerank": 8.577
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0156,
+       "rerank": -11.349
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0161,
+       "rerank": -11.431
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0152,
+       "rerank": -11.503
+      },
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0159,
+       "rerank": -11.527
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0154,
+       "rerank": -11.528
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5269,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"Ines is covering the till over Easter.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1345,
+     "raw": "{\"how\":\"none\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "Ines is covering the till over Easter."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 11,
+   "say": "The sourdough price is going up to 7.00 from next week.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "7.00"
+    ],
+    "link": [
+     "replaces",
+     "c_01a22f93-0060-7772-83ed-2387feac997f"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 7099,
+   "searches": [
+    {
+     "query": "The sourdough price is going up to 7.00 from next week.",
+     "results": [
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0328,
+       "rerank": -5.327
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0161,
+       "rerank": -11.306
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0149,
+       "rerank": -11.531
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0156,
+       "rerank": -11.534
+      },
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0159,
+       "rerank": -11.54
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0154,
+       "rerank": -11.551
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5640,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"The sourdough price is going up to 7.00 from next week.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1408,
+     "raw": "{\"how\":\"replaces\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The sourdough price is going up to 7.00 from next week.",
+     "replaces": [
+      "c_01a22f93-0060-7772-83ed-2387feac997f"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 12,
+   "say": "I asked the landlord and yes, the van can be parked behind the shop overnight.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "van"
+    ],
+    "link": [
+     "answers",
+     "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 6759,
+   "searches": [
+    {
+     "query": "The van can be parked behind the shop overnight.",
+     "results": [
+      {
+       "id": "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf",
+       "kind": "question",
+       "text": "Can the van be parked behind the shop overnight?",
+       "score": 0.0328,
+       "rerank": 10.803
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0323,
+       "rerank": -9.856
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0156,
+       "rerank": -10.833
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0159,
+       "rerank": -11.375
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0147,
+       "rerank": -11.424
+      },
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0152,
+       "rerank": -11.461
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5391,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"The van can be parked behind the shop overnight.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1328,
+     "raw": "{\"how\":\"answers\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The van can be parked behind the shop overnight.",
+     "answers": [
+      "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 13,
+   "say": "Bad news, the new oven is delayed until 2 March.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "2 march"
+    ],
+    "link": [
+     "replaces",
+     "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9"
+    ]
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 6653,
+   "searches": [
+    {
+     "query": "The new oven is delayed until 2 March.",
+     "results": [
+      {
+       "id": "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9",
+       "kind": "claim",
+       "text": "The new oven arrives on 9 February.",
+       "score": 0.0328,
+       "rerank": -6.012
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0154,
+       "rerank": -11.243
+      },
+      {
+       "id": "c_01a22f93-0020-7109-bd36-6dec9a7058b6",
+       "kind": "claim",
+       "text": "The bakery opens at seven on weekdays.",
+       "score": 0.0159,
+       "rerank": -11.437
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0156,
+       "rerank": -11.456
+      },
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0152,
+       "rerank": -11.519
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0147,
+       "rerank": -11.523
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5286,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"a fact or decision to keep\",\"text\":\"The new oven is delayed until 2 March.\"}"
+    },
+    {
+     "step": "link",
+     "ms": 1331,
+     "raw": "{\"how\":\"replaces\"}"
+    }
+   ],
+   "did": {
+    "tool": "add_claim",
+    "args": {
+     "text": "The new oven is delayed until 2 March.",
+     "replaces": [
+      "c_01a22f93-0078-7d6f-9b53-a749e6ae4dc9"
+     ]
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 14,
+   "say": "No one seems to know who orders the paper bags. Put it on the list?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "paper bags"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4750,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4750,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"something nobody knows yet\",\"text\":\"Who orders the paper bags?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Who orders the paper bags?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 15,
+   "say": "We haven't figured out whether we need a licence for the pavement tables.",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "licence"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4757,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4757,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"something nobody knows yet\",\"text\":\"Do we need a licence for the pavement tables?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Do we need a licence for the pavement tables?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 16,
+   "say": "Open question for the group: do we close on bank holidays?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "bank holidays"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4708,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4708,
+     "raw": "{\"reason\":\"It says something is not known yet.\",\"kind\":\"something nobody knows yet\",\"text\":\"Do we close on bank holidays?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Do we close on bank holidays?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 17,
+   "say": "Show me the full list of what we hold to be true.",
+   "expect": {
+    "tool": "beliefs",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4530,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4530,
+     "raw": "{\"reason\":\"It asks to see everything.\",\"kind\":\"a request for the whole list of beliefs\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 18,
+   "say": "What in here is on shaky ground?",
+   "expect": {
+    "tool": "review",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 4465,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4465,
+     "raw": "{\"reason\":\"It asks what is doubtful.\",\"kind\":\"a request for what is shaky or needs checking\",\"text\":\"\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 19,
+   "say": "Thanks a lot!",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 5030,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 5030,
+     "raw": "{\"reason\":\"It is a greeting, thanks, or a question about the assistant.\",\"kind\":\"a greeting, thanks, or a question about the assistant\",\"text\":\"You're welcome.\"}"
+    }
+   ],
+   "did": {
+    "tool": "answer",
+    "args": {
+     "text": "You're welcome."
+    },
+    "reply": "You're welcome."
+   }
+  },
+  {
+   "n": 20,
+   "say": "What can you help me with?",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 8240,
+   "searches": [
+    {
+     "query": "What can you help me with? What can you help me with?",
+     "results": [
+      {
+       "id": "q_01a22f93-00a2-7a6b-bdfb-03bc157e1441",
+       "kind": "question",
+       "text": "Who is covering the till over Easter?",
+       "score": 0.0164,
+       "rerank": -11.486
+      },
+      {
+       "id": "c_01a22f93-00ce-77f2-8c96-20dc34676eca",
+       "kind": "claim",
+       "text": "The shop has four staff.",
+       "score": 0.0161,
+       "rerank": -11.494
+      },
+      {
+       "id": "c_01a22f93-0045-71f9-98c1-31b90f59a8b2",
+       "kind": "claim",
+       "text": "Flour is delivered every Tuesday by Hartley Mills.",
+       "score": 0.0156,
+       "rerank": -11.516
+      },
+      {
+       "id": "q_01a22f93-00bb-7e08-b952-3d75ea89ddcf",
+       "kind": "question",
+       "text": "Can the van be parked behind the shop overnight?",
+       "score": 0.0159,
+       "rerank": -11.518
+      },
+      {
+       "id": "c_01a22f93-008c-78e9-8210-243c15ebbc5f",
+       "kind": "claim",
+       "text": "Marta does the Saturday market stall.",
+       "score": 0.0154,
+       "rerank": -11.518
+      },
+      {
+       "id": "c_01a22f93-0060-7772-83ed-2387feac997f",
+       "kind": "claim",
+       "text": "The sourdough loaf sells for 6.50.",
+       "score": 0.0147,
+       "rerank": -11.554
+      }
+     ]
+    }
+   ],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 8184,
+     "raw": "{\"reason\":\"It asks what the assistant can do.\",\"kind\":\"a question to look up in the notebook\",\"text\":\"What can you help me with?\"}"
+    }
+   ],
+   "did": {
+    "tool": "search",
+    "args": {
+     "query": "What can you help me with?"
+    },
+    "reply": "",
+    "shown": [],
+    "unanswered": true
+   }
+  }
+ ],
+ "done": 20,
+ "right_action": 16,
+ "fully_right": 14,
+ "links_right": "3/4",
+ "links_it_should_not_have_made": 0,
+ "answers_right": "2/5",
+ "median_ms": 5841,
+ "errors": 0,
+ "finished": "2026-12-01T03:20:24.163Z"
+}

@@ -8,13 +8,14 @@ import { Button } from "@squonkstack/ui/button";
 import { EmptyState } from "@squonkstack/ui/empty-state";
 import { HStack } from "@squonkstack/ui/hstack";
 import { ChatIcon, SendIcon, UndoIcon } from "@squonkstack/ui/icon";
+import { Motion } from "@squonkstack/ui/motion";
 import { ProgressBar } from "@squonkstack/ui/progress-bar";
 import { ScrollBox } from "@squonkstack/ui/scroll-box";
 import { Text } from "@squonkstack/ui/text";
 import { Textarea } from "@squonkstack/ui/textarea";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useRef, useState } from "react";
-import { turn, type Item, type Notebook, type Tool, type TurnOptions } from "../models/chat.js";
+import { APP_OPTIONS, asItems, SEARCH_LIMIT, turn, type Notebook, type Tool } from "../models/chat.js";
 import type { ProviderConfig } from "../models/provider.js";
 import { providerFor } from "./provider-cache.js";
 import type { Row, Vine } from "./vine.js";
@@ -30,6 +31,8 @@ interface Message {
   /** A write that can still be taken back: the change's id, and when it leaves this browser. */
   undo?: { change: string; until: number };
   undone?: boolean;
+  /** A lookup that found no answer: what was asked, to add to the open questions if the person wants. */
+  offer?: string;
   failed?: boolean;
   seconds?: number;
 }
@@ -44,9 +47,6 @@ const DID: Record<Tool, string> = {
 };
 const LINKED: Record<string, string> = { answers: "It answers", replaces: "It replaces", supports: "It supports" };
 
-// What scored best for the small model on messages the loop was not tuned on: the message framed
-// as "The person says: …", and the reason asked for before the kind. See apps/web/README.md.
-const OPTIONS: TurnOptions = { frame: true, reason: true };
 
 export function Chat({ vine, context, config, onSettings }: { vine: Vine; context: string; config: ProviderConfig; onSettings(): void }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -81,8 +81,7 @@ export function Chat({ vine, context, config, onSettings }: { vine: Vine; contex
   const add = (m: Omit<Message, "id">) => setMessages((all) => [...all, { ...m, id: nextId.current++ }]);
   const notebook: Notebook = {
     async search(query) {
-      const rows = (await vine.call<Row[]>(context, "search", { query, limit: 6 })) ?? [];
-      return rows.map((r) => ({ id: String(r.id), kind: r.kind === "question" ? "question" : "claim", text: String(r.text) }) satisfies Item);
+      return asItems((await vine.call<Row[]>(context, "search", { query, limit: SEARCH_LIMIT })) ?? []);
     },
   };
 
@@ -96,10 +95,11 @@ export function Chat({ vine, context, config, onSettings }: { vine: Vine; contex
     try {
       await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note: note.slice(0, 90) }));
       setLoading(undefined);
-      const t = await turn(provider!, say, notebook, OPTIONS);
+      const t = await turn(provider!, say, notebook, APP_OPTIONS);
       const seconds = () => Math.round((performance.now() - t0) / 100) / 10;
       if (t.tool === "answer") add({ from: "vine", text: t.reply || "Hello.", seconds: seconds() });
-      else if (t.tool === "search") add({ from: "vine", text: t.reply || "The context doesn't have that yet.", did: `${DID.search} for "${t.args.query}"`, items: (t.found ?? []).slice(0, 4), seconds: seconds() });
+      else if (t.tool === "search")
+        add({ from: "vine", text: t.reply || "The context doesn't have that yet.", did: `${DID.search} for "${t.args.query}"`, items: (t.found ?? []).map((f) => ({ kind: f.kind, text: f.text })), offer: t.unanswered ? say : undefined, seconds: seconds() });
       else if (t.tool === "beliefs") {
         const rows = await vine.call<Row[]>(context, "beliefs", { limit: 30 });
         add({ from: "vine", text: rows.length ? `The group holds ${rows.length} current ${rows.length === 1 ? "claim" : "claims"}.` : "Nothing is recorded yet.", did: DID.beliefs, items: rows.map((r) => ({ kind: "claim", text: String(r.text) })), seconds: seconds() });
@@ -128,6 +128,17 @@ export function Chat({ vine, context, config, onSettings }: { vine: Vine; contex
       add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
     } finally {
       setBusy(false);
+    }
+  }
+
+  /** The safety net for a lookup that found no answer, and for a "we don't know…" the model took as one. */
+  async function addQuestion(m: Message) {
+    setMessages((all) => all.map((x) => (x.id === m.id ? { ...x, offer: undefined } : x)));
+    try {
+      const made = await vine.call<Row>(context, "ask_question", { text: m.offer! });
+      add({ from: "vine", text: `Added to the open questions: ${m.offer}`, did: DID.ask_question, undo: made?.change ? { change: String(made.change), until: Date.parse(String(made.shared_at)) } : undefined });
+    } catch (e) {
+      add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
     }
   }
 
@@ -164,6 +175,13 @@ export function Chat({ vine, context, config, onSettings }: { vine: Vine; contex
                       ))}
                     </VStack>
                   )}
+                  {m.offer && (
+                    <HStack>
+                      <Button variant="secondary" onClick={() => void addQuestion(m)}>
+                        Add this to the open questions?
+                      </Button>
+                    </HStack>
+                  )}
                   {(m.did || m.undo || m.undone) && (
                     <HStack gap="sm" align="center" wrap>
                       {m.did && (
@@ -194,9 +212,14 @@ export function Chat({ vine, context, config, onSettings }: { vine: Vine; contex
           {loading.note}
         </Text>
       )}
-      <Alert tone="info" variant="tinted">
-        {provider.label} decides what each message is. It can get that wrong: anything it records can be undone for ten seconds, and withdrawn after.
-      </Alert>
+      {/* Said before the first message, then it fades: Undo on each reply says the same where it matters. */}
+      <Motion.Presence show={messages.length === 0}>
+        <div>
+          <Alert tone="info" variant="tinted">
+            {provider.label} decides what each message is. It can get that wrong: anything it records can be undone for ten seconds, and withdrawn after.
+          </Alert>
+        </div>
+      </Motion.Presence>
       <HStack gap="sm" align="end">
         <Textarea
           label="Message"

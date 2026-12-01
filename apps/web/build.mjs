@@ -1,7 +1,10 @@
 // Builds Vine Context for a browser into apps/web/dist: vine's own src/, with
 // each Node part it imports pointed at its stand-in in platform/.
 //   node apps/web/build.mjs
-import { copyFileSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+// VINE_WEB_DIST=<folder name> builds into that folder beside this file instead of dist,
+// and VINE_WEB_ENTRIES=chattest,worker builds only those entry points: a test build that
+// someone else's unfinished work on the app can't break.
+import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -26,9 +29,12 @@ const PARTS = {
   ws: at("ws.ts"),
 };
 
+const out = join(here, (process.env.VINE_WEB_DIST ?? "dist").replace(/[^A-Za-z0-9._-]/g, "") || "dist");
+const ENTRIES = { app: join(here, "app", "main.tsx"), bench: join(here, "bench.ts"), worker: join(here, "worker.ts"), selftest: join(here, "selftest.ts"), chattest: join(here, "chattest.ts") };
+const wanted = process.env.VINE_WEB_ENTRIES?.split(",").filter((n) => n in ENTRIES);
 await build({
-  entryPoints: { app: join(here, "app", "main.tsx"), bench: join(here, "bench.ts"), worker: join(here, "worker.ts"), selftest: join(here, "selftest.ts") },
-  outdir: join(here, "dist"),
+  entryPoints: wanted?.length ? Object.fromEntries(wanted.map((n) => [n, ENTRIES[n]])) : ENTRIES,
+  outdir: out,
   bundle: true,
   format: "esm",
   // The sentence model's runtime is loaded when first wanted, as a file of its own.
@@ -61,8 +67,9 @@ await build({
     },
   ],
 });
-mkdirSync(join(here, "dist"), { recursive: true });
-for (const page of ["index.html", "bench.html"]) copyFileSync(join(here, page), join(here, "dist", page));
-writeFileSync(join(here, "dist", "selftest.html"), '<!doctype html><meta charset="utf-8"><title>selftest running</title><pre id="out">running…</pre><script type="module" src="./selftest.js"></script>\n');
-copyFileSync(require.resolve("@relate/relate-wasm/relate_bg.wasm"), join(here, "dist", "relate_bg.wasm"));
-for (const f of ["app.js", "app.css", "worker.js", "relate_bg.wasm"]) console.log(`${f}: ${Math.round(statSync(join(here, "dist", f)).size / 1024)} KB`);
+mkdirSync(out, { recursive: true });
+for (const page of ["index.html", "bench.html"]) copyFileSync(join(here, page), join(out, page));
+writeFileSync(join(out, "selftest.html"), '<!doctype html><meta charset="utf-8"><title>selftest running</title><pre id="out">running…</pre><script type="module" src="./selftest.js"></script>\n');
+writeFileSync(join(out, "chattest.html"), '<!doctype html><meta charset="utf-8"><title>chat test running</title><pre id="out">running…</pre><script type="module" src="./chattest.js"></script>\n');
+copyFileSync(require.resolve("@relate/relate-wasm/relate_bg.wasm"), join(out, "relate_bg.wasm"));
+for (const f of ["app.js", "app.css", "worker.js", "relate_bg.wasm"]) if (existsSync(join(out, f))) console.log(`${f}: ${Math.round(statSync(join(out, f)).size / 1024)} KB`);

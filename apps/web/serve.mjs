@@ -3,12 +3,16 @@
 // With --test-dir, it also serves selftest.ts what it needs from a terminal host's
 // folder (test-host.ts): GET /test/code and /test/state, POST /test/say (a claim for
 // the host to add) and POST /test/report (written to <folder>/report-<browser>.json).
+// For chattest.ts: POST /test/save?name=<name> writes <folder>/<name>.json, and POST
+// /test/openai passes a chat completion on to api.openai.com with OPENAI_API_KEY from
+// this server's environment, so the page never holds the key.
 import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const dist = join(dirname(fileURLToPath(import.meta.url)), "dist");
+// VINE_WEB_DIST names another build folder beside this file (see build.mjs); PORT another port.
+const dist = join(dirname(fileURLToPath(import.meta.url)), (process.env.VINE_WEB_DIST ?? "dist").replace(/[^A-Za-z0-9._-]/g, "") || "dist");
 const t = process.argv.indexOf("--test-dir");
 const testDir = t > 0 ? process.argv[t + 1] : undefined;
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".map": "application/json", ".wasm": "application/wasm" };
@@ -26,6 +30,18 @@ createServer(async (req, res) => {
         // A code lets one machine in: each browser that asks gets the next one.
         if (what === "code") return void res.end(readFileSync(join(testDir, "codes.txt"), "utf8").split("\n").filter(Boolean)[handedOut++] ?? "");
         return void res.end(readFileSync(join(testDir, "state.json")));
+      }
+      if (req.method === "POST" && what === "save") {
+        const name = (new URL(req.url, "http://x").searchParams.get("name") ?? "").replace(/[^A-Za-z0-9._-]/g, "_");
+        if (!name || name.startsWith(".")) return void res.writeHead(400).end();
+        writeFileSync(join(testDir, `${name}.json`), await body(req));
+        return void res.writeHead(204).end();
+      }
+      if (req.method === "POST" && what === "openai") {
+        if (!process.env.OPENAI_API_KEY) return void res.writeHead(503, { "content-type": "application/json" }).end(JSON.stringify({ error: { message: "This server was started without OPENAI_API_KEY." } }));
+        const r = await fetch("https://api.openai.com/v1/chat/completions", { method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${process.env.OPENAI_API_KEY}` }, body: await body(req) });
+        res.writeHead(r.status, { "content-type": "application/json", "cache-control": "no-store" });
+        return void res.end(await r.text());
       }
       if (req.method === "POST" && what === "say") appendFileSync(join(testDir, "say.txt"), (await body(req)).replace(/\n/g, " ") + "\n");
       else if (req.method === "POST" && what === "report") {
