@@ -1,0 +1,342 @@
+# Vine Context in a browser tab
+
+Work in progress. This folder builds vine for a browser with nothing under
+`src/` changed: the bundler points each Node part that vine imports at a
+stand-in in `platform/`. The page is hosted as static files and everything
+else runs on the visitor's computer: their contexts, search, and chat.
+
+## The app
+
+Built with `@squonkstack/ui` and the Vine Context theme, the same as vine's
+views in `apps/src` (`app/`):
+
+- **Set up** (`app/Setup.tsx`), on a first visit. It asks for a name, says
+  what this browser can do (storage, space allowed, WebGPU) before fetching
+  anything, then downloads what was chosen with progress: the sentence model
+  for search by meaning, the reranker, and a chat model. Each part stands on
+  its own: search matches words until the sentence model is in, and every
+  action works from the forms with no chat model.
+- **Start or join a context, or open the example.** The example is the one
+  that ships with vine (`examples/data`: four people, ten days). It opens in
+  a profile of its own, where the visitor is its creator and can change
+  anything; it is not shared, because every visitor holds the same key.
+- Six tabs: **Chat**, **Claims** (add, search, list), **Questions** (ask,
+  list), **Conflicts** (vine's conflicts view; its "ask my agent to help
+  settle it" goes to the chat), **Graph** and **People** (who is linked, and
+  join codes). A picker
+  beside the context's name lists every context this browser holds.
+- **Chat** (`app/Chat.tsx`) reads as an agent's chat does with the plugin: a
+  plain reply, a line for each tool used, and vine's own views in the
+  conversation (the receipt of a write with Undo and Withdraw, the conflicts,
+  the graph). There are two ways to a reply:
+  - A model behind a server that takes tools (`models/agent.ts`) is given the
+    context's tools and chooses among them itself, over several steps.
+  - A small model in the browser, or a server that refuses tools, decides
+    one small thing at a time (`models/chat.ts`), and the page makes the call.
+- **Graph** (`app/Graph.tsx`) is vine's explorer view, `apps/src/views/Explorer.tsx`,
+  unchanged. The views are MCP Apps; `app/bridge.ts` gives them the bridge
+  they expect, backed by the worker in place of an MCP host.
+- **Settings** (`app/SettingsArea.tsx`), from the cog, with a way back: your
+  name (one for every context in this browser), the connection (a TURN relay
+  form, and a check that runs by itself: it gathers candidates as a real link
+  would), search and chat models, this browser's key, and the contexts this
+  browser holds (**Contexts**, also behind "Manage" beside a context's name):
+  open one, or delete this browser's copy of one.
+- **Where the chat model comes from** (`models/provider.ts`): a small model
+  in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
+  (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this
+  browser), or none.
+
+`bench.html` is the earlier plain test page; `selftest.html` runs by itself.
+
+## How it fits together
+
+- **A worker is a whole vine machine** (`worker.ts`). It runs the same `Host`
+  as `vine` in a terminal, with:
+  - `platform/fs.ts` + `persist.ts`: vine's small files (change log, identity,
+    group, invites) in memory, saved to one OPFS file.
+  - `platform/relate.ts`: the WASM build of Relate behind the native module's
+    shape. It has no transactions and no hybrid search, so rollback puts back
+    property writes by hand and the two searches are fused in JS. A store
+    that breaks is rebuilt from the change log.
+  - `platform/embed.ts`: the sentence model under transformers.js. vine asks
+    for a vector synchronously, so the worker makes it before a call and
+    fills in vectors for claims that arrive from other members.
+  - `platform/net.ts`: the host's local socket as an in-memory pair.
+  - `platform/crypto.ts`: `node:crypto` over the `@noble` libraries.
+  - `platform/ws.ts`: the `ws` package over the browser's WebSocket.
+- **The page holds the WebRTC connections.** A browser offers WebRTC on a
+  page only, and Relate's OPFS store in a worker only. So
+  `platform/datachannel.ts` (worker) is a stand-in that tells
+  `platform/rtc-page.ts` + `rtc-direct.ts` (page) what to do.
+- One tab per profile: the OPFS file is held exclusively, and a second tab is
+  told so. `#p=name` gives a tab another profile.
+
+## What is kept in the browser, and where
+
+Everything is kept under the page's address, per profile (`main` unless the
+tab asked for another).
+
+| What | Where | Notes |
+|---|---|---|
+| Your name, this browser's signing key, each context's group secret, change log and join codes | The worker's saved files: two OPFS slot files (`vine-<profile>.a.json`, `.b.json`) and a spare copy in IndexedDB (`vine-saved`) | Written by `platform/persist.ts` |
+| Each context's store (the graph and its search vectors) | OPFS, `relate/vine-<profile>-<context>/` | Rebuilt from the change log if it breaks |
+| Set up done, search by meaning, reranker, the chat model, and a model server's address and key | `localStorage`, `vine-settings-<profile>` | The key was already kept here and is not copied anywhere else |
+| The TURN relay, with its name and password | `localStorage`, `vine-ice` | One for every profile |
+| The context that was open last | `localStorage`, `vine-context-<profile>` | |
+| The tab each context was left on | `localStorage`, `vine-view-<profile>` (`app/local.ts`) | Nothing secret |
+| That this browser has saved something (its key's fingerprint) | `localStorage`, `vine-known-<profile>` | For the "saved contexts are missing" notice |
+
+| Chats with each context: the messages, the tool calls made for them, and the conversation as a model server takes it | IndexedDB, `vine-chats` (`app/chats.ts`), one record a chat, by profile and context | Unencrypted, as the claims are. No key or password is in a record |
+| The chat each context was left on | `localStorage`, `vine-view-<profile>` | Its id only |
+
+**Chats** are saved after every message. The Chat tab lists a context's saved
+chats, reopens one, starts a new one and deletes one; the chat that was open
+comes back when the page is loaded again, and a reopened chat with a model
+server carries on with what was said before. Checked in Chromium (Claude's
+pane) with a stand-in model server by reading the records: two chats listed
+after a reload, the first reopened and continued, one deleted. Not checked:
+a chat with a model in the browser, and vine's views (a receipt, the graph)
+in a reopened chat.
+
+**Deleting a context** (Settings, Contexts) means what `delete_context` means
+on a machine: this browser's copy goes and nothing is written to the context,
+so it is not leaving the group. Other members keep their copies and still list
+this browser's person. The worker's `remove` stops the context's host, removes
+its store's folder from OPFS, removes its files, and then saves over both slot
+files and the IndexedDB copy: an ordinary save leaves the save before it in
+the other slot, which would still hold the deleted context's change log and
+group secret. The page drops what it kept about the context in `localStorage`
+and deletes its chats from IndexedDB.
+Checked in Chromium (Claude's pane) by reading both slots, the copy and the
+`relate` folder after deleting a context that was on screen, one that was
+open behind another, one not opened since the page loaded, and the last one.
+
+## Test results, 1 Dec 2026
+
+Against a terminal host (`test-host.ts`: vine's `Host`, node-datachannel, the
+public relays), on one Mac. `selftest.html` runs by itself in any browser, as
+a first visit and then, after reloading itself, as a returning one.
+
+| What | Result |
+|---|---|
+| vine's whole host and graph in a browser | Works. 20 tool calls (every read tool, `what_if`, fused search) answered correctly in 346 ms |
+| Reload | The context reopens from OPFS with its claims and vectors; no rebuild. 0.8 s with 303 claims |
+| Join a terminal host | 2.8 to 3.8 s |
+| Mesh after joining | Links; a claim written in the tab reaches the terminal and the reverse, with the digest of what changed |
+| Closed, then reopened | Relinked and caught up with a claim written meanwhile in 10.9 s |
+| TURN only (both ends `relay`) | Joined in 2.8 s, linked in 4.9 s, route "relayed", claim synced |
+| Browser to browser, no terminal | Works through TURN: one tab made the context and answered the join codes, two more joined, all three linked to each other. Not testable direct in Claude's pane (below) |
+| 300 claims | Written, shared and given vectors; a new member's welcome carried 306 changes. Search 37 ms, add 28 ms, `beliefs` (200) 180 ms, `basis` 98 ms, `what_if` 19 ms |
+| A forced storage failure | The store is emptied and rebuilt from the change log in 0.1 to 0.3 s, and the write that hit it goes through |
+| Search by meaning | The sentence model (transformers.js) loads in 1.3 to 5.2 s; a question with no word in common finds its claim, including claims that came from the host |
+| Sentence model against the native embedder | Cosine 0.9988 to 1.0 for the same texts; 29 ms a text |
+| Safari 26.1 | `selftest.html` passed first and returning visits in every run after recovery was added (four runs). Before, 4 runs of 5: one hit `storage error: uncertain WAL outcome … close and reopen` |
+| Chromium 156 (Claude's pane) | `selftest.html` passed, first and returning visit |
+| Model tests on the WASM store, in Node | 35 of 35 (`vitest.wasm.config.ts`) |
+
+## The chat model and the reranker, measured
+
+**Chat model** (WebLLM on WebGPU, temperature 0, replies held to a JSON schema).
+The test is `chattest.html` (`chattest.ts`, sets in `chat-test/sets.ts`, every
+run's full log in `chat-test/results/`): vine's own search in the worker (the
+sentence model, full text, the reranker), the options the app uses, and 20
+messages a set, each scored on the action, the text recorded or the answer
+given, and the link to an existing item. Two sets (`bakery`, `offsite`) were
+used to tune the prompt. The third (`allotment`) was written and committed
+before any of that tuning, and run once for each model at the end, with the
+prompt frozen:
+
+| Held-out set (`allotment`), real search | Download | Right action | Fully right | Links right | Links it shouldn't have made | Questions answered | Median seconds a turn |
+|---|---|---|---|---|---|---|---|
+| Qwen 3.5, 0.8B | about 0.4 GB | 19 / 20 | 17 / 20 | 4 / 4 | 0 | 3 / 5 | 5.1 |
+| Qwen 3.5, 2B | about 1.0 GB | 19 / 20 | 18 / 20 | 4 / 4 | 0 | 4 / 5 | 7.7 |
+| gpt-5.4-mini (hosted, for comparison) | none | 20 / 20 | 19 / 20 | 4 / 4 | 0 | 4 / 5 | 1.5 |
+
+Set up gives both browser models' figures from this table, in the same words.
+
+On the tuning sets (0.8B unless named; right action / fully right / links right):
+
+| | bakery | offsite |
+|---|---|---|
+| 0.8B, the prompt before this tuning | 17 / 11 / 0 of 4 | 15 / 9 / 0 of 4 |
+| 0.8B, the frozen prompt | 19 / 17 / 3 of 4 | 19 / 16 / 3 of 4 |
+| 2B, the frozen prompt | 19 / 18 / 4 of 4 | not completed (storage ran out) |
+| gpt-5.4-mini, the frozen prompt | 20 / 20 / 4 of 4 | 20 / 20 / 4 of 4 |
+
+What real search showed, and what the prompt changes were:
+
+- Search always returns six results. The right one comes first by a wide
+  reranker margin: unrelated items score about -11.3 to -11.6, related ones
+  -9.5 up to +10. Shown all six, the small model answered "the notebook
+  doesn't have that" or linked to the wrong one. So the chat shows it at most
+  three, none scored under -10, and the link step sees only the closest item.
+- That cut-off is also the one miss all three models share on `allotment`:
+  "When does the tap get switched back on?" found "The water is turned on…"
+  first, but scored -10.7 to -11.2, so nothing was shown and the turn said
+  the notebook had nothing. Paraphrase that far from the claim's wording
+  falls under the line. It was not tuned away, the set being held out.
+- 0.8B still sometimes says "the notebook doesn't have that" with the right
+  single item in front of it (plot fees, on `allotment`), and took "What are
+  you for?" as a lookup. 2B recorded "one for the list of unknowns: …" as a
+  fact.
+- The prompt now has 16 worked examples (it had 8), with the commonest kinds
+  last: 0.8B leans on the last examples it reads. Labels say what to do ("look
+  it up in the notebook") rather than describe the message. A structured
+  answer (`{answered, reply}`) made lookups worse and was dropped.
+- These are 20 messages a set. A difference of one or two is within what
+  another 20 could reverse.
+
+**What got worse: a turn is slower.** 0.8B went from about 3.5 s to 5.1 s a
+turn, 2B from about 5.2 s to 7.7 s. WebLLM's own figures (`chattest.html#probe=1`,
+saved as `chat-test/results/probe.*.json`) put it in reading the prompt: the
+first step's prompt is 1,260 tokens with 16 examples (840 with 8), read at about
+370 tokens a second on this Mac, so 3.4 s before a word of the reply; writing
+its 30 or so tokens adds about 1.3 s. Search is under 0.1 s a turn. The JSON
+grammar costs about 1.3 s once per load, then almost nothing. Fewer examples
+would win back about a second at the risk of the accuracy above; not tried.
+
+How the test was checked:
+
+- Hiding the browser pane did not slow the model: the same probe, hidden and
+  shown, gave the first step 4.8 s and 5.0 s and the same reading and writing
+  rates. A hidden pane still reports the page as visible, so the test also
+  records how long the page itself was hidden (`hidden_ms`).
+- The word-matching that scores the text (`has`) failed no answer that was
+  right: across every saved run, the one answer failed on wording alone was
+  wrong.
+- A leftover test server on port 4174 was serving the app's build folder,
+  not the test's, so runs through it used whichever test page the app had
+  last built. The server is started with `VINE_WEB_DIST=dist-test` now.
+- In the app, in Claude's pane, before this tuning: the 0.4 GB model
+  downloaded in under a minute; a question was answered from the context in
+  6.3 s and a fact recorded in 5.6 s.
+
+**Reranker** (`platform/rerank.ts`: `ms-marco-TinyBERT-L-2-v2` under
+transformers.js, about 5 MB, reading search's first twenty results). On by
+default. Measured in the browser on the current claims of a real context (79
+claims, 20 questions written in other words than the claims; 3 of the 20 had
+no matching current claim):
+
+| | Right claim first | In the top three | Mean reciprocal rank | Median time a search |
+|---|---|---|---|---|
+| Search alone | 10 / 20 | 15 / 20 | 0.630 | 38 ms |
+| With the reranker | 14 / 20 | 15 / 20 | 0.741 | 192 ms |
+
+- The same questions in Node gave the same counts (10 and 14), for this model
+  and for the larger `ms-marco-MiniLM-L-6-v2` (about 23 MB, slower), which is
+  why the smaller one is used.
+- On 30 short made-up claims and 14 questions the larger model made no clear
+  difference (first 11 times against 10, top three 11 against 13). A reranker
+  earns its place on longer, real claims.
+- It can't find what search didn't return, and the 20 real questions were
+  written by the agent that first ran them.
+
+## What testing found, and what was done
+
+- **Safari's storage error.** A broken store is now emptied and rebuilt from
+  the change log, and the failed call is made once more (`worker.ts`,
+  `recover`). The real error has not come back to prove it; the test forces
+  one with the same message.
+- **A change that fails part-way** (there are no transactions) marks the
+  store broken, with the same rebuild. At most three rebuilds a session.
+- **Saved files** go to two OPFS slots in turn. A slot the browser could not
+  size once stopped vine starting; the newest slot that reads whole is used.
+- **`thread`** sorted its replies by luck on the native build. It sorts them
+  in the query now.
+- **`review` took 17 s at 300 claims** on the native build and over a minute
+  on WASM. Its "shaky" list now finds the contradicted claims once, first:
+  0.2 s native, 0.8 s WASM.
+- **WebRTC is not in workers.** See "How it fits together".
+- **`scrollIntoView` returns a Promise in current Chromium.** An effect that
+  returned it blanked the page (React called it as a cleanup).
+- **A page's storage allowance is shared across ports of one host**, and
+  follows free disk space: with the spike's models cached under another port,
+  the app was allowed 0.2 GB. Set up says so before it downloads.
+- **A background tab's page timers are slowed by the browser.** Tests driven
+  from a background tab looked hung; vine itself (in the worker) kept time.
+
+## Known problems
+
+- **Saved files went missing three times on 1 Dec 2026, and the cause was not
+  found.** In Claude's browser pane the two slot files of a profile
+  (`vine-<profile>.a.json` and `.b.json`, at the root of the page's private
+  file storage) were gone, once under a page that still held them open, while
+  the `relate` folder beside them, the model caches and `localStorage` stayed.
+  It happened on two ports of `localhost` in the same windows, each of which
+  held a large model download on one of them, and each time after some idle
+  minutes. Nothing in `apps/web` or the Relate WASM package removes a file.
+  Not reproduced by: reloading, switching profile and back, restarting the
+  server, or filling the page's own allowance with 2.5 GB of cache entries
+  (the pane then dropped the oldest cache entries without an error, and left
+  the files). It has not been seen in Safari or in Chrome itself, and was not
+  looked for there. What was done about it: a third copy of the files is kept
+  in IndexedDB and read when neither slot can be, the page asks the browser
+  for persistent storage, and it says so when it starts with nothing saved in
+  a browser that had saved something. Both were checked by removing a test
+  profile's files by hand.
+  A later look showed it is every file the page holds, not only the slots:
+  a Relate store's folder was left with no files in it, and opening it then
+  failed with "OPFS returned a length this engine cannot store", which stopped
+  the app starting. A store that fails to open that way is now removed and
+  built again from the change log (`platform/relate.ts`); that was checked on
+  the store the loss had broken. Ten idle minutes with the pane hidden, and no
+  download running, lost nothing.
+
+- **Two tabs can't link directly in Claude's pane.** It hides local addresses
+  and nothing resolves them, so even a bare WebRTC loopback on one page fails
+  there. Through TURN it works; direct browser-to-browser links on a real
+  network are untested.
+- **A TURN relay that works was not tested from the Settings form.** The
+  check reports a relay that does not exist as "No answer".
+- **The sentence model and its runtime are fetched from huggingface.co and
+  jsdelivr** on first use (about 34 MB), then cached by the browser.
+- Only items can be selected in the graph, not relationships. At phone width the tabs scroll
+  out of view.
+- **A hosted model with a key** works only where the provider speaks
+  OpenAI's chat API and allows calls from a browser; an Anthropic-style API
+  is not wired in. Chat with a model server was not tested against a real one.
+- **Chat on Safari is untested.** The models in the browser need WebGPU.
+- Not tested: a strict NAT, Firefox (not installed here), more than a few
+  hundred changes, several contexts open at once beyond two.
+- `apps/web` has its own `package.json` and is type-checked on its own
+  (`npx tsc -p apps/web`), not by `npm run typecheck`.
+
+## Run it
+
+```bash
+cd apps/web && npm install && cd ../..
+node apps/web/build.mjs                                   # dist/
+node apps/web/serve.mjs                                   # http://localhost:4173
+npx vitest run --config apps/web/vitest.config.ts         # crypto, both ways
+npx vitest run --config apps/web/vitest.wasm.config.ts    # the model on the WASM store
+```
+
+The self-running test (any browser; it reports to the test folder):
+
+```bash
+npx tsx apps/web/test-host.ts /tmp/vine-web-test          # a terminal host; writes join codes there
+node apps/web/serve.mjs --test-dir /tmp/vine-web-test
+open -a Safari http://localhost:4173/selftest.html        # then read /tmp/vine-web-test/report-safari.json
+```
+
+`embed-test.ts` compares the sentence model with vectors from the native
+embedder (it needs an `embed-ref.json` made with `ModelEmbedder`).
+`npm install` here takes about 500 MB, most of it transformers.js's Node parts.
+
+## Publishing
+
+`.github/workflows/web.yml` builds the page on every change to it, and from
+`main` publishes it with GitHub Pages. A pull request only builds.
+
+```bash
+node apps/web/site.mjs                                    # dist-site/: the app and its worker, 15 MB
+PORT=4175 VINE_WEB_DIST=dist-site node apps/web/serve.mjs --base /vine-context   # as Pages serves it, from a sub-path
+```
+
+Every address in the page is relative, so the folder works from any path. The
+models are not in it: the sentence model, the reranker and a chat model are
+downloaded from their own hosts when someone chooses them.
+
+A browser keeps its contexts under the address the page was opened at. Moving
+the page to another address later leaves them behind at the old one.

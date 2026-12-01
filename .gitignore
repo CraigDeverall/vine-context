@@ -10,3 +10,5 @@ dist/
 # Written by Claude Code when it loads the mod from this folder
 plugin/.claude-plugin/types/
 plugin/tsconfig.json
+apps/web/dist-test/
+apps/web/dist-site/

@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { chooseEmbedder, embedderDir, HashEmbedder, LocalEmbedder, makeEmbedder, ModelEmbedder, MODELS, platformPackage } from "../src/core/embed.js";
+import { chooseEmbedder, contentWords, embedderDir, HashEmbedder, LocalEmbedder, makeEmbedder, ModelEmbedder, MODELS, platformPackage, type Embedder } from "../src/core/embed.js";
 import { Graph } from "../src/core/graph.js";
 import { act, alice, reader, tempDir } from "./helpers.js";
 
@@ -32,7 +32,7 @@ async function seed(g: Graph) {
 
 describe("embedders", () => {
   it("takes the hash embedder by name, and names the ones it knows", () => {
-    expect(makeEmbedder("hash").name).toBe("hash-256");
+    expect(makeEmbedder("hash").name).toBe("hash-256-v2");
     expect(chooseEmbedder("hash").why).toBeUndefined();
     expect(() => makeEmbedder("nope")).toThrow(/Unknown embedder 'nope'. Available: auto, hash, bge-small, minilm, openai, ollama\./);
   });
@@ -53,7 +53,11 @@ describe("embedders", () => {
       const spec = MODELS["bge-small"]!;
       const installed = existsSync(join(embedderDir(), "models", spec.dir, spec.file));
       const c = chooseEmbedder("auto");
-      if (installed) {
+      // Installed, but its addon doesn't load on this machine (an older glibc, say): the hash, with that reason.
+      if (installed && !runs("bge-small")) {
+        expect(c.embedder).toBeInstanceOf(HashEmbedder);
+        expect(c.why).toMatch(/is installed but doesn't run here/);
+      } else if (installed) {
         expect(c.embedder).toBeInstanceOf(ModelEmbedder);
         expect(c.embedder.name).toBe(spec.name);
         expect(c.why).toMatch(/installed with vine: search matches meaning/);
@@ -90,6 +94,28 @@ describe("embedders", () => {
   });
 });
 
+describe("the words a search matches on", () => {
+  it("drops pronouns, auxiliaries and other grammar words, but keeps all words when nothing else is left", () => {
+    expect(contentWords("When do we ship?")).toEqual(["ship"]);
+    expect(contentWords("Should you and I take it to them?")).toEqual(["take"]);
+    expect(contentWords("We'll ship the release after they've tested it")).toEqual(["ship", "release", "tested"]);
+    expect(contentWords("who are we?")).toEqual(["who", "are", "we"]);
+  });
+
+  it("gives a text that shares only a pronoun with the query no keyword match, so the vectors decide", async () => {
+    const g = await Graph.open({ dataDir: tempDir(), name: "stopwords", embedder: new TopicEmbedder() });
+    const release = await seed(g);
+    // "we" is the only word "When do we ship?" shares with "We chose Postgres…"; the release claim's vector is the match.
+    const found = (await act(g, "search", { query: "When do we ship?" }, reader)) as Row[];
+    expect(found[0]).toMatchObject({ id: release.id });
+    const postgres = found.find((r) => /Postgres/.test(r.text));
+    const office = found.find((r) => /office/.test(r.text));
+    // Neither shares a content word with the query, so neither gets a keyword score on top of its vector one.
+    expect(postgres!.score).toBeLessThan(found[0]!.score);
+    expect(Math.abs(postgres!.score - office!.score)).toBeLessThan(0.002);
+  });
+});
+
 describe("changing a graph's embedder", () => {
   it("rebuilds every vector and the index on the next open, and back again", async () => {
     const dataDir = tempDir();
@@ -108,22 +134,40 @@ describe("changing a graph's embedder", () => {
     expect(vectorLengths(g2)).toEqual([4]);
 
     const g3 = await Graph.open({ dataDir, name: "swap" });
-    expect((await g3.info()).embedder).toBe("hash-256");
+    expect((await g3.info()).embedder).toBe("hash-256-v2");
     expect(vectorLengths(g3)).toEqual([256]);
     const again = (await act(g3, "search", { query: "release December" }, reader)) as Row[];
     expect(again[0]).toMatchObject({ id: release.id });
   });
 });
 
-// Runs only where `npm run build:embedder` has been run, unless VINE_TEST_EMBEDDER names the model: then it must run.
-const built = (short: string) => {
+describe("the hash embedder's name", () => {
+  it("re-embeds a graph whose vectors the old word list made (hash-256)", async () => {
+    const dataDir = tempDir();
+    const g1 = await Graph.open({ dataDir, name: "oldhash" });
+    await seed(g1);
+    (g1 as any).conn.query("MATCH (m:_VineMeta {key: 'meta'}) SET m.embedder = 'hash-256'");
+    const logs: string[] = [];
+    const g2 = await Graph.open({ dataDir, name: "oldhash", log: (m: string) => logs.push(m) });
+    expect(logs).toContainEqual(expect.stringMatching(/made by hash-256; making them again with hash-256-v2/));
+    expect((await g2.info()).embedder).toBe("hash-256-v2");
+    expect(makeEmbedder("hash-256").name).toBe("hash-256-v2");
+  });
+});
+
+// Does the model's addon load and embed on this machine? False where it isn't built or installed, and where
+// it is but can't load. With VINE_TEST_EMBEDDER naming the model it is taken to: the tests then fail, not skip.
+const runs = (short: string) => {
   if (process.env.VINE_TEST_EMBEDDER === short) return true;
-  const m = MODELS[short]!;
-  return existsSync(join(embedderDir(), "embedder.node")) && existsSync(join(embedderDir(), "models", m.dir, m.file));
+  try {
+    return new ModelEmbedder(MODELS[short]!).embedText("hello graph")?.length === MODELS[short]!.dim;
+  } catch {
+    return false;
+  }
 };
 
 describe.each(Object.keys(MODELS))("the %s model embedder", (short) => {
-  it.skipIf(!built(short))("embeds to unit vectors that rank by meaning", () => {
+  it.skipIf(!runs(short))("embeds to unit vectors that rank by meaning", () => {
     const e = makeEmbedder(short) as LocalEmbedder;
     expect(e.name).toBe(MODELS[short]!.name);
     const v = e.embedText("The release is scheduled for the first week of December.")!;
@@ -137,7 +181,7 @@ describe.each(Object.keys(MODELS))("the %s model embedder", (short) => {
     expect(makeEmbedder(e.name).name).toBe(e.name);
   });
 
-  it.skipIf(!built(short))("takes over a graph written with the hash embedder", async () => {
+  it.skipIf(!runs(short))("takes over a graph written with the hash embedder", async () => {
     const dataDir = tempDir();
     const release = await seed(await Graph.open({ dataDir, name: "upgrade" }));
     const g = await Graph.open({ dataDir, name: "upgrade", embedder: makeEmbedder(short) });

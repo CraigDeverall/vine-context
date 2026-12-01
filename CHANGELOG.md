@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.9 (2026-12-01)
+## 0.2.11 (2026-12-02)
 
 ### Search can use an embedding service of your choice
 
@@ -26,6 +26,85 @@ LocalAI, llama.cpp, Hugging Face TEI, Infinity).
   and get one when it answers again; searches match keywords meanwhile.
 - Models that want a prefix before queries and stored text (nomic-embed-text,
   e5, bge) can have one; Ollama's common models get theirs by default.
+
+## 0.2.10 (2026-12-01)
+
+### A removed member can't date a change before their removal
+
+A change's time is set by its author, so a removed or demoted member could
+sign a change dated before their removal and every machine accepted it. A
+removal, and a role change that lowers a role, now says how many of that
+member's changes the admin held. Anything of theirs beyond that, dated at or
+before the removal and needing the role they lost, is refused on every
+machine.
+
+- Any admin's removal refuses the member's backdated claims, replies, links
+  and withdrawals.
+- Only the creator's removal or demotion refuses backdated membership
+  changes, such as a removed admin "earlier" removing someone or adding a
+  key of their own. When another admin removes an admin, the creator should
+  remove them too.
+
+- What a member honestly wrote but had not yet sent to that admin is refused
+  too.
+- Every member needs 0.2.10 for this to hold: older versions ignore the
+  cutoff. Removals made before 0.2.10 work as they did.
+- The rule is in [docs/REPLICATION.md](docs/REPLICATION.md).
+
+### Six more ways to read the graph
+
+Each follows links further than one step, and needs no model key:
+
+- `impact`: what rests on a claim, any number of steps of support forward
+  (the opposite of `basis`), with the other support each has left.
+- `what_if`: what withdrawing a claim would do. The withdrawal is made in a
+  transaction, read and rolled back: questions that would reopen, replaced
+  claims that would be current again, conflicts that would go away.
+- `review`: claims whose support includes a replaced, withdrawn or
+  contradicted claim; open questions whose answer lapsed; unsupported claims
+  that others rest on; claims whose whole support comes from one member.
+- `belief_diff`: what changed between two moments.
+- `connection`: the shortest chain of links between two items.
+- `corrections`: who replaces, contradicts and answers whom.
+
+`thread` now sorts a question's replies and answers oldest first in the
+query itself; it had relied on the order the store happened to return them in.
+
+### Search by meaning on older Linux
+
+The Linux embedder packages (0.1.0) were linked against the build machine's
+glibc, 2.43, so on Ubuntu 24.04 (2.39), Debian 12 (2.36) and anything older
+the addon did not load and search fell back to matching words. The embedder
+packages are now 0.1.1, and the Linux ones are linked against glibc 2.28:
+they load on Debian 10, Ubuntu 20.04, RHEL 8 and everything newer. The
+macOS and Windows packages are rebuilt unchanged.
+
+- `npm run build:embedder -- --target x86_64-unknown-linux-gnu.2.28` builds
+  against a named glibc (it needs zig and cargo-zigbuild).
+- CI fails the Linux builds if the addon asks for a glibc newer than 2.28,
+  and loads the addon in a Debian 12 container.
+- The embedder tests skip where the addon is there but cannot load, instead
+  of failing; `vine doctor` already says when that is so.
+
+## 0.2.9 (2026-12-01)
+
+### Search no longer matches on pronouns and other filler words
+
+The keyword half of search left out only a few very common words, so a
+question like "when do we ship?" matched every claim containing "we", and
+that keyword match could outrank a claim whose meaning was the better fit.
+Search now leaves out pronouns, auxiliary and modal verbs, determiners,
+conjunctions, common prepositions and the pieces contractions split into
+("we'll", "they've"). The list holds only grammar words, nothing that could
+name a topic. A query made only of such words ("who are we?") still searches
+on all of them.
+
+- The offline hash embedder uses the same list, so its vectors change. It is
+  now named `hash-256-v2`: a graph whose vectors the old list made
+  (`hash-256`) makes them again the next time it opens. Vectors never leave
+  the machine, so peers see no change. `VINE_EMBEDDER=hash-256` still works.
+- Graphs that use a sentence model keep their vectors; only their keyword
+  matching changes.
 
 ## 0.2.8 (2026-11-30)
 

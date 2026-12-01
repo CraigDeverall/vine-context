@@ -46,6 +46,13 @@ describe("vine demo", () => {
       expect(basis.map((e) => e.steps)).toEqual([1, 1, 2, 2, 2, 3]);
       expect(basis.filter((e) => !e.current).map((e) => [e.steps, e.withdrawn, e.replaced_by.length])).toEqual([[2, false, 1]]);
       expect(basis.filter((e) => e.contradicted_by.length).map((e) => e.steps)).toEqual([1]);
+      // `review` finds the same decision without being pointed at it, by those two weak links.
+      const review = (await m.call<Row>("review", {})) as Row;
+      expect(review.shaky.find((c: Row) => c.id === decision.id)).toMatchObject({ weak_links: 2 });
+      expect(review.shaky.find((c: Row) => c.id === decision.id).weak.map((w: Row) => w.why).sort()).toEqual(["contradicted", "replaced"]);
+      // And `impact`, from the replaced claim forward, reaches the decision in the steps `basis` counted back.
+      const replaced = basis.find((e) => !e.current)!;
+      expect(((await m.call<Row[]>("impact", { id: replaced.id })) as Row[]).find((d) => d.id === decision.id)).toMatchObject({ steps: 2, current: true });
       // Three questions still open; the one Craig asked while offline reached everyone and was answered.
       const open = ((await m.call<Row[]>("open_questions", {})) as Row[]).map((q) => q.text).sort();
       expect(open).toHaveLength(3);

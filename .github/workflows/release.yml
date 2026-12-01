@@ -98,7 +98,12 @@ jobs:
           package-manager-cache: false
       - id: plan
         run: node scripts/release-plan.mjs
-      - run: npm ci
+      # With npm 10, as ci.yml installs. A pull request that moves the embedder
+      # pin leaves the embedder packages out of package-lock.json, because npm
+      # lacks them until this run publishes them. npm 10 installs from that
+      # lock and leaves them out; npm 11 refuses it as out of sync, which
+      # stopped the 0.2.10 release before it could publish anything.
+      - run: npx --yes npm@10.9.2 ci
       - run: npm run typecheck
       - run: npm run versions:check
       # A TURN server (coturn) for test/turn.test.ts, as in ci.yml.
@@ -238,7 +243,8 @@ jobs:
           node-version: 24
           registry-url: https://registry.npmjs.org
           package-manager-cache: false
-      - run: npm ci
+      # With npm 10, as in the check above: the lock may lack the embedder packages.
+      - run: npx --yes npm@10.9.2 ci
       # Again, in case something was released while this run built and checked.
       - id: plan
         run: node scripts/release-plan.mjs --notes "$RUNNER_TEMP/release-notes.md"

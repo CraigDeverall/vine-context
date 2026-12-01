@@ -115,7 +115,7 @@ export async function runDoctor(
     if (v?.length !== e.dim) throw new Error(`${e.name} returned ${v?.length ?? "no"} numbers, not ${e.dim}`);
     if (e.remote) return `${why ?? e.name} (${e.dim} dimensions; \`vine embedder show\` says where each setting came from)`;
     if (why) return why;
-    return e.name === "hash-256" ? `${e.name} (VINE_EMBEDDER=hash; matches words, not meaning)` : `${e.name} (VINE_EMBEDDER; ${e.dim} dimensions, matches meaning)`;
+    return e.name.startsWith("hash-256") ? `${e.name} (VINE_EMBEDDER=hash; matches words, not meaning)` : `${e.name} (VINE_EMBEDDER; ${e.dim} dimensions, matches meaning)`;
   });
   await check("data directory", async () => {
     const { defaultDataDir } = await import("../core/graph.js");

@@ -6,6 +6,10 @@
 //   npm run build:embedder -- all        addon + both models
 //   npm run build:embedder -- --target x86_64-apple-darwin
 //                                        cross-compile the addon for another Rust target
+//   npm run build:embedder -- --target x86_64-unknown-linux-gnu.2.28
+//                                        link against that glibc, so the addon loads on
+//                                        every Linux with it or newer (needs zig and
+//                                        cargo-zigbuild: `pip install ziglang cargo-zigbuild`)
 //
 // The result goes to native/embedder/dist, where src/core/embed.ts looks.
 import { execFileSync } from "node:child_process";
@@ -48,16 +52,23 @@ for (const name of wanted) if (!MODELS[name]) throw new Error(`Unknown model '${
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
+// A glibc version after the triple is cargo-zigbuild's way to name the oldest
+// glibc the addon must load on. A plain `cargo build` links against the build
+// machine's own glibc, and the addon then needs that one or newer.
+const glibc = target?.match(/^(.+-linux-gnu)\.\d+\.\d+$/);
+const triple = glibc ? glibc[1] : target;
 try {
-  execFileSync("cargo", ["build", "--release", ...(target ? ["--target", target] : [])], { cwd: crate, stdio: "inherit" });
+  execFileSync("cargo", [glibc ? "zigbuild" : "build", "--release", ...(target ? ["--target", target] : [])], { cwd: crate, stdio: "inherit" });
 } catch (e) {
   if (e.code === "ENOENT") throw new Error("cargo not found. Install Rust (https://rustup.rs) and make sure cargo is on PATH.");
+  if (glibc) console.error("A target with a glibc version needs zig and cargo-zigbuild: `pip install ziglang cargo-zigbuild`.");
   throw e;
 }
 const os = !target ? process.platform : target.includes("darwin") ? "darwin" : target.includes("windows") ? "win32" : "linux";
 const lib = { darwin: "libvine_embedder.dylib", win32: "vine_embedder.dll" }[os] ?? "libvine_embedder.so";
 mkdirSync(dist, { recursive: true });
-copyFileSync(join(crate, "target", ...(target ? [target] : []), "release", lib), join(dist, "embedder.node"));
+// cargo-zigbuild writes to the folder named for the triple, without the glibc version.
+copyFileSync(join(crate, "target", ...(triple ? [triple] : []), "release", lib), join(dist, "embedder.node"));
 console.log(`addon: ${join(dist, "embedder.node")}`);
 
 for (const name of wanted) {

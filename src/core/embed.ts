@@ -14,12 +14,17 @@ import { dirname, join } from "node:path";
 import { activeName, PROVIDERS, profileNames, resolveRemote } from "./embed-config.js";
 import { packageRoot } from "./package-root.js";
 
-// Words too common to help a search. Without this, "when is the release?"
-// matches every text that contains "is" or "the".
+// Words too common to help a search: pronouns, auxiliaries, determiners,
+// conjunctions, common prepositions and the pieces contractions split into
+// ("we'll" -> "we", "ll"). Without this, "when do we ship?" matches every text
+// that contains "we". Kept to grammar words: nothing that could name a topic.
 const STOP_WORDS = new Set(
   (
-    "a an and are as at be but by did do does for from had has have how in is it its of on or " +
-    "that the their this to was were what when where which who whom why will with"
+    "a about after also am an and any are as at be because been before being both but by can could " +
+    "d did do does doing each for from had has have having he her hers him his how i if in into is it its " +
+    "just ll m me might must my nor not of on or our ours re s shall she should so some such t than that " +
+    "the their theirs them then there these they this those through to until us ve was we were what when " +
+    "where which while who whom whose why will with would you your yours"
   ).split(" "),
 );
 
@@ -76,7 +81,9 @@ export abstract class LocalEmbedder implements Embedder {
  * not meaning.
  */
 export class HashEmbedder extends LocalEmbedder {
-  readonly name = "hash-256";
+  // v2: more stop words (0.2.9). A new name makes graphs embedded by the old
+  // word list re-embed on their next open, so stored vectors match the queries.
+  readonly name = "hash-256-v2";
   readonly dim = 256;
 
   embedText(text: string): number[] | null {
@@ -197,7 +204,7 @@ export interface EmbedderChoice {
 /** The names of the built-in embedders, for messages. */
 export const BUILT_IN = ["auto", "hash", ...Object.keys(MODELS)];
 
-const isBuiltIn = (name: string) => name === "auto" || name === "hash" || name === "hash-256" || name in MODELS || Object.values(MODELS).some((m) => m.name === name);
+const isBuiltIn = (name: string) => name === "auto" || name === "hash" || name === "hash-256" || name === "hash-256-v2" || name in MODELS || Object.values(MODELS).some((m) => m.name === name);
 
 /** `auto`: the sentence model when its package is installed and works here, else the built-in hash. */
 function chooseAuto(): EmbedderChoice {
@@ -235,7 +242,7 @@ export function chooseEmbedder(name = process.env.VINE_EMBEDDER, opts: { dataDir
     return chooseAuto();
   }
   if (name === "auto") return chooseAuto();
-  if (name === "hash" || name === "hash-256") return { embedder: new HashEmbedder() };
+  if (name === "hash" || name === "hash-256" || name === "hash-256-v2") return { embedder: new HashEmbedder() };
   const spec = MODELS[name] ?? Object.values(MODELS).find((m) => m.name === name);
   if (spec) return { embedder: new ModelEmbedder(spec) };
   const remote = resolveRemote(name, { dataDir: opts.dataDir, env });
