@@ -8,7 +8,8 @@ import { Card } from "@squonkstack/ui/card";
 import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { SettingsIcon } from "@squonkstack/ui/icon";
+import { Footer } from "@squonkstack/ui/footer";
+import { ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
@@ -21,6 +22,9 @@ import { createRoot } from "react-dom/client";
 import { Brand } from "../../src/brand.js";
 import { VineTheme } from "../../src/theme.js";
 import { Chat } from "./Chat.js";
+import { Graph } from "./Graph.js";
+import { readIce } from "./network.js";
+import { NameCard, SettingsArea } from "./SettingsArea.js";
 import { Claims, People, Questions, type ContextData } from "./Context.js";
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
@@ -29,12 +33,30 @@ import { connect, type Row } from "./vine.js";
 // One profile per tab that asks for one (#p=two), so two tabs in one browser can be two members.
 const profile = new URLSearchParams(location.hash.slice(1)).get("p") ?? "main";
 
-function readIce(): Row | undefined {
-  try {
-    return JSON.parse(localStorage.getItem("vine-ice") ?? "null") ?? undefined;
-  } catch {
-    return undefined;
-  }
+/** What holds for every context, said where it is always in view. Each line is a property of vine, not a promise about this page. */
+function Assurances() {
+  const items = [
+    { icon: <LockIcon />, text: "Encrypted between members" },
+    { icon: <LaptopIcon />, text: "Kept in this browser, on this computer" },
+    { icon: <NetworkIcon />, text: "Shared peer to peer, with no server in between" },
+    { icon: <VerifiedIcon />, text: "Every change signed by its author" },
+  ];
+  return (
+    <Footer tone="page">
+      <HStack gap="md" wrap justify="center">
+        {items.map((it) => (
+          <HStack key={it.text} gap="xxs" align="center">
+            <Text as="span" tone="muted">
+              {it.icon}
+            </Text>
+            <Text as="span" tone="muted" style={{ fontSize: "var(--squonk-roles-type-small)" }}>
+              {it.text}
+            </Text>
+          </HStack>
+        ))}
+      </HStack>
+    </Footer>
+  );
 }
 
 function StartOrJoin({ onCreate, onJoin }: { onCreate(name: string): Promise<void>; onJoin(code: string): Promise<void> }) {
@@ -94,6 +116,7 @@ function App() {
   const [booted, setBooted] = useState<Row>();
   const [failed, setFailed] = useState<string>();
   const [settingUp, setSettingUp] = useState(!settings.done);
+  const [inSettings, setInSettings] = useState(false);
   const [context, setContext] = useState<string>();
   const [data, setData] = useState<ContextData>();
   const [notice, setNotice] = useState<string>();
@@ -136,6 +159,11 @@ function App() {
     setSettingUp(false);
     if (s.meaning !== bootedMeaning) location.reload();
   };
+  // A context that is open takes a new name when it next starts: so, load the page again.
+  const renamed = (name: string, reload: boolean) => {
+    setBooted((b) => (b ? { ...b, name } : b));
+    if (reload) location.reload();
+  };
 
   let body;
   if (failed)
@@ -151,7 +179,8 @@ function App() {
         <Text tone="muted">Starting…</Text>
       </HStack>
     );
-  else if (settingUp) body = <Setup vine={vine} settings={settings} onDone={finishSetup} />;
+  else if (settingUp) body = <Setup vine={vine} settings={settings} onDone={finishSetup} name={<NameCard vine={vine} name={String(booted.name ?? "")} onSaved={renamed} />} />;
+  else if (inSettings) body = <SettingsArea vine={vine} settings={settings} booted={booted} backTo={context ?? "start"} onBack={() => setInSettings(false)} onSettings={finishSetup} onName={renamed} />;
   else if (!context)
     body = (
       <StartOrJoin
@@ -198,10 +227,11 @@ function App() {
           listLabel="Context"
           lazy
           items={[
-            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} onSettings={() => setSettingUp(true)} /> },
-            { value: "claims", label: "Claims", badge: <Badge tone="neutral">{data.claims.length}</Badge>, content: <Claims vine={vine} context={context} data={data} refresh={refresh} /> },
-            { value: "questions", label: "Questions", badge: <Badge tone="neutral">{data.questions.length}</Badge>, content: <Questions vine={vine} context={context} data={data} refresh={refresh} /> },
-            { value: "people", label: "People", badge: <Badge tone="neutral">{(data.info.people ?? []).length}</Badge>, content: <People vine={vine} context={context} data={data} /> },
+            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
+            { value: "claims", label: "Claims", badge: <Badge tone="neutral">{data.claims.length}</Badge>, content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
+            { value: "questions", label: "Questions", badge: <Badge tone="neutral">{data.questions.length}</Badge>, content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
+            { value: "graph", label: "Graph", content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
+            { value: "people", label: "People", badge: <Badge tone="neutral">{(data.info.people ?? []).length}</Badge>, content: <People vine={vine} context={context} data={data} />, icon: <UsersIcon /> },
           ]}
         />
       </VStack>
@@ -213,9 +243,10 @@ function App() {
       <VStack gap="lg">
         <Split align="center">
           <Brand />
-          {booted && !settingUp && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setSettingUp(true)} />}
+          {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings(true)} />}
         </Split>
         {body}
+        <Assurances />
       </VStack>
     </Container>
   );

@@ -8,7 +8,7 @@ import modelYaml from "../../models/temporal-claims/model.yaml";
 import toolsYaml from "../../models/temporal-claims/tools.yaml";
 import instructions from "../../models/temporal-claims/instructions.md";
 import { version } from "../../package.json";
-import { fingerprint, loadIdentity } from "../../src/core/identity.js";
+import { fingerprint, loadIdentity, setName } from "../../src/core/identity.js";
 import { LocalHost } from "../../src/host/client.js";
 import { Host, placeReplica, type HostOptions } from "../../src/host/host.js";
 import { hostDir } from "../../src/host/state.js";
@@ -230,6 +230,8 @@ const methods: Record<string, (p: any) => unknown> = {
       return once();
     }
   },
+  // The name other members see, for every context in this browser. A context that is open takes it when it next starts.
+  set_name: (p: { name: string }) => ({ name: setName(DATA, p.name), open: hosts.size }),
   stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries), model: { ...modelState }, reranker: { ...rerankState, on: useRerank } }),
   prepare_models: prepareModels,
   set_rerank: (p: { on: boolean }) => (useRerank = Boolean(p.on)),

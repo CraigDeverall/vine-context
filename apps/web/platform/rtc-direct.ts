@@ -12,7 +12,7 @@ type Sdp = { sdp: string; type: string };
 const GATHER_MS = 2500;
 type IceServer = string | { hostname: string; port: number; username?: string; password?: string; relayType?: string };
 
-function toRtcServer(s: IceServer): RTCIceServer {
+export function toRtcServer(s: IceServer): RTCIceServer {
   if (typeof s === "string") {
     // node-datachannel takes a TURN server as turn:user:password@host:port; a browser wants the name and password apart.
     const m = /^(turns?):([^:@]+):([^@]+)@(.+)$/i.exec(s);

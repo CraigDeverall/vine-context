@@ -1,0 +1,245 @@
+// Settings: its own place, reached from the cog and left with Back. Nothing
+// here is needed to use a context. It holds what is set once for this browser:
+// the name other members see, how it reaches them (with a check that runs by
+// itself), and the models Set up fetched.
+import { Alert } from "@squonkstack/ui/alert";
+import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
+import { Card } from "@squonkstack/ui/card";
+import { Grid } from "@squonkstack/ui/grid";
+import { Heading } from "@squonkstack/ui/heading";
+import { HStack } from "@squonkstack/ui/hstack";
+import { ArrowLeftIcon, ChatIcon, LaptopIcon, NetworkIcon, RefreshIcon, UserIcon } from "@squonkstack/ui/icon";
+import { Spinner } from "@squonkstack/ui/spinner";
+import { Split } from "@squonkstack/ui/split";
+import { Switch } from "@squonkstack/ui/switch";
+import { Tabs } from "@squonkstack/ui/tabs";
+import { Text } from "@squonkstack/ui/text";
+import { TextField } from "@squonkstack/ui/text-field";
+import { VStack } from "@squonkstack/ui/vstack";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { checkConnection, readIce, saveIce, turnOf, type ConnectionCheck, type Ice, type Reach } from "./network.js";
+import type { Settings } from "./settings.js";
+import { Setup } from "./Setup.js";
+import type { Row, Vine } from "./vine.js";
+
+/** The name other members see. One name for every context in this browser. */
+export function NameCard({ vine, name, onSaved }: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+  const [draft, setDraft] = useState(name);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [saved, setSaved] = useState(false);
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(undefined);
+    vine
+      .ask<Row>("set_name", { name: draft })
+      .then((r) => {
+        setSaved(true);
+        onSaved(String(r.name), Number(r.open) > 0);
+      })
+      .catch((err) => setError(String(err?.message ?? err)))
+      .finally(() => setBusy(false));
+  };
+  return (
+    <Card variant="outlined">
+      <form onSubmit={save}>
+        <VStack gap="sm">
+          <Heading level={2}>Your name</Heading>
+          <Text tone="secondary">What the other people in your contexts see beside what you record. It is the same in every context in this browser.</Text>
+          <HStack gap="sm" align="end">
+            <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" />
+            <Button type="submit" variant="primary" pending={busy} disabled={busy || !draft.trim() || draft.trim() === name}>
+              Save
+            </Button>
+          </HStack>
+          {saved && <Text tone="success">Saved.</Text>}
+        </VStack>
+      </form>
+    </Card>
+  );
+}
+
+function ReachRow({ label, reach, checking, missing }: { label: string; reach?: Reach; checking: boolean; missing?: string }) {
+  return (
+    <Split align="center">
+      <Text>{label}</Text>
+      {checking ? (
+        <HStack gap="xs" align="center">
+          <Spinner label="Checking" />
+          <Text tone="muted">Checking</Text>
+        </HStack>
+      ) : !reach ? (
+        <Badge tone="neutral" variant="dot">
+          {missing ?? "Not checked"}
+        </Badge>
+      ) : (
+        <Badge tone={reach.ok ? "success" : "warning"} variant="dot">
+          {reach.ok ? `Reachable, ${reach.ms} ms` : "No answer"}
+        </Badge>
+      )}
+    </Split>
+  );
+}
+
+/** How this browser reaches other members, with a check that runs when the card opens and after each change. */
+function ConnectionCard() {
+  const [ice, setIce] = useState<Ice | undefined>(() => readIce());
+  const turn = turnOf(ice);
+  const [host, setHost] = useState(turn?.hostname ?? "");
+  const [port, setPort] = useState(String(turn?.port ?? 3478));
+  const [username, setUsername] = useState(turn?.username ?? "");
+  const [password, setPassword] = useState(turn?.password ?? "");
+  const [tls, setTls] = useState(turn?.relayType === "TurnTls");
+  const [relayOnly, setRelayOnly] = useState(ice?.policy === "relay");
+  const [check, setCheck] = useState<ConnectionCheck>();
+  const [checking, setChecking] = useState(false);
+  const [changed, setChanged] = useState(false);
+
+  const run = useCallback((what: Ice | undefined) => {
+    setChecking(true);
+    void checkConnection(what)
+      .then(setCheck)
+      .finally(() => setChecking(false));
+  }, []);
+  // Once, when the card opens: the person shouldn't have to ask whether it works.
+  useEffect(() => run(readIce()), [run]);
+
+  const portNumber = Number(port);
+  // A browser won't use a relay without a name and a password.
+  const valid = host.trim() !== "" && Number.isInteger(portNumber) && portNumber > 0 && portNumber < 65536 && username !== "" && password !== "";
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const next = saveIce({ hostname: host.trim(), port: portNumber, ...(username ? { username } : {}), ...(password ? { password } : {}), relayType: tls ? "TurnTls" : "TurnUdp" }, relayOnly);
+    setIce(next);
+    setChanged(true);
+    run(next);
+  };
+  const remove = () => {
+    setIce(saveIce(undefined, false));
+    setHost("");
+    setUsername("");
+    setPassword("");
+    setRelayOnly(false);
+    setChanged(true);
+    run(undefined);
+  };
+
+  return (
+    <Card variant="outlined">
+      <VStack gap="md">
+        <VStack gap="xs">
+          <Split align="center">
+            <Heading level={2}>Connection</Heading>
+            <Button variant="ghost" disabled={checking} onClick={() => run(ice)}>
+              <RefreshIcon /> Check again
+            </Button>
+          </Split>
+          <Text tone="secondary">
+            Members' browsers and terminals link straight to each other. Most people need nothing here. Where a network blocks direct links, a relay (a TURN server) passes the traffic along. It sees only
+            encrypted data.
+          </Text>
+        </VStack>
+        <VStack gap="xs">
+          <ReachRow label="Finding this browser's address" reach={check?.address} checking={checking} />
+          <ReachRow label="Relay" reach={check?.relay} checking={checking && Boolean(turn)} missing="None set" />
+        </VStack>
+        {check && !checking && !check.address.ok && !check.relay && (
+          <Alert tone="warning" variant="tinted">
+            Nothing answered. This network may block the lookups a direct link needs. A relay usually gets through.
+          </Alert>
+        )}
+        {check?.relay && !checking && !check.relay.ok && (
+          <Alert tone="warning" variant="tinted">
+            The relay didn't answer. Check its address, port, name and password.
+          </Alert>
+        )}
+        <form onSubmit={save}>
+          <VStack gap="sm">
+            <Heading level={3}>Relay</Heading>
+            <Grid columns="minmax(0, 1fr) 7rem" gap="sm">
+              <TextField label="Server" placeholder="turn.example.org" value={host} onChange={(e) => setHost(e.target.value)} fullWidth autoComplete="off" />
+              <TextField label="Port" inputMode="numeric" value={port} onChange={(e) => setPort(e.target.value)} fullWidth autoComplete="off" />
+            </Grid>
+            <Grid columns={2} gap="sm">
+              <TextField label="Name" value={username} onChange={(e) => setUsername(e.target.value)} fullWidth autoComplete="off" />
+              <TextField label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} fullWidth autoComplete="off" />
+            </Grid>
+            <Switch label="Reach the relay over TLS" helperText="For a relay that listens on a secure port, usually 5349 or 443." checked={tls} onChange={setTls} />
+            <Switch label="Always use the relay" helperText="Never link directly. Slower, and useful mostly for testing the relay." checked={relayOnly} onChange={setRelayOnly} />
+            <Text tone="muted">The name and password are kept in this browser and sent only to the relay.</Text>
+            <HStack gap="sm" justify="end">
+              {turn && (
+                <Button variant="ghost" onClick={remove}>
+                  Remove the relay
+                </Button>
+              )}
+              <Button type="submit" variant="primary" disabled={!valid}>
+                Save and check
+              </Button>
+            </HStack>
+          </VStack>
+        </form>
+        {changed && (
+          <Alert tone="info" variant="tinted">
+            <VStack gap="xs">
+              <Text>Saved. Links already made keep the old setting until the page is loaded again.</Text>
+              <HStack>
+                <Button variant="secondary" onClick={() => location.reload()}>
+                  Reload now
+                </Button>
+              </HStack>
+            </VStack>
+          </Alert>
+        )}
+      </VStack>
+    </Card>
+  );
+}
+
+export function SettingsArea({ vine, settings, booted, backTo, onBack, onSettings, onName }: { vine: Vine; settings: Settings; booted: Row; backTo: string; onBack(): void; onSettings(s: Settings): void; onName(name: string, reload: boolean): void }) {
+  return (
+    <VStack gap="lg">
+      <VStack gap="sm">
+        <HStack>
+          <Button variant="ghost" onClick={onBack}>
+            <ArrowLeftIcon /> Back to {backTo}
+          </Button>
+        </HStack>
+        <Heading level={1}>Settings</Heading>
+        <Text tone="secondary">Set once for this browser. Everything here stays on this computer.</Text>
+      </VStack>
+      <Tabs
+        listLabel="Settings"
+        lazy
+        items={[
+          { value: "you", label: "You", icon: <UserIcon />, content: <NameCard vine={vine} name={String(booted.name ?? "")} onSaved={onName} /> },
+          { value: "connection", label: "Connection", icon: <NetworkIcon />, content: <ConnectionCard /> },
+          { value: "models", label: "Search and chat", icon: <ChatIcon />, content: <Setup vine={vine} settings={settings} onDone={onSettings} mode="settings" /> },
+          {
+            value: "browser",
+            label: "This browser",
+            icon: <LaptopIcon />,
+            content: (
+      <Card variant="outlined">
+              <VStack gap="xs">
+                <Heading level={2}>This browser</Heading>
+                <Split>
+                  <Text>Your key</Text>
+                  <Text tone="secondary">{String(booted.fingerprint ?? "")}</Text>
+                </Split>
+                <Split>
+                  <Text>Vine Context</Text>
+                  <Text tone="secondary">{String(booted.version ?? "")}</Text>
+                </Split>
+                <Text tone="muted">People can compare the key with what they see beside your name, to be sure it is you.</Text>
+              </VStack>
+            </Card>
+            ),
+          },
+        ]}
+      />
+    </VStack>
+  );
+}

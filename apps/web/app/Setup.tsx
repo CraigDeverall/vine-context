@@ -17,6 +17,7 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
+import type React from "react";
 import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
 import { providerFor } from "./provider-cache.js";
 import { gigabytes, runChecks, type Checks, type Settings } from "./settings.js";
@@ -34,7 +35,12 @@ interface Progress {
   done?: boolean;
 }
 
-export function Setup({ vine, settings, onDone }: { vine: Vine; settings: Settings; onDone(s: Settings): void }) {
+/**
+ * `mode` "first" is the first visit: it introduces itself and can be skipped. "settings" is the same
+ * choices inside Settings: no introduction, nothing to skip, and it says when it has saved.
+ */
+export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: Vine; settings: Settings; onDone(s: Settings): void; mode?: "first" | "settings"; name?: React.ReactNode }) {
+  const [saved, setSaved] = useState(false);
   const [checks, setChecks] = useState<Checks>();
   const [meaning, setMeaning] = useState(settings.meaning);
   const [rerank, setRerank] = useState(settings.rerank);
@@ -86,6 +92,8 @@ export function Setup({ vine, settings, onDone }: { vine: Vine; settings: Settin
         finish("chat", chat.kind === "openai" ? "The server answered." : undefined);
       }
       onDone({ done: true, meaning, rerank: meaning && rerank, chat });
+      setRunning(false);
+      setSaved(true);
     } catch (e) {
       setError(String((e as Error)?.message ?? e));
       setRunning(false);
@@ -94,13 +102,16 @@ export function Setup({ vine, settings, onDone }: { vine: Vine; settings: Settin
 
   return (
     <VStack gap="lg">
-      <VStack gap="xs">
-        <Heading level={1}>Set up Vine Context in this browser</Heading>
-        <Text tone="secondary">
-          Vine Context runs on your computer. This page has no server behind it: your contexts are kept in this browser and shared straight with the people you invite. Setting up downloads the models it uses,
-          once.
-        </Text>
-      </VStack>
+      {mode === "first" && (
+        <VStack gap="xs">
+          <Heading level={1}>Set up Vine Context in this browser</Heading>
+          <Text tone="secondary">
+            Vine Context runs on your computer. This page has no server behind it: your contexts are kept in this browser and shared straight with the people you invite. Setting up downloads the models it
+            uses, once.
+          </Text>
+        </VStack>
+      )}
+      {name}
 
       <Card variant="outlined">
         <VStack gap="sm">
@@ -203,7 +214,7 @@ export function Setup({ vine, settings, onDone }: { vine: Vine; settings: Settin
       )}
       {error && (
         <Alert tone="error" title="Set up didn't finish">
-          {error} What was downloaded is kept; press Set up to carry on.
+          {error} What was downloaded is kept; press the button again to carry on.
         </Alert>
       )}
       {Object.keys(progress).length > 0 && (
@@ -224,11 +235,14 @@ export function Setup({ vine, settings, onDone }: { vine: Vine; settings: Settin
       )}
 
       <HStack gap="sm" justify="end">
-        <Button variant="ghost" disabled={running} onClick={() => onDone({ done: true, meaning: false, rerank: false, chat: { kind: "none" } })}>
-          Skip for now
-        </Button>
-        <Button variant="primary" pending={running} disabled={running || serverIncomplete || (checks ? !checks.storage : true)} onClick={() => void run()}>
-          {needs > 0 ? `Set up (${needs >= 1e9 ? gigabytes(needs) : `${Math.round(needs / 1e6)} MB`})` : "Set up"}
+        {mode === "first" && (
+          <Button variant="ghost" disabled={running} onClick={() => onDone({ done: true, meaning: false, rerank: false, chat: { kind: "none" } })}>
+            Skip for now
+          </Button>
+        )}
+        {mode === "settings" && saved && !running && <Text tone="success">Saved.</Text>}
+        <Button variant="primary" pending={running} disabled={running || serverIncomplete || (checks ? !checks.storage : true)} onClick={() => (setSaved(false), void run())}>
+          {mode === "settings" ? "Save search and chat" : needs > 0 ? `Set up (${needs >= 1e9 ? gigabytes(needs) : `${Math.round(needs / 1e6)} MB`})` : "Set up"}
         </Button>
       </HStack>
     </VStack>
