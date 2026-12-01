@@ -71,6 +71,8 @@ createServer(async (req, res) => {
     res.writeHead(200, { "content-type": TYPES[extname(path)] ?? "application/octet-stream", "cache-control": "no-store" });
     res.end(file);
   } catch {
-    res.writeHead(404).end("not found");
+    // Something that fails after its reply has started (a client that went away) has no second answer to give.
+    if (res.headersSent) res.end();
+    else res.writeHead(404).end("not found");
   }
 }).listen(Number(process.env.PORT ?? 4173), "127.0.0.1", () => console.log(`vine web on http://localhost:${process.env.PORT ?? 4173}${testDir ? ` (test folder ${testDir})` : ""}`));

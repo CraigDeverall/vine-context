@@ -24,6 +24,7 @@ import { Brand } from "../../src/brand.js";
 import { VineTheme } from "../../src/theme.js";
 import { Chat } from "./Chat.js";
 import { Graph } from "./Graph.js";
+import { TabLabel, useNarrow, useSelectedTabInView } from "./narrow.js";
 import { readIce } from "./network.js";
 import { NameCard, SettingsArea } from "./SettingsArea.js";
 import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
@@ -156,6 +157,11 @@ function App() {
     setAsk(text);
     setTab("chat");
   };
+  // On a phone only the open tab shows its name and count, so the row is short: a warning count always shows.
+  const narrow = useNarrow();
+  const name = (value: string, label: string) => <TabLabel shown={!narrow || tab === value}>{label}</TabLabel>;
+  const count = (value: string, n: number) => (!narrow || tab === value ? <Badge tone="neutral">{n}</Badge> : undefined);
+  useSelectedTabInView();
   const lastKey = `vine-context-${profile}`;
   const [data, setData] = useState<ContextData>();
   const [notice, setNotice] = useState<string>();
@@ -335,18 +341,18 @@ function App() {
           value={tab}
           onValueChange={setTab}
           items={[
-            { value: "chat", label: "Chat", content: <Chat vine={vine} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
-            { value: "claims", label: "Claims", badge: <Badge tone="neutral">{data.claims.length}</Badge>, content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
-            { value: "questions", label: "Questions", badge: <Badge tone="neutral">{data.questions.length}</Badge>, content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
+            { value: "chat", label: name("chat", "Chat"), content: <Chat vine={vine} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings(true)} />, icon: <ChatIcon /> },
+            { value: "claims", label: name("claims", "Claims"), badge: count("claims", data.claims.length), content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
+            { value: "questions", label: name("questions", "Questions"), badge: count("questions", data.questions.length), content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
             {
               value: "conflicts",
-              label: "Conflicts",
-              badge: <Badge tone={data.conflicts.length ? "warning" : "neutral"}>{data.conflicts.length}</Badge>,
+              label: name("conflicts", "Conflicts"),
+              badge: data.conflicts.length ? <Badge tone="warning">{data.conflicts.length}</Badge> : count("conflicts", 0),
               content: <ConflictsTab vine={vine} context={context} data={data} onAsk={askChat} />,
               icon: <WarningIcon />,
             },
-            { value: "graph", label: "Graph", content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
-            { value: "people", label: "People", badge: <Badge tone="neutral">{(data.info.people ?? []).length}</Badge>, content: <People vine={vine} context={context} data={data} canInvite={!isExample} />, icon: <UsersIcon /> },
+            { value: "graph", label: name("graph", "Graph"), content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
+            { value: "people", label: name("people", "People"), badge: count("people", (data.info.people ?? []).length), content: <People vine={vine} context={context} data={data} canInvite={!isExample} />, icon: <UsersIcon /> },
           ]}
         />
       </VStack>

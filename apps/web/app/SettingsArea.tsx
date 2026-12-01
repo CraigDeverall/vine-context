@@ -9,6 +9,7 @@ import { Card } from "@squonkstack/ui/card";
 import { Grid } from "@squonkstack/ui/grid";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
+import { FieldRow } from "./narrow.js";
 import { ArrowLeftIcon, ChatIcon, LaptopIcon, NetworkIcon, RefreshIcon, UserIcon } from "@squonkstack/ui/icon";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
@@ -48,12 +49,12 @@ export function NameCard({ vine, name, onSaved }: { vine: Vine; name: string; on
         <VStack gap="sm">
           <Heading level={2}>Your name</Heading>
           <Text tone="secondary">What the other people in your contexts see beside what you record. It is the same in every context in this browser.</Text>
-          <HStack gap="sm" align="end">
+          <FieldRow>
             <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" />
             <Button type="submit" variant="primary" pending={busy} disabled={busy || !draft.trim() || draft.trim() === name}>
               Save
             </Button>
-          </HStack>
+          </FieldRow>
           {saved && <Text tone="success">Saved.</Text>}
         </VStack>
       </form>
@@ -130,12 +131,12 @@ function ConnectionCard() {
     <Card variant="outlined">
       <VStack gap="md">
         <VStack gap="xs">
-          <Split align="center">
+          <HStack gap="sm" align="center" justify="between" wrap>
             <Heading level={2}>Connection</Heading>
             <Button variant="ghost" disabled={checking} onClick={() => run(ice)}>
               <RefreshIcon /> Check again
             </Button>
-          </Split>
+          </HStack>
           <Text tone="secondary">
             Members' browsers and terminals link straight to each other. Most people need nothing here. Where a network blocks direct links, a relay (a TURN server) passes the traffic along. It sees only
             encrypted data.

@@ -9,6 +9,7 @@ import { Code } from "@squonkstack/ui/code";
 import { EmptyState } from "@squonkstack/ui/empty-state";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
+import { FieldRow } from "./narrow.js";
 import { Split } from "@squonkstack/ui/split";
 import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
@@ -54,12 +55,12 @@ function OneLine({ label, placeholder, action, pending, onSubmit }: { label: str
   };
   return (
     <form onSubmit={submit}>
-      <HStack gap="sm" align="end">
+      <FieldRow>
         <TextField label={label} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} fullWidth autoComplete="off" />
         <Button type="submit" variant="primary" pending={pending} disabled={pending || !text.trim()}>
           {action}
         </Button>
-      </HStack>
+      </FieldRow>
     </form>
   );
 }
