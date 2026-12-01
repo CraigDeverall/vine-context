@@ -295,6 +295,7 @@ In Claude Code the plugin adds to Claude Code's own interface:
 
 - **A band above the prompt** in every chat: this chat's context, who is online, and the latest news (what others' changes meant for you, or the latest thing someone synced).
 - **A status line entry, and a toast** when someone else's change or a sync digest arrives.
+- **`/explorer`:** the context as a graph in your browser, with a key, a filter and a time slider. It updates by itself, and the panel's *Explorer ›* opens it too.
 - **`/contexts`:** a panel beside the chat that updates by itself, with four tabs.
 
 | Tab | What it shows |
