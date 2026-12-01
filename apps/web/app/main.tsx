@@ -23,6 +23,7 @@ import { createRoot } from "react-dom/client";
 import { Brand } from "../../src/brand.js";
 import { VineTheme } from "../../src/theme.js";
 import { Chat } from "./Chat.js";
+import { deleteChats } from "./chats.js";
 import { Graph } from "./Graph.js";
 import { TabLabel, useNarrow, useSelectedTabInView } from "./narrow.js";
 import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
@@ -243,6 +244,8 @@ function App() {
   /** A context's files are gone from this browser: what the page kept about it goes too, and another is shown. */
   const afterDelete = async (name: string, left: string[]) => {
     forgetView(profile, name);
+    // Its chats go with it. A failure here leaves them in this browser, and is said.
+    await deleteChats(profile, name).catch(() => setNotice(`${name} was deleted, but its saved chats could not be removed from this browser.`));
     setContexts(left);
     setDeleted(name);
     if (name !== context) return;
@@ -347,7 +350,7 @@ function App() {
             <Badge tone={linked ? "success" : "neutral"} variant="dot">
               {linked ? `${linked} linked` : "No one else linked"}
             </Badge>
-            {contexts.length > 1 && <Select aria-label="Context" value={context} options={contexts.map((c) => ({ value: c, label: c }))} onChange={(c) => c && c !== context && void show(c).catch((e) => setNotice(String(e?.message ?? e)))} />}
+            {contexts.length > 0 && <Select aria-label="Context" value={context} options={contexts.map((c) => ({ value: c, label: c }))} onChange={(c) => c && c !== context && void show(c).catch((e) => setNotice(String(e?.message ?? e)))} />}
             {!isExample && (
               <Button variant="ghost" onClick={() => setAdding(true)}>
                 <AddIcon /> Add a context
@@ -384,7 +387,7 @@ function App() {
           value={tab}
           onValueChange={setTab}
           items={[
-            { value: "chat", label: name("chat", "Chat"), content: <Chat vine={vine} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings("models")} />, icon: <ChatIcon /> },
+            { value: "chat", label: name("chat", "Chat"), content: <Chat vine={vine} profile={profile} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings("models")} />, icon: <ChatIcon /> },
             { value: "claims", label: name("claims", "Claims"), badge: count("claims", data.claims.length), content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
             { value: "questions", label: name("questions", "Questions"), badge: count("questions", data.questions.length), content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
             {

@@ -1,10 +1,13 @@
 // What the page remembers about each context between visits, beside the
-// context itself: for now, the tab that was open. Kept in localStorage per
-// profile ("vine-view-<profile>"), as { context: { tab } }. Nothing secret
+// context itself: the tab that was open and the chat that was open (its id;
+// the chats themselves are in IndexedDB, chats.ts). Kept in localStorage per
+// profile ("vine-view-<profile>"), as { context: { tab, chat } }. Nothing secret
 // goes here: keys and passwords stay where settings.ts and network.ts keep
 // them, and the identity and each group's secret in the worker's saved files.
 interface View {
   tab?: string;
+  /** The chat that was open, or null for a new one that has nothing in it yet. */
+  chat?: string | null;
 }
 
 const key = (profile: string) => `vine-view-${profile}`;
