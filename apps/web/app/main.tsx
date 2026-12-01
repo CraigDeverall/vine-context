@@ -33,6 +33,14 @@ import { connect, type Row } from "./vine.js";
 
 // One profile per tab that asks for one (#p=two), so two tabs in one browser can be two members.
 const profile = new URLSearchParams(location.hash.slice(1)).get("p") ?? "main";
+// The example that ships with vine lives in a profile of its own, apart from the visitor's own identity and contexts.
+const EXAMPLE = "example";
+const isExample = profile === EXAMPLE;
+/** Loads the page again on another profile. */
+const goTo = (p: string) => {
+  location.hash = p === "main" ? "" : `p=${p}`;
+  location.reload();
+};
 
 /** What holds for every context, said where it is always in view. Each line is a property of vine, not a promise about this page. */
 function Assurances() {
@@ -82,6 +90,20 @@ function StartOrJoin({ onCreate, onJoin }: { onCreate(name: string): Promise<voi
       </VStack>
       {error && <Alert tone="error">{error}</Alert>}
       <Card variant="outlined">
+        <VStack gap="sm">
+          <Heading level={2}>Explore an example</Heading>
+          <Text tone="secondary">
+            Four people building Vine Context for a hackathon, over ten days: what they decided, what they changed their minds about, a disagreement they settled and one they didn't. It opens apart from your own
+            contexts, and you can change anything in it.
+          </Text>
+          <HStack justify="end">
+            <Button variant="primary" onClick={() => goTo(EXAMPLE)}>
+              Open the example
+            </Button>
+          </HStack>
+        </VStack>
+      </Card>
+      <Card variant="outlined">
         <form onSubmit={run("create", () => onCreate(slug))}>
           <VStack gap="sm">
             <Heading level={2}>Start a new context</Heading>
@@ -122,6 +144,8 @@ function App() {
   /** Every context this browser has, and whether another is being started or joined. */
   const [contexts, setContexts] = useState<string[]>([]);
   const [adding, setAdding] = useState(false);
+  /** The context being opened as the page starts: building its store can take a few seconds. */
+  const [opening, setOpening] = useState<string>();
   const lastKey = `vine-context-${profile}`;
   const [data, setData] = useState<ContextData>();
   const [notice, setNotice] = useState<string>();
@@ -130,7 +154,7 @@ function App() {
 
   useEffect(() => {
     vine
-      .ask<Row>("boot", { profile, embedder: settings.meaning ? "model" : "words", rerank: settings.rerank, defer: !settings.done, ice: readIce() })
+      .ask<Row>("boot", { profile, embedder: settings.meaning ? "model" : "words", rerank: settings.rerank, defer: !settings.done, ice: readIce(), example: isExample })
       .then(async (b) => {
         setBooted(b);
         setContexts(b.contexts);
@@ -138,8 +162,10 @@ function App() {
           // The one that was open last time, if this browser still has it.
           const last = localStorage.getItem(lastKey);
           const first = last && b.contexts.includes(last) ? last : b.contexts[0];
+          setOpening(first);
           await vine.ask("open", { name: first });
           setContext(first);
+          setOpening(undefined);
         }
       })
       .catch((e) => setFailed(String(e?.message ?? e)));
@@ -200,6 +226,13 @@ function App() {
     );
   else if (settingUp) body = <Setup vine={vine} settings={settings} onDone={finishSetup} name={<NameCard vine={vine} name={String(booted.name ?? "")} onSaved={renamed} />} />;
   else if (inSettings) body = <SettingsArea vine={vine} settings={settings} booted={booted} backTo={context ?? "start"} onBack={() => setInSettings(false)} onSettings={finishSetup} onName={renamed} />;
+  else if (opening && !context)
+    body = (
+      <HStack gap="sm" align="center">
+        <Spinner label="Opening the context" />
+        <Text tone="muted">Opening {opening}…</Text>
+      </HStack>
+    );
   else if (!context || adding)
     body = (
       <VStack gap="md">
@@ -247,11 +280,25 @@ function App() {
               {linked ? `${linked} linked` : "No one else linked"}
             </Badge>
             {contexts.length > 1 && <Select aria-label="Context" value={context} options={contexts.map((c) => ({ value: c, label: c }))} onChange={(c) => c && c !== context && void show(c).catch((e) => setNotice(String(e?.message ?? e)))} />}
-            <Button variant="ghost" onClick={() => setAdding(true)}>
-              <AddIcon /> Add a context
-            </Button>
+            {!isExample && (
+              <Button variant="ghost" onClick={() => setAdding(true)}>
+                <AddIcon /> Add a context
+              </Button>
+            )}
           </HStack>
         </Split>
+        {isExample && (
+          <Alert tone="info" variant="tinted">
+            <VStack gap="xs">
+              <Text>This is an example, and here you are Craig, who started it. Ask it things, record things, open the Graph and drag its slider back through ten days. What you change stays in this browser and is shared with no one.</Text>
+              <HStack>
+                <Button variant="secondary" onClick={() => goTo("main")}>
+                  Leave the example
+                </Button>
+              </HStack>
+            </VStack>
+          </Alert>
+        )}
         {notice && (
           <Alert tone="warning" variant="tinted">
             {notice}
@@ -266,7 +313,7 @@ function App() {
             { value: "claims", label: "Claims", badge: <Badge tone="neutral">{data.claims.length}</Badge>, content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
             { value: "questions", label: "Questions", badge: <Badge tone="neutral">{data.questions.length}</Badge>, content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
             { value: "graph", label: "Graph", content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
-            { value: "people", label: "People", badge: <Badge tone="neutral">{(data.info.people ?? []).length}</Badge>, content: <People vine={vine} context={context} data={data} />, icon: <UsersIcon /> },
+            { value: "people", label: "People", badge: <Badge tone="neutral">{(data.info.people ?? []).length}</Badge>, content: <People vine={vine} context={context} data={data} canInvite={!isExample} />, icon: <UsersIcon /> },
           ]}
         />
       </VStack>

@@ -164,7 +164,7 @@ export function Questions({ vine, context, data, refresh }: { vine: Vine; contex
   );
 }
 
-export function People({ vine, context, data }: { vine: Vine; context: string; data: ContextData }) {
+export function People({ vine, context, data, canInvite = true }: { vine: Vine; context: string; data: ContextData; canInvite?: boolean }) {
   const share = useAction();
   const [code, setCode] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -186,7 +186,8 @@ export function People({ vine, context, data }: { vine: Vine; context: string; d
           </Split>
         ))}
       </VStack>
-      <VStack gap="sm">
+      {!canInvite && <Text tone="muted">The example isn't shared: everyone who opens it is the same person in it. Start a context of your own to invite people.</Text>}
+      {canInvite && <VStack gap="sm">
         <Heading level={2}>Invite someone</Heading>
         <Text tone="secondary">A join code lets one person in. Send it to them; they paste it into their own Vine Context, in a browser or a terminal. This browser has to be open for the code to be answered.</Text>
         {admin ? (
@@ -212,7 +213,7 @@ export function People({ vine, context, data }: { vine: Vine; context: string; d
             </VStack>
           </Card>
         )}
-      </VStack>
+      </VStack>}
     </VStack>
   );
 }

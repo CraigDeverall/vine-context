@@ -17,7 +17,7 @@ import { DEFAULT_STUN } from "../../src/p2p/ice.js";
 import { parseCode } from "../../src/p2p/link.js";
 import { nostrSignaller } from "../../src/p2p/signal.js";
 import { fromPage } from "./platform/datachannel.js";
-import { existsSync, readdirSync, seed } from "./platform/fs.js";
+import { existsSync, mkdirSync, readdirSync, seed, writeFileSync } from "./platform/fs.js";
 import { persist } from "./platform/persist.js";
 import { loadModel, modelState, ready } from "./platform/embed.js";
 import { counts, failNext, onBroken, onStore, prepareStore, reopenStore } from "./platform/relate.js";
@@ -68,7 +68,26 @@ async function prepareModels(p: { embedder?: boolean; reranker?: boolean }) {
   return out;
 }
 
-async function boot(p: { profile?: string; user?: string; embedder?: "model" | "words"; rerank?: boolean; defer?: boolean; ice?: Ice }) {
+/**
+ * The example that ships with vine, for a profile of its own: its creator's throwaway key becomes this
+ * profile's identity (as it does for an agent pointed at the example in a terminal), so the visitor can
+ * change anything in it, and its change log is placed as a replica for the host to build the store from.
+ * It is not shared: every visitor has the same key and the same context, so two that shared it would be one.
+ */
+async function placeExample() {
+  const res = await fetch(new URL("./example.json", self.location.href));
+  if (!res.ok) throw new Error(`The example isn't here (${res.status}).`);
+  const example = (await res.json()) as { identity: Record<string, string>; group: { id: string; name: string; secret: string }; changes: never[] };
+  mkdirSync(DATA, { recursive: true });
+  writeFileSync(`${DATA}/identity.json`, JSON.stringify({ ...example.identity, name: EXAMPLE_NAME }, null, 1) + "\n");
+  const dir = hostDir(DATA, example.group.name);
+  if (!placeReplica(DATA, example.group.name, example.group, example.changes, example.identity.publicKey)) throw new Error("This profile already has a different context with the example's name.");
+  writeFileSync(`${dir}/sharing.json`, JSON.stringify({ on: false }) + "\n");
+}
+/** Who the visitor is in the example: its creator and admin. */
+const EXAMPLE_NAME = "Craig";
+
+async function boot(p: { profile?: string; user?: string; embedder?: "model" | "words"; rerank?: boolean; defer?: boolean; ice?: Ice; example?: boolean }) {
   useRerank = Boolean(p.rerank);
   defaultIce = p.ice?.servers?.length ? p.ice : undefined;
   profile = /^[a-z0-9]{1,12}$/.test(p.profile ?? "") ? p.profile! : "main";
@@ -88,6 +107,8 @@ async function boot(p: { profile?: string; user?: string; embedder?: "model" | "
     "/models/temporal-claims/instructions.md": instructions,
   });
   const saved = await persist(`vine-${profile}`, DATA);
+  // Only into a profile that has nothing: never over an identity someone already has.
+  if (p.example && !existsSync(`${DATA}/identity.json`)) await placeExample();
   const me = loadIdentity(DATA);
   return { profile, version, saved_files: saved.files, name: me.name, fingerprint: fingerprint(me.publicKey), contexts: contexts() };
 }

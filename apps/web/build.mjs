@@ -4,7 +4,7 @@
 // VINE_WEB_DIST=<folder name> builds into that folder beside this file instead of dist,
 // and VINE_WEB_ENTRIES=chattest,worker builds only those entry points: a test build that
 // someone else's unfinished work on the app can't break.
-import { copyFileSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -72,4 +72,12 @@ for (const page of ["index.html", "bench.html"]) copyFileSync(join(here, page), 
 writeFileSync(join(out, "selftest.html"), '<!doctype html><meta charset="utf-8"><title>selftest running</title><pre id="out">running…</pre><script type="module" src="./selftest.js"></script>\n');
 writeFileSync(join(out, "chattest.html"), '<!doctype html><meta charset="utf-8"><title>chat test running</title><pre id="out">running…</pre><script type="module" src="./chattest.js"></script>\n');
 copyFileSync(require.resolve("@relate/relate-wasm/relate_bg.wasm"), join(out, "relate_bg.wasm"));
+// The example context that ships with vine (examples/data, made by scripts/make-examples.ts): its
+// change log, its group, and the throwaway key of its creator. The page loads it into a profile of its own.
+const example = join(here, "..", "..", "examples", "data");
+const lines = readFileSync(join(example, "hosts", "vine-entry", "changes.jsonl"), "utf8").split("\n").filter(Boolean);
+writeFileSync(
+  join(out, "example.json"),
+  JSON.stringify({ identity: JSON.parse(readFileSync(join(example, "identity.json"), "utf8")), group: JSON.parse(readFileSync(join(example, "hosts", "vine-entry", "group.json"), "utf8")), changes: lines.map((l) => JSON.parse(l)) }),
+);
 for (const f of ["app.js", "app.css", "worker.js", "relate_bg.wasm"]) if (existsSync(join(out, f))) console.log(`${f}: ${Math.round(statSync(join(out, f)).size / 1024)} KB`);

@@ -19,7 +19,8 @@ const key = (profile: string) => `vine-settings-${profile}`;
 
 export function loadSettings(profile: string): Settings {
   try {
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(key(profile)) ?? "null") ?? {}) };
+    // A profile that was never set up (the example's) takes what the main one was set up with: the models are the browser's, not the profile's.
+    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(key(profile)) ?? localStorage.getItem(key("main")) ?? "null") ?? {}) };
   } catch {
     return { ...DEFAULTS };
   }
