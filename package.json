@@ -7,7 +7,7 @@
     "type": "git",
     "url": "git+https://github.com/vine-context/vine-context.git"
   },
-  "homepage": "https://vine-context.deverall.nz/",
+  "homepage": "https://vine-context.org/",
   "bugs": "https://github.com/vine-context/vine-context/issues",
   "type": "module",
   "engines": {
