@@ -2,8 +2,34 @@
 
 Work in progress. This folder builds vine for a browser with nothing under
 `src/` changed: the bundler points each Node part that vine imports at a
-stand-in in `platform/`. The page so far is a test bench (create or join a
-context, add and search claims, make a join code), not the designed app.
+stand-in in `platform/`. The page is hosted as static files and everything
+else runs on the visitor's computer: their contexts, search, and chat.
+
+## The app
+
+Built with `@squonkstack/ui` and the Vine Context theme, the same as vine's
+views in `apps/src` (`app/`):
+
+- **Set up** (`app/Setup.tsx`), on a first visit and from Settings. It says
+  what this browser can do (storage, space allowed, WebGPU) before fetching
+  anything, then downloads what was chosen with progress: the sentence model
+  for search by meaning, the reranker, and a chat model. Each part stands on
+  its own: search matches words until the sentence model is in, and every
+  action works from the forms with no chat model.
+- **Start or join a context**, then four tabs: **Chat**, **Claims** (add,
+  search, list), **Questions** (ask, list) and **People** (who is linked, and
+  join codes).
+- **Chat** (`app/Chat.tsx`, `models/chat.ts`). The model decides what a
+  message is (a question for the context, a fact to record, something nobody
+  knows, a request to list or to check, or small talk) and the page makes the
+  tool call. Each reply says what was done, and a write can be undone while
+  vine still holds it (ten seconds).
+- **Where the chat model comes from** (`models/provider.ts`): a small model
+  in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
+  (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this
+  browser), or none.
+
+`bench.html` is the earlier plain test page; `selftest.html` runs by itself.
 
 ## How it fits together
 
@@ -51,6 +77,45 @@ a first visit and then, after reloading itself, as a returning one.
 | Chromium 156 (Claude's pane) | `selftest.html` passed, first and returning visit |
 | Model tests on the WASM store, in Node | 35 of 35 (`vitest.wasm.config.ts`) |
 
+## The chat model and the reranker, measured
+
+**Chat model** (WebLLM on WebGPU, temperature 0, replies held to a JSON schema;
+the tests are in the untracked `spikes/llm` folder). Three sets of 20
+messages: one the prompt was first written against, one it had not seen, and
+one written before any change was made against the second, run once at the
+end. "Right action" is choosing the right tool; "fully right" also needs the
+right text and the right link to an existing item.
+
+| Qwen 3.5, 0.8B, held-out set | Right action | Fully right | Links right | Seconds a turn |
+|---|---|---|---|---|
+| Chat loop as first written | 9 / 20 | 7 / 20 | 0 / 4 | 2.5 |
+| "The person says: " before the message | 10 / 20 | 8 / 20 | 1 / 4 | 2.5 |
+| That, and the reason asked for before the kind (what the app uses) | **17 / 20** | 11 / 20 | 2 / 4 | 4.1 |
+| Two smaller decisions in place of one | 10 / 20 | 7 / 20 | 2 / 4 | 2.8 |
+| Two decisions, with the reason | 11 / 20 | 8 / 20 | 2 / 4 | 3.6 |
+
+- As first written, the small model called nearly every message a question
+  to look up. Asking it to say what the message does before naming its kind
+  is what fixed that; on the unseen set the same change took it from 7 to 15.
+- "Fully right" understates it: three of the nine misses are the test's
+  stand-in search (word overlap) finding nothing to answer from. The app's
+  search is by meaning.
+- Its real weak spots: linking a new fact to the item it answers or replaces
+  (2 of 4, and one link it shouldn't have made), and "we still don't know…"
+  taken as a lookup. Hence Undo, and the note under the chat.
+- Qwen 3.5, 2B scored 14 of 20 on the unseen set with the loop as first
+  written, where 0.8B scored 6. It was not run on the variants or the
+  held-out set.
+- In the app, in Claude's pane: the 0.4 GB model downloaded in under a
+  minute; a question was answered from the context in 6.3 s and a fact
+  recorded in 5.6 s.
+
+**Reranker** (`cross-encoder/ms-marco-MiniLM-L-6-v2` under transformers.js,
+30 claims, 14 questions): off, the right claim was first 10 times and in the
+top three 13 times, at 20 ms a search; on, first 11 times and in the top
+three 11 times, at 136 ms. No clear gain on short claims, so it is off unless
+turned on in Set up.
+
 ## What testing found, and what was done
 
 - **Safari's storage error.** A broken store is now emptied and rebuilt from
@@ -67,6 +132,11 @@ a first visit and then, after reloading itself, as a returning one.
   on WASM. Its "shaky" list now finds the contradicted claims once, first:
   0.2 s native, 0.8 s WASM.
 - **WebRTC is not in workers.** See "How it fits together".
+- **`scrollIntoView` returns a Promise in current Chromium.** An effect that
+  returned it blanked the page (React called it as a cleanup).
+- **A page's storage allowance is shared across ports of one host**, and
+  follows free disk space: with the spike's models cached under another port,
+  the app was allowed 0.2 GB. Set up says so before it downloads.
 - **A background tab's page timers are slowed by the browser.** Tests driven
   from a background tab looked hung; vine itself (in the worker) kept time.
 
@@ -79,8 +149,12 @@ a first visit and then, after reloading itself, as a returning one.
 - **The TURN setting is a `localStorage` entry** (`vine-ice`), with no form.
 - **The sentence model and its runtime are fetched from huggingface.co and
   jsdelivr** on first use (about 34 MB), then cached by the browser.
-- **The page is a test bench**, not the designed app: no explorer, no
-  conflicts view, no chat.
+- **No explorer or conflicts view yet**, and one context at a time (the first
+  this browser has). At phone width the fourth tab scrolls out of view.
+- **A hosted model with a key** works only where the provider speaks
+  OpenAI's chat API and allows calls from a browser; an Anthropic-style API
+  is not wired in. Chat with a model server was not tested against a real one.
+- **Chat on Safari is untested.** The models in the browser need WebGPU.
 - Not tested: a strict NAT, Firefox (not installed here), more than a few
   hundred changes, several contexts open at once beyond two.
 - `apps/web` has its own `package.json` and is type-checked on its own

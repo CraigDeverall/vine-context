@@ -25,18 +25,20 @@ let loading: Promise<void> | undefined;
 export const modelState = { asked: false, loaded: false, load_ms: 0, made: 0, missed: 0, error: undefined as string | undefined };
 
 /** Starts loading the model (about 34 MB the first time, from the browser's cache after). */
-export function loadModel(): Promise<void> {
+export function loadModel(onProgress?: (p: { file?: string; progress?: number; loaded?: number; total?: number; status?: string }) => void): Promise<void> {
   modelState.asked = true;
   loading ??= (async () => {
     const t0 = performance.now();
     try {
       const { env, pipeline } = await import("@huggingface/transformers");
       env.allowLocalModels = false;
-      extract = (await pipeline("feature-extraction", REPO, { dtype: "q8", device: "wasm" })) as never;
+      extract = (await pipeline("feature-extraction", REPO, { dtype: "q8", device: "wasm", progress_callback: onProgress as never })) as never;
       modelState.loaded = true;
       modelState.load_ms = Math.round(performance.now() - t0);
     } catch (e) {
       modelState.error = String((e as Error)?.message ?? e);
+      // So a later try (the person fixes their connection and presses Set up again) starts over.
+      loading = undefined;
       throw e;
     }
   })();

@@ -21,6 +21,7 @@ import { existsSync, readdirSync, seed } from "./platform/fs.js";
 import { persist } from "./platform/persist.js";
 import { loadModel, modelState, ready } from "./platform/embed.js";
 import { counts, failNext, onBroken, onStore, prepareStore, reopenStore } from "./platform/relate.js";
+import { loadReranker, rerank, rerankState } from "./platform/rerank.js";
 
 const DATA = "/data";
 let profile = "main";
@@ -44,13 +45,39 @@ let useModel = true;
 /** The STUN and TURN servers this browser was told to use (the page keeps them), for every context and join. */
 let defaultIce: Ice | undefined;
 
-async function boot(p: { profile?: string; user?: string; embedder?: "model" | "words"; ice?: Ice }) {
+/** Put search results in the reranker's order (see platform/rerank.ts). */
+let useRerank = false;
+
+/** Tells the page how a model's download is going. */
+const downloading = (model: "embedder" | "reranker") => (p: { file?: string; progress?: number; loaded?: number; total?: number; status?: string }) =>
+  post({ event: "download", data: { model, file: p.file, status: p.status, progress: p.progress, loaded: p.loaded, total: p.total } });
+
+/** Fetches the models this browser was set up to use (the Set up screen calls this, and shows the progress). */
+async function prepareModels(p: { embedder?: boolean; reranker?: boolean }) {
+  const out: Record<string, unknown> = {};
+  if (p.embedder) {
+    await loadModel(downloading("embedder"));
+    out.embedder = { ...modelState };
+    for (const name of hosts.keys()) backfill(name);
+  }
+  if (p.reranker) {
+    await loadReranker(downloading("reranker"));
+    out.reranker = { ...rerankState };
+  }
+  useRerank = Boolean(p.reranker);
+  return out;
+}
+
+async function boot(p: { profile?: string; user?: string; embedder?: "model" | "words"; rerank?: boolean; defer?: boolean; ice?: Ice }) {
+  useRerank = Boolean(p.rerank);
   defaultIce = p.ice?.servers?.length ? p.ice : undefined;
   profile = /^[a-z0-9]{1,12}$/.test(p.profile ?? "") ? p.profile! : "main";
   useModel = p.embedder !== "words";
   process.env.VINE_EMBEDDER = useModel ? "model" : "hash";
   // Fetched now, in the background: by the first search it is usually there.
-  if (useModel) void loadModel().catch((e) => log("model", `the sentence model didn't load (${e.message ?? e}): search matches words until it does`));
+  // `defer` leaves the fetching to the Set up screen, which asks first.
+  if (useModel && !p.defer) void loadModel().catch((e) => log("model", `the sentence model didn't load (${e.message ?? e}): search matches words until it does`));
+  if (useRerank && !p.defer) void loadReranker().catch((e) => log("model", `the reranker didn't load (${e.message ?? e}): search keeps its own order`));
   process.env.VINE_NO_UPDATE_CHECK = "1";
   if (p.user) process.env.VINE_USER = p.user;
   // What vine ships with, where it looks for it (src/core/package-root.ts walks up from this script to package.json).
@@ -180,7 +207,13 @@ const methods: Record<string, (p: any) => unknown> = {
       await recovering.get(p.context);
       const h = hosts.get(p.context);
       if (!h) throw new Error(`'${p.context}' is not open in this tab.`);
-      return h.local.request(p.method, p.params);
+      const result = await h.local.request(p.method, p.params);
+      // Search results, read against the question one by one, in the order that gives.
+      if (useRerank && call?.tool === "search" && Array.isArray(result) && result.length > 1 && typeof call.args?.query === "string") {
+        const scores = await rerank(call.args.query, result.map((r) => String(r.text ?? "")));
+        if (scores) return result.map((r, i) => ({ ...r, rerank: Math.round(scores[i]! * 1000) / 1000 })).sort((a, b) => b.rerank - a.rerank);
+      }
+      return result;
     };
     try {
       return await once();
@@ -192,7 +225,11 @@ const methods: Record<string, (p: any) => unknown> = {
       return once();
     }
   },
-  stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries), model: { ...modelState } }),
+  stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries), model: { ...modelState }, reranker: { ...rerankState, on: useRerank } }),
+  prepare_models: prepareModels,
+  set_rerank: (p: { on: boolean }) => (useRerank = Boolean(p.on)),
+  // The reranker's scores for texts against a query, on their own: for measuring it.
+  rerank: (p: { query: string; texts: string[] }) => rerank(p.query, p.texts),
   // How many items in a context's store have a search vector, and how many are waiting for one.
   vectors: (p: { context: string }) => onStore(storeDir(p.context), "MATCH (n:Claim|Question) RETURN count(n.embedding) AS have, count(n) AS items, size(collect(n.embedding)[0]) AS dim")[0],
   // Tests: the next statement on a context's store fails as a storage error does.

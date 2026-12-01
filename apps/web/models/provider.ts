@@ -1,0 +1,127 @@
+// Where the chat's language model comes from. The chat (chat.ts) needs one
+// thing of a model: given a system line, a few worked examples and a message,
+// return text, held to a JSON schema when one is given. Every provider below
+// does that; none of them sees vine's tools or data except through the text
+// the chat hands it.
+//
+//   - webllm:  a small model in this browser tab, on WebGPU. Nothing leaves it.
+//   - openai:  any server that speaks OpenAI's chat completions: a local one
+//              (Ollama, LM Studio, llama.cpp) or a hosted one with an API key.
+//   - none:    no chat. Every action still works from the forms.
+//
+// A key, when one is given, is kept in this browser's storage and sent only
+// to the address the person entered.
+
+export type Row = Record<string, any>;
+
+export interface Ask {
+  system: string;
+  /** Worked examples: what was said, and the JSON the model should have answered. */
+  examples?: [string, Row][];
+  user: string;
+  /** A JSON schema the reply must match. Left out, the reply is plain text. */
+  schema?: Row;
+  maxTokens?: number;
+}
+
+export interface ChatProvider {
+  /** What to call it in the interface. */
+  readonly label: string;
+  /** Loads the model, or checks the server answers. `onProgress` hears 0 to 1 and a line of text. */
+  prepare(onProgress?: (fraction: number, text: string) => void): Promise<void>;
+  complete(ask: Ask): Promise<string>;
+}
+
+export type ProviderConfig =
+  | { kind: "none" }
+  | { kind: "webllm"; model: string }
+  | { kind: "openai"; baseUrl: string; model: string; apiKey?: string };
+
+/** The models offered for running in the browser, with what was measured for each (see README.md). */
+export const LOCAL_MODELS = [
+  { id: "Qwen3.5-0.8B-q4f16_1-MLC", name: "Qwen 3.5, 0.8B", download: "About 0.4 GB", seconds: 4, tested: "In tests it chose the right action for 17 of 20 messages, and linked a new fact to the right item about half the time." },
+  { id: "Qwen3.5-2B-q4f16_1-MLC", name: "Qwen 3.5, 2B", download: "About 1.0 GB", seconds: 6, tested: "Slower and larger. It chose the right action for 14 of 20 messages where the smaller model chose 7, before the changes that lifted the smaller one; not tested since." },
+] as const;
+
+const messages = (a: Ask) => [
+  { role: "system", content: a.system },
+  ...(a.examples ?? []).flatMap(([u, r]) => [
+    { role: "user", content: u },
+    { role: "assistant", content: JSON.stringify(r) },
+  ]),
+  { role: "user", content: a.user },
+];
+
+/** Qwen 3.5 writes an empty <think></think> before its answer even with thinking off. */
+const unthink = (s: string) => s.replace(/^\s*<think>[\s\S]*?<\/think>\s*/, "");
+
+/** The first JSON object in a reply, for servers that can't be held to a schema. */
+function firstJson(s: string): string {
+  const start = s.indexOf("{");
+  const end = s.lastIndexOf("}");
+  return start >= 0 && end > start ? s.slice(start, end + 1) : s;
+}
+
+function webllm(model: string): ChatProvider {
+  let engine: any;
+  return {
+    label: LOCAL_MODELS.find((m) => m.id === model)?.name ?? model,
+    async prepare(onProgress) {
+      if (engine) return;
+      if (!("gpu" in navigator)) throw new Error("This browser has no WebGPU, which a model in the browser needs. Choose another way to chat, or use the forms.");
+      const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+      engine = await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) });
+    },
+    async complete(a) {
+      await this.prepare();
+      const r = await engine.chat.completions.create({
+        messages: messages(a),
+        temperature: 0,
+        max_tokens: a.maxTokens ?? 120,
+        ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : {}),
+        extra_body: { enable_thinking: false },
+      });
+      return unthink(r.choices[0].message.content ?? "");
+    },
+  };
+}
+
+function openai(c: { baseUrl: string; model: string; apiKey?: string }): ChatProvider {
+  const url = `${c.baseUrl.replace(/\/+$/, "")}/chat/completions`;
+  const post = async (body: Row) => {
+    const res = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json", ...(c.apiKey ? { authorization: `Bearer ${c.apiKey}` } : {}) },
+      body: JSON.stringify(body),
+    });
+    if (!res.ok) throw Object.assign(new Error(`${url} answered ${res.status}: ${(await res.text()).slice(0, 200)}`), { status: res.status });
+    return String((await res.json()).choices?.[0]?.message?.content ?? "");
+  };
+  // Not every server takes a schema; one that refused it once isn't asked again.
+  let schemas = true;
+  return {
+    label: `${c.model} at ${new URL(url).host}`,
+    async prepare() {
+      await post({ model: c.model, messages: [{ role: "user", content: "Say OK." }], max_tokens: 5 });
+    },
+    async complete(a) {
+      const base = { model: c.model, messages: messages(a), temperature: 0, max_tokens: a.maxTokens ?? 200 };
+      if (a.schema && schemas) {
+        try {
+          return unthink(await post({ ...base, response_format: { type: "json_schema", json_schema: { name: "reply", strict: true, schema: a.schema } } }));
+        } catch (e) {
+          if ((e as { status?: number }).status !== 400) throw e;
+          schemas = false;
+        }
+      }
+      const text = unthink(await post(a.schema ? { ...base, messages: [...base.messages.slice(0, -1), { role: "user", content: `${a.user}\n\nAnswer with one JSON object matching this schema, and nothing else:\n${JSON.stringify(a.schema)}` }] } : base));
+      return a.schema ? firstJson(text) : text;
+    },
+  };
+}
+
+export function makeProvider(c: ProviderConfig): ChatProvider | undefined {
+  if (c.kind === "webllm") return webllm(c.model);
+  if (c.kind === "openai") return openai(c);
+  return undefined;
+}

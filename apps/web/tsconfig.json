@@ -4,6 +4,7 @@
     "module": "ESNext",
     "moduleResolution": "Bundler",
     "lib": ["ES2023", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "skipLibCheck": true,
@@ -13,6 +14,6 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["*.ts", "platform/*.ts"],
+  "include": ["*.ts", "platform/*.ts", "models/*.ts", "app/*.ts", "app/*.tsx", "../src/env.d.ts"],
   "exclude": ["embed-test.ts", "vitest*.ts"]
 }
