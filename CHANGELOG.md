@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.10 (2026-12-01)
+
+### Search by meaning on older Linux
+
+The Linux embedder packages (0.1.0) were linked against the build machine's
+glibc, 2.43, so on Ubuntu 24.04 (2.39), Debian 12 (2.36) and anything older
+the addon did not load and search fell back to matching words. The embedder
+packages are now 0.1.1, and the Linux ones are linked against glibc 2.28:
+they load on Debian 10, Ubuntu 20.04, RHEL 8 and everything newer. The
+macOS and Windows packages are rebuilt unchanged.
+
+- `npm run build:embedder -- --target x86_64-unknown-linux-gnu.2.28` builds
+  against a named glibc (it needs zig and cargo-zigbuild).
+- CI fails the Linux builds if the addon asks for a glibc newer than 2.28,
+  and loads the addon in a Debian 12 container.
+- The embedder tests skip where the addon is there but cannot load, instead
+  of failing; `vine doctor` already says when that is so.
+
 ## 0.2.9 (2026-12-01)
 
 ### Search no longer matches on pronouns and other filler words

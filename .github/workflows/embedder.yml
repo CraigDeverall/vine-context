@@ -40,8 +40,10 @@ jobs:
           - { name: darwin-arm64, os: macos-latest, node-arch: arm64 }
           # Cross-compiled on Apple silicon, then run by an x64 Node under Rosetta.
           - { name: darwin-x64, os: macos-latest, node-arch: x64, target: x86_64-apple-darwin }
-          - { name: linux-x64, os: ubuntu-latest, node-arch: x64 }
-          - { name: linux-arm64, os: ubuntu-24.04-arm, node-arch: arm64 }
+          # Linked against glibc 2.28 (cargo-zigbuild), not the runner's own, so
+          # the addon loads on Debian 10, RHEL 8, Ubuntu 20.04 and everything newer.
+          - { name: linux-x64, os: ubuntu-latest, node-arch: x64, target: x86_64-unknown-linux-gnu.2.28, glibc: "2.28" }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, node-arch: arm64, target: aarch64-unknown-linux-gnu.2.28, glibc: "2.28" }
           - { name: win32-x64, os: windows-latest, node-arch: x64 }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
@@ -57,7 +59,16 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          if [ -n "${{ matrix.target }}" ]; then rustup target add "${{ matrix.target }}"; fi
+          # The triple alone: a glibc version after it (.2.28) is for cargo-zigbuild.
+          target="${{ matrix.target }}"
+          if [ -n "$target" ]; then rustup target add "${target%%.*}"; fi
+      - if: matrix.glibc
+        uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: zig and cargo-zigbuild
+        if: matrix.glibc
+        run: pip install ziglang==0.17.1 cargo-zigbuild==0.24.1
       - uses: actions/cache@v6
         with:
           path: |
@@ -69,6 +80,23 @@ jobs:
       - name: Build the addon and fetch the model
         shell: bash
         run: node scripts/build-embedder.mjs bge-small ${{ matrix.target && format('--target {0}', matrix.target) || '' }}
+      - name: The addon needs no glibc newer than ${{ matrix.glibc }}
+        if: matrix.glibc
+        shell: bash
+        run: |
+          needs=$(objdump -T native/embedder/dist/embedder.node | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1)
+          echo "newest glibc symbol version the addon asks for: $needs"
+          test -n "$needs"
+          test "$(printf '%s\n' "GLIBC_${{ matrix.glibc }}" "$needs" | sort -V | tail -1)" = "GLIBC_${{ matrix.glibc }}"
+      # Debian 12 has glibc 2.36, older than the runner's: the addon must load and embed there too.
+      - name: The addon runs on an older Linux
+        if: matrix.glibc
+        run: >
+          docker run --rm -v "$PWD/native/embedder/dist:/embedder:ro" node:22-bookworm-slim node -e
+          'const m = new (require("/embedder/embedder.node").Model)("/embedder/models/bge-small-en-v1.5", "model_quantized.onnx", "cls", 256);
+          const v = m.embed("The release is in December.");
+          if (v.length !== 384) throw new Error("got " + v.length + " numbers");
+          console.log("glibc " + process.report.getReport().header.glibcVersionRuntime + ": " + v.length + " numbers")'
       - name: Assemble the platform package
         run: node scripts/pack-embedder.mjs --pack
       - name: The package is named for this job's platform

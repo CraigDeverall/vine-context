@@ -53,7 +53,11 @@ describe("embedders", () => {
       const spec = MODELS["bge-small"]!;
       const installed = existsSync(join(embedderDir(), "models", spec.dir, spec.file));
       const c = chooseEmbedder("auto");
-      if (installed) {
+      // Installed, but its addon doesn't load on this machine (an older glibc, say): the hash, with that reason.
+      if (installed && !runs("bge-small")) {
+        expect(c.embedder).toBeInstanceOf(HashEmbedder);
+        expect(c.why).toMatch(/is installed but doesn't run here/);
+      } else if (installed) {
         expect(c.embedder).toBeInstanceOf(ModelEmbedder);
         expect(c.embedder.name).toBe(spec.name);
         expect(c.why).toMatch(/installed with vine: search matches meaning/);
@@ -151,15 +155,19 @@ describe("the hash embedder's name", () => {
   });
 });
 
-// Runs only where `npm run build:embedder` has been run, unless VINE_TEST_EMBEDDER names the model: then it must run.
-const built = (short: string) => {
+// Does the model's addon load and embed on this machine? False where it isn't built or installed, and where
+// it is but can't load. With VINE_TEST_EMBEDDER naming the model it is taken to: the tests then fail, not skip.
+const runs = (short: string) => {
   if (process.env.VINE_TEST_EMBEDDER === short) return true;
-  const m = MODELS[short]!;
-  return existsSync(join(embedderDir(), "embedder.node")) && existsSync(join(embedderDir(), "models", m.dir, m.file));
+  try {
+    return new ModelEmbedder(MODELS[short]!).embed("hello graph")?.length === MODELS[short]!.dim;
+  } catch {
+    return false;
+  }
 };
 
 describe.each(Object.keys(MODELS))("the %s model embedder", (short) => {
-  it.skipIf(!built(short))("embeds to unit vectors that rank by meaning", () => {
+  it.skipIf(!runs(short))("embeds to unit vectors that rank by meaning", () => {
     const e = makeEmbedder(short);
     expect(e.name).toBe(MODELS[short]!.name);
     const v = e.embed("The release is scheduled for the first week of December.")!;
@@ -173,7 +181,7 @@ describe.each(Object.keys(MODELS))("the %s model embedder", (short) => {
     expect(makeEmbedder(e.name).name).toBe(e.name);
   });
 
-  it.skipIf(!built(short))("takes over a graph written with the hash embedder", async () => {
+  it.skipIf(!runs(short))("takes over a graph written with the hash embedder", async () => {
     const dataDir = tempDir();
     const release = await seed(await Graph.open({ dataDir, name: "upgrade" }));
     const g = await Graph.open({ dataDir, name: "upgrade", embedder: makeEmbedder(short) });

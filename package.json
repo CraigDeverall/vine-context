@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "description": "Vine Context – P2P Shared Context Graphs. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
   "repository": {
@@ -79,10 +79,10 @@
     "vitest": "^5.1.2"
   },
   "optionalDependencies": {
-    "vine-context-embedder-darwin-arm64": "0.1.0",
-    "vine-context-embedder-darwin-x64": "0.1.0",
-    "vine-context-embedder-linux-arm64": "0.1.0",
-    "vine-context-embedder-linux-x64": "0.1.0",
-    "vine-context-embedder-win32-x64": "0.1.0"
+    "vine-context-embedder-darwin-arm64": "0.1.1",
+    "vine-context-embedder-darwin-x64": "0.1.1",
+    "vine-context-embedder-linux-arm64": "0.1.1",
+    "vine-context-embedder-linux-x64": "0.1.1",
+    "vine-context-embedder-win32-x64": "0.1.1"
   }
 }
