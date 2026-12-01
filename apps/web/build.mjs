@@ -69,6 +69,9 @@ await build({
 });
 mkdirSync(out, { recursive: true });
 for (const page of ["index.html", "bench.html"]) copyFileSync(join(here, page), join(out, page));
+// The tab's icon is the one vine's own views use (apps/favicon.svg); og.png is the picture a link to the page is shown with.
+copyFileSync(join(here, "..", "favicon.svg"), join(out, "favicon.svg"));
+copyFileSync(join(here, "og.png"), join(out, "og.png"));
 writeFileSync(join(out, "selftest.html"), '<!doctype html><meta charset="utf-8"><title>selftest running</title><pre id="out">running…</pre><script type="module" src="./selftest.js"></script>\n');
 writeFileSync(join(out, "chattest.html"), '<!doctype html><meta charset="utf-8"><title>chat test running</title><pre id="out">running…</pre><script type="module" src="./chattest.js"></script>\n');
 copyFileSync(require.resolve("@relate/relate-wasm/relate_bg.wasm"), join(out, "relate_bg.wasm"));
