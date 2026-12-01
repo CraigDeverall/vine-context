@@ -9,8 +9,9 @@ import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
-import { ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon } from "@squonkstack/ui/icon";
+import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
+import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
 import { Tabs } from "@squonkstack/ui/tabs";
@@ -118,6 +119,10 @@ function App() {
   const [settingUp, setSettingUp] = useState(!settings.done);
   const [inSettings, setInSettings] = useState(false);
   const [context, setContext] = useState<string>();
+  /** Every context this browser has, and whether another is being started or joined. */
+  const [contexts, setContexts] = useState<string[]>([]);
+  const [adding, setAdding] = useState(false);
+  const lastKey = `vine-context-${profile}`;
   const [data, setData] = useState<ContextData>();
   const [notice, setNotice] = useState<string>();
   // What the worker was started with: changing it needs the page loaded again.
@@ -128,9 +133,13 @@ function App() {
       .ask<Row>("boot", { profile, embedder: settings.meaning ? "model" : "words", rerank: settings.rerank, defer: !settings.done, ice: readIce() })
       .then(async (b) => {
         setBooted(b);
+        setContexts(b.contexts);
         if (b.contexts.length) {
-          await vine.ask("open", { name: b.contexts[0] });
-          setContext(b.contexts[0]);
+          // The one that was open last time, if this browser still has it.
+          const last = localStorage.getItem(lastKey);
+          const first = last && b.contexts.includes(last) ? last : b.contexts[0];
+          await vine.ask("open", { name: first });
+          setContext(first);
         }
       })
       .catch((e) => setFailed(String(e?.message ?? e)));
@@ -152,6 +161,16 @@ function App() {
       if (["changed", "peers", "joined", "removed", "role", "recovered"].includes(e.event)) void refresh().catch(() => undefined);
     });
   }, [vine, refresh]);
+
+  /** Shows a context this browser has: opened in the worker if it isn't yet, and remembered for next time. */
+  const show = async (name: string) => {
+    await vine.ask("open", { name });
+    setData(undefined);
+    setContext(name);
+    setContexts((all) => (all.includes(name) ? all : [...all, name]));
+    setAdding(false);
+    localStorage.setItem(lastKey, name);
+  };
 
   const finishSetup = (s: Settings) => {
     saveSettings(profile, s);
@@ -181,18 +200,27 @@ function App() {
     );
   else if (settingUp) body = <Setup vine={vine} settings={settings} onDone={finishSetup} name={<NameCard vine={vine} name={String(booted.name ?? "")} onSaved={renamed} />} />;
   else if (inSettings) body = <SettingsArea vine={vine} settings={settings} booted={booted} backTo={context ?? "start"} onBack={() => setInSettings(false)} onSettings={finishSetup} onName={renamed} />;
-  else if (!context)
+  else if (!context || adding)
     body = (
-      <StartOrJoin
-        onCreate={async (name) => {
-          await vine.ask("create", { name });
-          setContext(name);
-        }}
-        onJoin={async (code) => {
-          const r = await vine.ask<Row>("join", { code });
-          setContext(r.context);
-        }}
-      />
+      <VStack gap="md">
+        {context && (
+          <HStack>
+            <Button variant="ghost" onClick={() => setAdding(false)}>
+              <ArrowLeftIcon /> Back to {context}
+            </Button>
+          </HStack>
+        )}
+        <StartOrJoin
+          onCreate={async (name) => {
+            await vine.ask("create", { name });
+            await show(name);
+          }}
+          onJoin={async (code) => {
+            const r = await vine.ask<Row>("join", { code });
+            await show(r.context);
+          }}
+        />
+      </VStack>
     );
   else if (!data)
     body = (
@@ -214,9 +242,15 @@ function App() {
               You are {data.info.you?.name} ({data.info.you?.role})
             </Text>
           </VStack>
-          <Badge tone={linked ? "success" : "neutral"} variant="dot">
-            {linked ? `${linked} linked` : "No one else linked"}
-          </Badge>
+          <HStack gap="sm" align="center" wrap justify="end">
+            <Badge tone={linked ? "success" : "neutral"} variant="dot">
+              {linked ? `${linked} linked` : "No one else linked"}
+            </Badge>
+            {contexts.length > 1 && <Select aria-label="Context" value={context} options={contexts.map((c) => ({ value: c, label: c }))} onChange={(c) => c && c !== context && void show(c).catch((e) => setNotice(String(e?.message ?? e)))} />}
+            <Button variant="ghost" onClick={() => setAdding(true)}>
+              <AddIcon /> Add a context
+            </Button>
+          </HStack>
         </Split>
         {notice && (
           <Alert tone="warning" variant="tinted">
@@ -224,6 +258,7 @@ function App() {
           </Alert>
         )}
         <Tabs
+          key={context}
           listLabel="Context"
           lazy
           items={[
