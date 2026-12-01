@@ -78,8 +78,10 @@ An agent without the graph would have to re-read every statement and guess which
 | Hybrid search: `SEARCH … COMBINE (VECTOR …, FULLTEXT …) USING WRRF` (the `hybrid-search` preview) | The `search` tool, and the check for a new claim that overlaps an existing one |
 | Temporal values and `EXISTS {}` subqueries | The *as of* reads: `beliefs`, `conflicts`, `open_questions` |
 | Pattern comprehensions | `beliefs` and `history`; the explorer's snapshot |
-| Variable-length paths (`SUPPORTS*1..6`) with a time test on every relationship in the path | `basis`: what a claim rests on, as of a moment |
-| Transactions (`begin` / `commit` / `rollback`) | Every read is one transaction. Every applied change is one. A write's checks run in one that is rolled back |
+| Variable-length paths (`SUPPORTS*1..6`) with a time test on every relationship in the path | `basis`: what a claim rests on, as of a moment. `impact`: the same paths forward, what rests on a claim. `review`: every current claim whose support, any number of steps back, includes a replaced, withdrawn or contradicted claim; the unsupported claims most others rest on; the claims whose whole support comes from one member |
+| `shortestPath` across every relationship type, in either direction | `connection`: how two claims or questions are linked |
+| Aggregation over relationships (`collect`, `count`, `sum(CASE …)`) | `review`'s lists; `corrections`: `REPLACES`, `CONTRADICTS` and `ANSWERS` rolled up to the members at each end |
+| Transactions (`begin` / `commit` / `rollback`) | Every read is one transaction. Every applied change is one. A write's checks run in one that is rolled back. `what_if` withdraws a claim inside a transaction, reads which questions reopen and which replaced claims become current again, and rolls back |
 
 The hybrid search query, from [`models/temporal-claims/tools.yaml`](../models/temporal-claims/tools.yaml):
 
@@ -185,5 +187,11 @@ Agents never write Cypher. They get the model's tools over MCP, each with a desc
 | `beliefs`, `conflicts`, `open_questions` | What is current, where it conflicts, what is unanswered: now, or as of a given moment |
 | `thread`, `history`, `recent` | A question's replies, every link into and out of one item (replaced and withdrawn ones too), the latest changes |
 | `basis` | Everything a claim rests on, following `SUPPORTS` back any number of steps, with whether each piece of evidence still stands: now, or as of a given moment |
+| `impact` | The opposite: everything that rests on a claim, with the other support each has and the questions it answers |
+| `review` | What needs another look: claims resting on evidence that no longer stands, questions whose answer was replaced or withdrawn, unsupported claims that others rest on, claims supported by one member only |
+| `what_if` | What withdrawing a claim would do (questions reopened, replaced claims current again, conflicts settled, support lost), tried in a transaction that is rolled back |
+| `belief_diff` | What changed between two moments: claims now believed, claims no longer believed and why, questions opened, reopened and closed |
+| `connection` | The shortest chain of links between two items |
+| `corrections` | How often each member's claims replaced, contradicted or answered each other member's |
 
 The tools are defined in [`models/temporal-claims/tools.yaml`](../models/temporal-claims/tools.yaml), and the guidance agents follow when writing is in [`models/temporal-claims/instructions.md`](../models/temporal-claims/instructions.md). Write tools only check a change. The change itself is applied by fixed code in [`src/core/graph.ts`](../src/core/graph.ts), the same way on every member's machine.
