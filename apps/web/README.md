@@ -24,7 +24,7 @@ views in `apps/src` (`app/`):
   list), **Conflicts** (vine's conflicts view; its "ask my agent to help
   settle it" goes to the chat), **Graph** and **People** (who is linked, and
   join codes). A picker
-  appears once this browser has more than one context.
+  beside the context's name lists every context this browser holds.
 - **Chat** (`app/Chat.tsx`) reads as an agent's chat does with the plugin: a
   plain reply, a line for each tool used, and vine's own views in the
   conversation (the receipt of a write with Undo and Withdraw, the conflicts,
@@ -87,8 +87,17 @@ tab asked for another).
 | The tab each context was left on | `localStorage`, `vine-view-<profile>` (`app/local.ts`) | Nothing secret |
 | That this browser has saved something (its key's fingerprint) | `localStorage`, `vine-known-<profile>` | For the "saved contexts are missing" notice |
 
-Not kept: the chat conversation, which is gone when the page is loaded again
-or another context is shown.
+| Chats with each context: the messages, the tool calls made for them, and the conversation as a model server takes it | IndexedDB, `vine-chats` (`app/chats.ts`), one record a chat, by profile and context | Unencrypted, as the claims are. No key or password is in a record |
+| The chat each context was left on | `localStorage`, `vine-view-<profile>` | Its id only |
+
+**Chats** are saved after every message. The Chat tab lists a context's saved
+chats, reopens one, starts a new one and deletes one; the chat that was open
+comes back when the page is loaded again, and a reopened chat with a model
+server carries on with what was said before. Checked in Chromium (Claude's
+pane) with a stand-in model server by reading the records: two chats listed
+after a reload, the first reopened and continued, one deleted. Not checked:
+a chat with a model in the browser, and vine's views (a receipt, the graph)
+in a reopened chat.
 
 **Deleting a context** (Settings, Contexts) means what `delete_context` means
 on a machine: this browser's copy goes and nothing is written to the context,
@@ -97,7 +106,8 @@ this browser's person. The worker's `remove` stops the context's host, removes
 its store's folder from OPFS, removes its files, and then saves over both slot
 files and the IndexedDB copy: an ordinary save leaves the save before it in
 the other slot, which would still hold the deleted context's change log and
-group secret. The page drops what it kept about the context in `localStorage`.
+group secret. The page drops what it kept about the context in `localStorage`
+and deletes its chats from IndexedDB.
 Checked in Chromium (Claude's pane) by reading both slots, the copy and the
 `relate` folder after deleting a context that was on screen, one that was
 open behind another, one not opened since the page loaded, and the last one.
