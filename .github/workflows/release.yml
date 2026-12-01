@@ -28,6 +28,14 @@ name: release
 # when that pin moved: each pinned package npm lacks is built by embedder.yml
 # and published here, before vine-context. Each of them names the same trusted
 # publisher on npmjs.com as vine-context does.
+#
+# A pull request that moves that pin leaves the new packages out of
+# package-lock.json, because npm lacks them. Once this run has published them,
+# `npm ci` refuses that lock, in ci.yml and here. So the run ends by adding
+# them (scripts/lock-embedder.mjs) and pushing the lock file as a branch,
+# release/lock-embedder-1.2.3: the one change it makes to a file, and it is
+# never on main. The run's summary links to the pull request to open from it;
+# merge that before anything else.
 on:
   push:
     branches: [main]
@@ -102,7 +110,9 @@ jobs:
       # pin leaves the embedder packages out of package-lock.json, because npm
       # lacks them until this run publishes them. npm 10 installs from that
       # lock and leaves them out; npm 11 refuses it as out of sync, which
-      # stopped the 0.2.10 release before it could publish anything.
+      # stopped the 0.2.10 release before it could publish anything. Once npm
+      # has them, npm 10 refuses that lock too: a second run fails here until
+      # the pull request from the `lock` job below is merged.
       - run: npx --yes npm@10.9.2 ci
       - run: npm run typecheck
       - run: npm run versions:check
@@ -366,3 +376,53 @@ jobs:
           done
           echo "::error title=Released, installer not working::The installer from the latest release did not install vine-context $VERSION. It is published and tagged; see this step's log."
           exit 1
+
+  # Puts the embedder packages this release published into package-lock.json,
+  # which could not name them before (see the top of this file). It runs
+  # whatever became of the jobs above: a run that published the embedder and
+  # then failed leaves the lock out of step all the same, and so does a second
+  # run that stops at `npm ci`. It adds nothing while npm lacks a pinned
+  # package, or when the lock has them all, which is every release that does
+  # not move the pin.
+  #
+  # The change goes to a branch, not to main. A pull request is opened by a
+  # person, from the link this job prints: one opened with this run's token
+  # would start no checks, and the repository does not let workflows open
+  # pull requests.
+  lock:
+    name: Lock the embedder packages
+    needs: [decide, publish]
+    if: ${{ !cancelled() && needs.decide.outputs.go == 'true' }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Pushes the branch.
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - id: lock
+        run: node scripts/lock-embedder.mjs --write
+      # A dry run, or a run on another branch, stops here: the step above has
+      # said what it would add.
+      - name: Push the lock file as a branch
+        if: steps.lock.outputs.changed == 'true' && github.ref == 'refs/heads/main' && !inputs.dry_run
+        env:
+          BRANCH: release/lock-embedder-${{ steps.lock.outputs.version }}
+          VERSION: ${{ steps.lock.outputs.version }}
+        run: |
+          # A branch left by an earlier run is kept as it is.
+          if git ls-remote --exit-code --heads origin "$BRANCH" > /dev/null; then
+            echo "$BRANCH exists already."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git checkout -b "$BRANCH"
+            git commit -m "Put the embedder $VERSION packages in the lock file" package-lock.json
+            git push origin "$BRANCH"
+          fi
+          url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/main...$BRANCH?expand=1"
+          echo "::warning title=Open a pull request for the lock file::package-lock.json on main lacks the embedder $VERSION packages, so \`npm ci\` fails on every pull request until this is merged: $url"
+          echo "package-lock.json on main lacks the embedder $VERSION packages, so \`npm ci\` fails until they are added. [Open the pull request]($url) and merge it." >> "$GITHUB_STEP_SUMMARY"
