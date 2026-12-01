@@ -24,7 +24,7 @@ import type { Vine } from "./vine.js";
 
 type ChatChoice = (typeof LOCAL_MODELS)[number]["id"] | "server" | "none";
 const EMBEDDER_BYTES = 34e6;
-const RERANKER_BYTES = 23e6;
+const RERANKER_BYTES = 5e6;
 const MODEL_BYTES: Record<string, number> = { "Qwen3.5-0.8B-q4f16_1-MLC": 0.4e9, "Qwen3.5-2B-q4f16_1-MLC": 1.0e9 };
 
 interface Progress {
@@ -149,7 +149,7 @@ export function Setup({ vine, settings, onDone }: { vine: Vine; settings: Settin
           />
           <Switch
             label="Rerank results"
-            helperText="A second small model, 23 MB, reads the question against each result and reorders them. On short claims it made little difference when measured, and each search takes longer, so it is off unless you turn it on."
+            helperText="A second small model, 5 MB, reads the question against each of the first twenty results and puts the best first. In tests on a real context the right claim came first 14 times of 20 with it, against 10 without. A search takes about a fifth of a second longer."
             checked={meaning && rerank}
             onChange={setRerank}
             disabled={running || !meaning}

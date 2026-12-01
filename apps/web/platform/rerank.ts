@@ -4,15 +4,21 @@
 // and one result together and says how well the result answers it, which is
 // slower and sharper. So it only sees the handful search already found.
 //
+// The model is the two-layer TinyBERT cross-encoder: on a real context it put
+// the right claim first as often as the larger MiniLM one, at a fifth of the
+// size and several times the speed (see README.md).
+//
 // It is optional: without it, search returns vine's own order.
-const REPO = "Xenova/ms-marco-MiniLM-L-6-v2";
+const REPO = "Xenova/ms-marco-TinyBERT-L-2-v2";
+/** How many of search's results the reranker reads: the right claim is often in the first twenty, not the first few. */
+export const RERANK_DEPTH = 20;
 
 let tokenizer: any;
 let model: any;
 let loading: Promise<void> | undefined;
 export const rerankState = { asked: false, loaded: false, load_ms: 0, calls: 0, error: undefined as string | undefined };
 
-/** Starts loading the reranker (about 23 MB the first time, from the browser's cache after). */
+/** Starts loading the reranker (about 5 MB the first time, from the browser's cache after). */
 export function loadReranker(onProgress?: (p: { file?: string; progress?: number; loaded?: number; total?: number; status?: string }) => void): Promise<void> {
   rerankState.asked = true;
   loading ??= (async () => {

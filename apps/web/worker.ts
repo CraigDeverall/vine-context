@@ -21,7 +21,7 @@ import { existsSync, readdirSync, seed } from "./platform/fs.js";
 import { persist } from "./platform/persist.js";
 import { loadModel, modelState, ready } from "./platform/embed.js";
 import { counts, failNext, onBroken, onStore, prepareStore, reopenStore } from "./platform/relate.js";
-import { loadReranker, rerank, rerankState } from "./platform/rerank.js";
+import { loadReranker, rerank, RERANK_DEPTH, rerankState } from "./platform/rerank.js";
 
 const DATA = "/data";
 let profile = "main";
@@ -207,11 +207,16 @@ const methods: Record<string, (p: any) => unknown> = {
       await recovering.get(p.context);
       const h = hosts.get(p.context);
       if (!h) throw new Error(`'${p.context}' is not open in this tab.`);
-      const result = await h.local.request(p.method, p.params);
-      // Search results, read against the question one by one, in the order that gives.
-      if (useRerank && call?.tool === "search" && Array.isArray(result) && result.length > 1 && typeof call.args?.query === "string") {
-        const scores = await rerank(call.args.query, result.map((r) => String(r.text ?? "")));
-        if (scores) return result.map((r, i) => ({ ...r, rerank: Math.round(scores[i]! * 1000) / 1000 })).sort((a, b) => b.rerank - a.rerank);
+      // With the reranker on, search is asked for more than was wanted: the reranker reads those against the
+      // question one by one, and the best of them, as many as were asked for, go back in that order.
+      const reranking = useRerank && call?.tool === "search" && typeof call.args?.query === "string";
+      const wanted = reranking ? Number(call!.args!.limit ?? 10) : 0;
+      const params = reranking ? { ...call, args: { ...call!.args, limit: Math.max(wanted, RERANK_DEPTH) } } : p.params;
+      const result = await h.local.request(p.method, params);
+      if (reranking && Array.isArray(result) && result.length > 1) {
+        const scores = await rerank(call!.args!.query as string, result.map((r) => String(r.text ?? "")));
+        if (scores) return result.map((r, i) => ({ ...r, rerank: Math.round(scores[i]! * 1000) / 1000 })).sort((a, b) => b.rerank - a.rerank).slice(0, wanted);
+        return result.slice(0, wanted);
       }
       return result;
     };

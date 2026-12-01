@@ -110,18 +110,25 @@ right text and the right link to an existing item.
   minute; a question was answered from the context in 6.3 s and a fact
   recorded in 5.6 s.
 
-**Reranker** (`cross-encoder/ms-marco-MiniLM-L-6-v2` under transformers.js,
-30 claims, 14 questions): off, the right claim was first 10 times and in the
-top three 13 times, at 20 ms a search; on, first 11 times and in the top
-three 11 times, at 136 ms. No clear gain on short claims, so it is off unless
-turned on in Set up.
+**Reranker** (`platform/rerank.ts`: `ms-marco-TinyBERT-L-2-v2` under
+transformers.js, about 5 MB, reading search's first twenty results). On by
+default. Measured in the browser on the current claims of a real context (79
+claims, 20 questions written in other words than the claims; 3 of the 20 had
+no matching current claim):
 
-A second measurement the same day points the other way on real data: in Node,
-reranking vine's top 20 on a real context (75 longer claims, 20 reworded
-questions), the right claim was first 10 times with search alone and 14 times
-with either ms-marco-MiniLM-L-6-v2 or the smaller ms-marco-TinyBERT-L-2-v2
-(about 5 MB, 16 to 31 ms a query). Whether to turn one on by default, and
-which, is not decided.
+| | Right claim first | In the top three | Mean reciprocal rank | Median time a search |
+|---|---|---|---|---|
+| Search alone | 10 / 20 | 15 / 20 | 0.630 | 38 ms |
+| With the reranker | 14 / 20 | 15 / 20 | 0.741 | 192 ms |
+
+- The same questions in Node gave the same counts (10 and 14), for this model
+  and for the larger `ms-marco-MiniLM-L-6-v2` (about 23 MB, slower), which is
+  why the smaller one is used.
+- On 30 short made-up claims and 14 questions the larger model made no clear
+  difference (first 11 times against 10, top three 11 against 13). A reranker
+  earns its place on longer, real claims.
+- It can't find what search didn't return, and the 20 real questions were
+  written by the agent that first ran them.
 
 ## What testing found, and what was done
 

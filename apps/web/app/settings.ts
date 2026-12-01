@@ -13,8 +13,8 @@ export interface Settings {
   chat: ProviderConfig;
 }
 
-// The reranker is off unless asked for: measured on 30 claims and 14 questions it changed little (see README.md).
-export const DEFAULTS: Settings = { done: false, meaning: true, rerank: false, chat: { kind: "webllm", model: "Qwen3.5-0.8B-q4f16_1-MLC" } };
+// The reranker is on: on a real context it put the right claim first 14 times of 20 where search alone did 10 (see README.md).
+export const DEFAULTS: Settings = { done: false, meaning: true, rerank: true, chat: { kind: "webllm", model: "Qwen3.5-0.8B-q4f16_1-MLC" } };
 const key = (profile: string) => `vine-settings-${profile}`;
 
 export function loadSettings(profile: string): Settings {
