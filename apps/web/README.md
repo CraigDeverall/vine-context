@@ -116,6 +116,13 @@ top three 13 times, at 20 ms a search; on, first 11 times and in the top
 three 11 times, at 136 ms. No clear gain on short claims, so it is off unless
 turned on in Set up.
 
+A second measurement the same day points the other way on real data: in Node,
+reranking vine's top 20 on a real context (75 longer claims, 20 reworded
+questions), the right claim was first 10 times with search alone and 14 times
+with either ms-marco-MiniLM-L-6-v2 or the smaller ms-marco-TinyBERT-L-2-v2
+(about 5 MB, 16 to 31 ms a query). Whether to turn one on by default, and
+which, is not decided.
+
 ## What testing found, and what was done
 
 - **Safari's storage error.** A broken store is now emptied and rebuilt from
