@@ -10,6 +10,11 @@
 //
 // The sync access handles are exclusive: a second tab on the same profile
 // can't open them, which is also what stops two tabs writing one store.
+//
+// A third copy goes to IndexedDB. On 1 Dec 2026 both slot files were found
+// missing three times, under a page that still held them open, with the cause
+// not found (see README.md). IndexedDB is a different store in the browser,
+// so the copy there is read when neither slot can be.
 import { onChange, seed, snapshot } from "./fs.js";
 
 interface SyncHandle {
@@ -26,6 +31,40 @@ interface Saved {
 }
 
 export class InUse extends Error {}
+
+const DB = "vine-saved";
+const idb = () =>
+  new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open(DB, 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("profiles");
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => reject(r.error);
+  });
+/** The copy kept in IndexedDB, if there is one and it can be read. */
+async function readCopy(name: string): Promise<Saved | undefined> {
+  try {
+    const db = await idb();
+    const saved = await new Promise<Saved | undefined>((resolve, reject) => {
+      const r = db.transaction("profiles").objectStore("profiles").get(name);
+      r.onsuccess = () => resolve(r.result as Saved | undefined);
+      r.onerror = () => reject(r.error);
+    });
+    db.close();
+    return saved && Number.isSafeInteger(saved.seq) && saved.files && typeof saved.files === "object" ? saved : undefined;
+  } catch {
+    return undefined;
+  }
+}
+/** Writes the copy. It never holds up or fails a save: the slots are the save. */
+function writeCopy(name: string, saved: Saved): void {
+  void idb()
+    .then((db) => {
+      const tx = db.transaction("profiles", "readwrite");
+      tx.objectStore("profiles").put(saved, name);
+      tx.oncomplete = tx.onerror = tx.onabort = () => db.close();
+    })
+    .catch(() => undefined);
+}
 const MAX = 512 * 1024 * 1024;
 
 function read(h: SyncHandle): Saved | undefined {
@@ -43,7 +82,7 @@ function read(h: SyncHandle): Saved | undefined {
 }
 
 /** Loads what an earlier visit saved under `folder`, and saves it again whenever it changes. */
-export async function persist(name: string, folder: string): Promise<{ files: number; slots_readable: number }> {
+export async function persist(name: string, folder: string): Promise<{ files: number; slots_readable: number; from_copy: boolean }> {
   const root = await navigator.storage.getDirectory();
   const slots: SyncHandle[] = [];
   try {
@@ -60,15 +99,18 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
   const readable = found.filter(Boolean).length;
   // The newer of the two; the next save goes over the other.
   let latest = found[0] && (!found[1] || found[0].seq >= found[1].seq) ? 0 : found[1] ? 1 : -1;
-  let seq = latest < 0 ? 0 : found[latest]!.seq;
-  const saved = latest < 0 ? {} : found[latest]!.files;
+  // Neither slot reads: the copy in IndexedDB, if this profile ever saved one.
+  const copy = latest < 0 ? await readCopy(name) : undefined;
+  let seq = latest < 0 ? (copy?.seq ?? 0) : found[latest]!.seq;
+  const saved = latest < 0 ? (copy?.files ?? {}) : found[latest]!.files;
   seed(saved, "base64");
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   const save = () => {
     timer = undefined;
     const target = latest === 0 ? 1 : 0;
-    const raw = new TextEncoder().encode(JSON.stringify({ seq: ++seq, files: snapshot(folder) } satisfies Saved));
+    const state: Saved = { seq: ++seq, files: snapshot(folder) };
+    const raw = new TextEncoder().encode(JSON.stringify(state));
     const h = slots[target]!;
     // The other slot is the only good copy until this one is whole. So it becomes the latest only
     // once every byte is written: a write cut short (a full disk, a spent allowance) would otherwise
@@ -79,6 +121,7 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
       h.flush();
       if (written !== raw.length) throw new Error(`${written} of ${raw.length} bytes were written`);
       latest = target;
+      writeCopy(name, state);
     } catch (e) {
       seq--;
       console.warn(`vine: couldn't save (${(e as Error).message}). The last save is kept, and this is tried again at the next change.`);
@@ -87,5 +130,7 @@ export async function persist(name: string, folder: string): Promise<{ files: nu
   onChange((path) => {
     if (path.startsWith(folder) && !timer) timer = setTimeout(save, 50);
   });
-  return { files: Object.keys(saved).length, slots_readable: readable };
+  // What was restored from the copy goes back into a slot at once, not at the next change.
+  if (copy) save();
+  return { files: Object.keys(saved).length, slots_readable: readable, from_copy: Boolean(copy) };
 }

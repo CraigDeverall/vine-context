@@ -110,7 +110,7 @@ async function boot(p: { profile?: string; user?: string; embedder?: "model" | "
   // Only into a profile that has nothing: never over an identity someone already has.
   if (p.example && !existsSync(`${DATA}/identity.json`)) await placeExample();
   const me = loadIdentity(DATA);
-  return { profile, version, saved_files: saved.files, name: me.name, fingerprint: fingerprint(me.publicKey), contexts: contexts() };
+  return { profile, version, saved_files: saved.files, slots_readable: saved.slots_readable, from_copy: saved.from_copy, name: me.name, fingerprint: fingerprint(me.publicKey), contexts: contexts() };
 }
 
 const contexts = (): string[] => (existsSync(`${DATA}/hosts`) ? readdirSync(`${DATA}/hosts`) : []);

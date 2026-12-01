@@ -146,6 +146,8 @@ function App() {
   const [adding, setAdding] = useState(false);
   /** The context being opened as the page starts: building its store can take a few seconds. */
   const [opening, setOpening] = useState<string>();
+  /** The saved files were missing when the page started: put back from the spare copy, or gone. */
+  const [lost, setLost] = useState<"restored" | "gone">();
   const lastKey = `vine-context-${profile}`;
   const [data, setData] = useState<ContextData>();
   const [notice, setNotice] = useState<string>();
@@ -157,6 +159,15 @@ function App() {
       .ask<Row>("boot", { profile, embedder: settings.meaning ? "model" : "words", rerank: settings.rerank, defer: !settings.done, ice: readIce(), example: isExample })
       .then(async (b) => {
         setBooted(b);
+        // Asked for once the page is in use: a browser that agrees won't clear this page's storage when space runs short.
+        void navigator.storage?.persist?.().catch(() => false);
+        // This browser remembers that it has saved something here. Starting with nothing saved after that means the files went missing.
+        const knownKey = `vine-known-${profile}`;
+        if (!isExample) {
+          if (localStorage.getItem(knownKey) && !b.saved_files) setLost("gone");
+          else if (b.from_copy) setLost("restored");
+          localStorage.setItem(knownKey, b.fingerprint);
+        }
         setContexts(b.contexts);
         if (b.contexts.length) {
           // The one that was open last time, if this browser still has it.
@@ -327,6 +338,16 @@ function App() {
           <Brand />
           {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings(true)} />}
         </Split>
+        {lost === "gone" && (
+          <Alert tone="error" title="This browser's saved contexts are missing" onDismiss={() => setLost(undefined)}>
+            Vine Context had saved your identity and contexts in this browser, and they are no longer there, so it has started afresh. Contexts you shared are still with the other members: ask one of them for a new join code.
+          </Alert>
+        )}
+        {lost === "restored" && (
+          <Alert tone="warning" variant="tinted" onDismiss={() => setLost(undefined)}>
+            This browser's saved files were missing and have been put back from a spare copy. Nothing should be lost.
+          </Alert>
+        )}
         {body}
         <Assurances />
       </VStack>

@@ -10,20 +10,34 @@ else runs on the visitor's computer: their contexts, search, and chat.
 Built with `@squonkstack/ui` and the Vine Context theme, the same as vine's
 views in `apps/src` (`app/`):
 
-- **Set up** (`app/Setup.tsx`), on a first visit and from Settings. It says
+- **Set up** (`app/Setup.tsx`), on a first visit. It asks for a name, says
   what this browser can do (storage, space allowed, WebGPU) before fetching
   anything, then downloads what was chosen with progress: the sentence model
   for search by meaning, the reranker, and a chat model. Each part stands on
   its own: search matches words until the sentence model is in, and every
   action works from the forms with no chat model.
-- **Start or join a context**, then four tabs: **Chat**, **Claims** (add,
-  search, list), **Questions** (ask, list) and **People** (who is linked, and
-  join codes).
-- **Chat** (`app/Chat.tsx`, `models/chat.ts`). The model decides what a
-  message is (a question for the context, a fact to record, something nobody
-  knows, a request to list or to check, or small talk) and the page makes the
-  tool call. Each reply says what was done, and a write can be undone while
-  vine still holds it (ten seconds).
+- **Start or join a context, or open the example.** The example is the one
+  that ships with vine (`examples/data`: four people, ten days). It opens in
+  a profile of its own, where the visitor is its creator and can change
+  anything; it is not shared, because every visitor holds the same key.
+- Five tabs: **Chat**, **Claims** (add, search, list), **Questions** (ask,
+  list), **Graph** and **People** (who is linked, and join codes). A picker
+  appears once this browser has more than one context.
+- **Chat** (`app/Chat.tsx`) reads as an agent's chat does with the plugin: a
+  plain reply, a line for each tool used, and vine's own views in the
+  conversation (the receipt of a write with Undo and Withdraw, the conflicts,
+  the graph). There are two ways to a reply:
+  - A model behind a server that takes tools (`models/agent.ts`) is given the
+    context's tools and chooses among them itself, over several steps.
+  - A small model in the browser, or a server that refuses tools, decides
+    one small thing at a time (`models/chat.ts`), and the page makes the call.
+- **Graph** (`app/Graph.tsx`) is vine's explorer view, `apps/src/views/Explorer.tsx`,
+  unchanged. The views are MCP Apps; `app/bridge.ts` gives them the bridge
+  they expect, backed by the worker in place of an MCP host.
+- **Settings** (`app/SettingsArea.tsx`), from the cog, with a way back: your
+  name (one for every context in this browser), the connection (a TURN relay
+  form, and a check that runs by itself: it gathers candidates as a real link
+  would), search and chat models, and this browser's key.
 - **Where the chat model comes from** (`models/provider.ts`): a small model
   in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
   (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this
@@ -200,15 +214,35 @@ no matching current claim):
 
 ## Known problems
 
+- **Saved files went missing three times on 1 Dec 2026, and the cause was not
+  found.** In Claude's browser pane the two slot files of a profile
+  (`vine-<profile>.a.json` and `.b.json`, at the root of the page's private
+  file storage) were gone, once under a page that still held them open, while
+  the `relate` folder beside them, the model caches and `localStorage` stayed.
+  It happened on two ports of `localhost` in the same windows, each of which
+  held a large model download on one of them, and each time after some idle
+  minutes. Nothing in `apps/web` or the Relate WASM package removes a file.
+  Not reproduced by: reloading, switching profile and back, restarting the
+  server, or filling the page's own allowance with 2.5 GB of cache entries
+  (the pane then dropped the oldest cache entries without an error, and left
+  the files). It has not been seen in Safari or in Chrome itself, and was not
+  looked for there. What was done about it: a third copy of the files is kept
+  in IndexedDB and read when neither slot can be, the page asks the browser
+  for persistent storage, and it says so when it starts with nothing saved in
+  a browser that had saved something. Both were checked by removing a test
+  profile's files by hand.
+
 - **Two tabs can't link directly in Claude's pane.** It hides local addresses
   and nothing resolves them, so even a bare WebRTC loopback on one page fails
   there. Through TURN it works; direct browser-to-browser links on a real
   network are untested.
-- **The TURN setting is a `localStorage` entry** (`vine-ice`), with no form.
+- **A TURN relay that works was not tested from the Settings form.** The
+  check reports a relay that does not exist as "No answer".
 - **The sentence model and its runtime are fetched from huggingface.co and
   jsdelivr** on first use (about 34 MB), then cached by the browser.
-- **No explorer or conflicts view yet**, and one context at a time (the first
-  this browser has). At phone width the fourth tab scrolls out of view.
+- **No conflicts tab**: the conflicts view shows only in chat. Only items can
+  be selected in the graph, not relationships. At phone width the tabs scroll
+  out of view.
 - **A hosted model with a key** works only where the provider speaks
   OpenAI's chat API and allows calls from a browser; an Anthropic-style API
   is not wired in. Chat with a model server was not tested against a real one.
