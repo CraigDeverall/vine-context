@@ -11,6 +11,7 @@ import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
 import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LayersIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon, WarningIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
+import { Link } from "@squonkstack/ui/link";
 import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
@@ -33,6 +34,9 @@ import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Con
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
 import { connect, type Row } from "./vine.js";
+
+/** The site that says what Vine Context is: the app links back to it. */
+const SITE = "https://vine-context.org/";
 
 // One profile per tab that asks for one (#p=two), so two tabs in one browser can be two members.
 const profile = new URLSearchParams(location.hash.slice(1)).get("p") ?? "main";
@@ -410,7 +414,11 @@ function App() {
       <VStack gap="lg">
         <Split align="center">
           <Brand />
-          {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings("you")} />}
+          <HStack gap="sm" align="center">
+            {/* The way back to the site that explains Vine Context. */}
+            <Link href={SITE} variant="subtle" underline="hover">vine-context.org</Link>
+            {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings("you")} />}
+          </HStack>
         </Split>
         {lost === "gone" && (
           <Alert tone="error" title="This browser's saved contexts are missing" onDismiss={() => setLost(undefined)}>

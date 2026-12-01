@@ -4,6 +4,8 @@
 
 <p align="center"><b>Shared Graphs</b></p>
 
+<p align="center"><a href="https://vine-context.org/"><b>vine-context.org</b></a>: what it is and how it works &nbsp;·&nbsp; <a href="https://app.vine-context.org/"><b>app.vine-context.org</b></a>: try it in a browser tab, with nothing to install</p>
+
 **Vine Context – P2P Shared Context Graphs.** One [Relate](https://relatedb.ai/) context graph of claims and questions for a team and their AI agents, kept in step between everyone's machines, peer to peer, with no server: everyone holds a full copy on their own machine, and [no third party stores or reads it](#who-can-read-it).
 
 ## Quick start
