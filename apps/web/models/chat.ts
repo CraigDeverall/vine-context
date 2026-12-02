@@ -238,7 +238,10 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
     kinds = STAGE_KINDS[stage.does] ?? kinds;
   }
   const k = JSON.parse(await ask(model, steps, "kind", kindAsk(say, o, kinds))) as { kind: Kind; text: string };
-  const tool = KINDS[k.kind] ?? "answer";
+  let tool: Tool = KINDS[k.kind] ?? "answer";
+  // A text that ends in a question mark states nothing: a small model that calls it a fact is overruled,
+  // and it goes the way of a question (searched for first, below).
+  if (tool === "add_claim" && /[?？]\s*$/.test(k.text)) tool = "ask_question";
 
   if (tool === "beliefs" || tool === "review") return { tool, args: {}, steps };
   if (tool === "answer") return { tool, args: { text: k.text }, reply: k.text, steps };

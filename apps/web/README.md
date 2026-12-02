@@ -260,10 +260,32 @@ models (`*.searchfirst.json`), right action / fully right / links right:
   shown, with a garbled answer; "We still don't know who will record the demo
   video" was recorded as a question; the same unknown asked again in other
   words got "That is already an open question."
-- Not fixed by this: Gemma records some questions as facts ("Add to the open
-  questions: who will record the demo video?" became a claim, as "is lunch
-  included?" did on `offsite`), and it links a new fact to the wrong kind of
-  link or none. Qwen 0.8B was not tried in the app with the rule.
+- Not fixed by this: Gemma links a new fact with the wrong kind of link or
+  none. Qwen 0.8B was not tried in the app with the rule.
+
+**A text that ends in a question mark is not kept as a fact, 3 Dec 2026.**
+Gemma called some questions facts: "Add to the open questions: who will record
+the demo video?" became a claim in the app, as "is lunch included?" did on
+`offsite`. `turn` now overrules that: a text the model wants kept as a fact,
+and that ends in "?", goes the way of a question (searched for first, as
+above). A question mark inside the text changes nothing.
+
+Gemma 3 1B's three sets were run again (`*.notfact.json`); two turns came out
+differently and the other 58 as before:
+
+| Gemma 3 1B | bakery | offsite | allotment |
+|---|---|---|---|
+| Searching first | 19 / 16 / 1 of 4 | 17 / 11 / 0 of 4 | 17 / 14 / 1 of 4 |
+| And no fact ending in "?" | 19 / 16 / 1 of 4 | 18 / 12 / 0 of 4 | 17 / 14 / 1 of 4 |
+
+- "Add to the open questions: is lunch included?" (offsite) is now recorded
+  as a question.
+- "What are you for?" (allotment) was recorded as a claim; now it is looked
+  up, and the reply ("The question is about the greenhouse.") is still wrong,
+  but nothing is written.
+- Qwen 0.8B was not run again: in its 60 saved turns it never kept a text
+  ending in "?" as a fact, so the rule has nothing to change there. Not tried
+  in the app.
 
 On the tuning sets (0.8B unless named; right action / fully right / links right):
 

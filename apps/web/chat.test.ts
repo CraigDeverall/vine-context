@@ -103,6 +103,28 @@ describe("a question the model wants to record", () => {
     expect(model.asked).toHaveLength(1);
   });
 
+  it("is not kept as a fact when the model calls it one", async () => {
+    const model = scripted({ kind: { kind: "keep it as a fact", text: "Who will record the demo video?" } });
+    const t = await turn(model, "Add to the open questions: who will record the demo video?", empty);
+    expect(t.tool).toBe("ask_question");
+    expect(t.args).toEqual({ text: "Who will record the demo video?" });
+    // No link step: a question is not linked as a fact is.
+    expect(model.asked).toHaveLength(1);
+  });
+
+  it("is answered, not kept as a fact, when the notebook answers it", async () => {
+    const model = scripted({ kind: { kind: "keep it as a fact", text: "When is the submission due?" }, answer: "It is due on Fri 11 Dec 2026." });
+    const t = await turn(model, "When is the submission due?", holds(due));
+    expect(t.tool).toBe("search");
+    expect(t.reply).toBe("It is due on Fri 11 Dec 2026.");
+  });
+
+  it("leaves a fact with a question mark inside it alone", async () => {
+    const model = scripted({ kind: { kind: "keep it as a fact", text: "Asked \"who pays?\" and Dana said she does." } });
+    const t = await turn(model, "I asked who pays and Dana said she does.", empty);
+    expect(t.tool).toBe("add_claim");
+  });
+
   it("knows the ways a small model says the notebook has no answer", () => {
     for (const s of ["The notebook doesn't have that yet.", 'The notebook does not have a specific answer to "How do machines find each other?" yet.', "There is no information about that.", "The items do not mention a venue."]) expect(NO_ANSWER.test(s), s).toBe(true);
     for (const s of ["It is due on Fri 11 Dec 2026.", "Creativity 10, functionality 25.", "Jonas has the keys now."]) expect(NO_ANSWER.test(s), s).toBe(false);
