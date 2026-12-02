@@ -230,16 +230,7 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
   if (tool === "beliefs" || tool === "review") return { tool, args: {}, steps };
   if (tool === "answer") return { tool, args: { text: k.text }, reply: k.text, steps };
 
-  // What is recorded is read by others: "I am on the train" becomes "Craig is on the train".
-  if ((tool === "add_claim" || tool === "ask_question") && o.name?.trim() && FIRST_PERSON.test(k.text)) {
-    try {
-      const named = String((JSON.parse(await ask(model, steps, "name", nameAsk(k.text, o.name.trim()))) as { text?: unknown }).text ?? "").trim();
-      // Kept only if it did what was asked: it names the person, no "I" or "my" is left, and it is still about the same length.
-      if (named.includes(o.name.trim()) && !FIRST_PERSON.test(named) && named.length < k.text.length * 2 + o.name.length) k.text = named;
-    } catch {
-      // The text stays as the person wrote it.
-    }
-  }
+  if (tool === "add_claim" || tool === "ask_question") k.text = await nameIt(model, steps, k.text, o.name);
   if (tool === "ask_question") return { tool, args: { text: k.text }, steps };
 
   if (tool === "search") {
@@ -251,15 +242,79 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
     return { tool, args: { query: k.text }, reply: reply.trim(), found, steps };
   }
 
-  // A new fact: is it the answer to, the newer version of, or evidence for, the closest thing already there?
-  // One item, not a list: choosing among several is where a small model went wrong.
-  const related = worthReading(await notebook.search(k.text), 1);
-  const args: Row = { text: k.text };
+  const { args, related } = await linkIt(model, steps, k.text, notebook);
+  return { tool, args, found: related, steps };
+}
+
+/** What is recorded is read by others: "I am on the train" becomes "Craig is on the train". */
+async function nameIt(model: ChatProvider, steps: Turn["steps"], text: string, name?: string): Promise<string> {
+  if (!name?.trim() || !FIRST_PERSON.test(text)) return text;
+  try {
+    const named = String((JSON.parse(await ask(model, steps, "name", nameAsk(text, name.trim()))) as { text?: unknown }).text ?? "").trim();
+    // Kept only if it did what was asked: it names the person, no "I" or "my" is left, and it is still about the same length.
+    if (named.includes(name.trim()) && !FIRST_PERSON.test(named) && named.length < text.length * 2 + name.length) return named;
+  } catch {
+    // The text stays as the person wrote it.
+  }
+  return text;
+}
+
+/**
+ * A new fact: is it the answer to, the newer version of, or evidence for, the closest thing already there?
+ * One item, not a list: choosing among several is where a small model went wrong.
+ */
+async function linkIt(model: ChatProvider, steps: Turn["steps"], text: string, notebook: Notebook): Promise<{ args: Row; related: Item[] }> {
+  const related = worthReading(await notebook.search(text), 1);
+  const args: Row = { text };
   const target = related[0];
   if (target) {
-    const l = JSON.parse(await ask(model, steps, "link", linkAsk(k.text, target))) as { how: string };
+    const l = JSON.parse(await ask(model, steps, "link", linkAsk(text, target))) as { how: string };
     // The page holds the line the model can't cross: only a question can be answered, only a claim replaced or supported.
     if (l.how !== "none" && (l.how === "answers") === (target.kind === "question")) args[l.how] = [target.id];
   }
-  return { tool, args, found: related, steps };
+  return { args, related };
 }
+
+/** Something a message said that the group may want kept: offered to the person, never recorded by itself. */
+export interface Capture {
+  tool: "add_claim" | "ask_question";
+  args: Row;
+  /** The item a new fact was linked to, when it was. */
+  target?: Item;
+  steps: Turn["steps"];
+}
+
+/**
+ * The after-turn hook for a model that replies freely (harness.ts): the first step's measured question (what does
+ * this message do?) and, for a fact or an unknown, the same naming and linking steps as `turn`. A question the
+ * context had nothing on (`related` is what the before-turn hook found) is offered as an open question.
+ */
+export async function capture(model: ChatProvider, say: string, notebook: Notebook, related: Item[], o: TurnOptions = APP_OPTIONS, k?: Classified): Promise<Capture | undefined> {
+  const steps: Turn["steps"] = [...(k?.steps ?? [])];
+  const c = k ?? (await classify(model, say, o));
+  if (c.tool === "search") return worthReading(related, 1).length ? undefined : { tool: "ask_question", args: { text: say.trim() }, steps };
+  if ((c.tool !== "add_claim" && c.tool !== "ask_question") || !c.text.trim()) return undefined;
+  const text = await nameIt(model, steps, c.text.trim(), o.name);
+  if (c.tool === "ask_question") return { tool: c.tool, args: { text }, steps };
+  const { args, related: near } = await linkIt(model, steps, text, notebook);
+  // Already there, word for word: nothing to offer.
+  const same = (a: string) => a.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  if (near[0]?.kind === "claim" && same(near[0].text) === same(text)) return undefined;
+  const how = ["answers", "replaces", "supports"].find((h) => args[h]?.length);
+  return { tool: c.tool, args, target: how ? near[0] : undefined, steps };
+}
+
+/** What a message does, by the measured first step alone: the harness asks it before the reply, so a reply to news acknowledges it. */
+export interface Classified {
+  tool: Tool;
+  text: string;
+  steps: Turn["steps"];
+}
+export async function classify(model: ChatProvider, say: string, o: TurnOptions = APP_OPTIONS): Promise<Classified> {
+  const steps: Turn["steps"] = [];
+  const k = JSON.parse(await ask(model, steps, "kind", kindAsk(say, o))) as { kind: Kind; text: string };
+  return { tool: KINDS[k.kind] ?? "answer", text: String(k.text ?? ""), steps };
+}
+
+/** The before-turn hook's filter: what search found that bears on the message, at most `most`. */
+export const bearing = (items: Item[], most: number) => worthReading(items, most);

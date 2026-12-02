@@ -9,7 +9,7 @@ import { Explorer } from "../../src/views/Explorer.js";
 import { snapshot, workerBridge } from "./bridge.js";
 import type { Row, Vine } from "./vine.js";
 
-export function Graph({ vine, context }: { vine: Vine; context: string }) {
+export function Graph({ vine, context, fill = false }: { vine: Vine; context: string; /** Fill the panel it is in (see Explorer). */ fill?: boolean }) {
   const [snap, setSnap] = useState<Row>();
   const [error, setError] = useState<string>();
   useEffect(() => {
@@ -17,5 +17,5 @@ export function Graph({ vine, context }: { vine: Vine; context: string }) {
   }, [vine, context]);
   const b = useMemo(() => workerBridge(vine, context, snap), [vine, context, snap]);
   if (error) return <Alert tone="error">{error}</Alert>;
-  return <Explorer b={b} />;
+  return <Explorer b={b} fill={fill} />;
 }

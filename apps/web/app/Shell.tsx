@@ -1,0 +1,308 @@
+// The app's frame, full screen as Claude's and Codex's are: chats down the
+// left under a context switcher, the conversation in the middle, and the
+// context itself (claims, open questions, conflicts) in a panel on the right
+// that can be resized or put away. The graph opens over the conversation.
+// People are in the header: who is in the context, and who is linked now.
+//
+// Wide screens show the panels inline. Narrower ones open them as drawers
+// from the header: the chats from the start edge, the context from the end,
+// the graph from the bottom.
+import { Avatar } from "@squonkstack/ui/avatar";
+import { Badge } from "@squonkstack/ui/badge";
+import { Button } from "@squonkstack/ui/button";
+import { DropdownMenu, type DropdownMenuEntry } from "@squonkstack/ui/dropdown-menu";
+import { HStack } from "@squonkstack/ui/hstack";
+import { AddIcon, CheckIcon, ChevronDownIcon, DeleteIcon, LayersIcon, LogInIcon, SettingsIcon, ExternalLinkIcon } from "@squonkstack/ui/icon";
+import { IconButton } from "@squonkstack/ui/icon-button";
+import type { IconProps } from "@squonkstack/ui/icon";
+import { Popover } from "@squonkstack/ui/popover";
+import { Tabs } from "@squonkstack/ui/tabs";
+import { Text } from "@squonkstack/ui/text";
+import { VStack } from "@squonkstack/ui/vstack";
+import { useEffect, useState, type ReactNode } from "react";
+import { Brand } from "../../src/brand.js";
+import type { ChatSummary } from "./chats.js";
+import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
+import type { Row, Vine } from "./vine.js";
+
+const small = { fontSize: "var(--squonk-roles-type-small)" } as const;
+
+/** Whether a media query holds, kept up to date. */
+export function useMedia(query: string): boolean {
+  const [on, setOn] = useState(() => matchMedia(query).matches);
+  useEffect(() => {
+    const m = matchMedia(query);
+    const f = () => setOn(m.matches);
+    f();
+    m.addEventListener("change", f);
+    return () => m.removeEventListener("change", f);
+  }, [query]);
+  return on;
+}
+/** Room for the chats beside the conversation. */
+export const SIDEBAR_INLINE = "(min-width: 820px)";
+/** Room for the context panel too. */
+export const PANEL_INLINE = "(min-width: 1180px)";
+
+/** Which panels are open, kept between visits (nothing secret). */
+export interface Layout {
+  sidebar: boolean;
+  panel: boolean;
+  graph: boolean;
+  /** The panel's tab. */
+  tab: "claims" | "questions" | "conflicts";
+  /** Sizes as ResizablePanels reports them, by group. */
+  sizes: Record<string, number[]>;
+}
+const LAYOUT_KEY = "vine-layout";
+export function loadLayout(): Layout {
+  const d: Layout = { sidebar: true, panel: true, graph: false, tab: "claims", sizes: {} };
+  try {
+    return { ...d, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") };
+  } catch {
+    return d;
+  }
+}
+export const saveLayout = (l: Layout) => localStorage.setItem(LAYOUT_KEY, JSON.stringify(l));
+
+/** When a chat was last used, as the list says it. */
+function when(t: number): string {
+  const d = new Date(t);
+  const today = new Date();
+  if (d.toDateString() === today.toDateString()) return d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  return d.toLocaleDateString(undefined, { day: "numeric", month: "short" });
+}
+
+/** The context switcher: the open context's name, and every other this browser holds. */
+export function ContextSwitcher({ context, contexts, onOpen, onAdd, onManage, example, onLeaveExample }: { context?: string; contexts: string[]; onOpen(name: string): void; onAdd?(): void; onManage?(): void; example: boolean; onLeaveExample(): void }) {
+  const items: DropdownMenuEntry[] = [
+    ...contexts.map((c) => ({ key: `c:${c}`, label: c, icon: c === context ? <CheckIcon /> : <LayersIcon />, onSelect: () => c !== context && onOpen(c) })),
+    "separator" as const,
+    ...(onAdd ? [{ key: "add", label: "Start or join a context", icon: <AddIcon />, onSelect: onAdd }] : []),
+    ...(onManage ? [{ key: "manage", label: "Manage contexts", icon: <SettingsIcon />, onSelect: onManage }] : []),
+    ...(example ? [{ key: "leave", label: "Leave the example", icon: <LogInIcon />, onSelect: onLeaveExample }] : []),
+  ];
+  return (
+    <DropdownMenu
+      className="vine-switcher"
+      triggerLabel={`Switch context: ${context ?? "none open"}`}
+      items={items}
+      trigger={
+        <span style={{ display: "flex", alignItems: "center", gap: "var(--squonk-spacing-xs)", width: "100%", minWidth: 0 }}>
+          <LayersIcon />
+          <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", textAlign: "start", fontWeight: 600 }}>{context ?? "Choose a context"}</span>
+          <ChevronDownIcon />
+        </span>
+      }
+    />
+  );
+}
+
+/** One saved chat in the list: open it, or delete it after a second press. */
+function ChatRow({ chat, current, disabled, onOpen, onDelete }: { chat: ChatSummary; current: boolean; disabled: boolean; onOpen(): void; onDelete(): void }) {
+  const [doomed, setDoomed] = useState(false);
+  const [hover, setHover] = useState(false);
+  return (
+    <li
+      onMouseEnter={() => setHover(true)}
+      onMouseLeave={() => (setHover(false), setDoomed(false))}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: "var(--squonk-spacing-xxs)",
+        borderRadius: "var(--squonk-roles-radius-list-item)",
+        background: current ? "var(--squonk-colors-background-subtle)" : hover ? "var(--squonk-colors-tone-neutral-subtle)" : "transparent",
+      }}
+    >
+      <button
+        type="button"
+        disabled={disabled}
+        aria-current={current ? "page" : undefined}
+        onClick={onOpen}
+        style={{ all: "unset", flex: 1, minWidth: 0, cursor: disabled ? "default" : "pointer", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-sm)", lineHeight: "var(--squonk-roles-type-tight-line-height)" }}
+      >
+        <Text as="span" truncate weight={current ? "bold" : undefined} style={{ display: "block" }}>
+          {chat.title || "New chat"}
+        </Text>
+        <Text as="span" tone="muted" style={{ ...small, display: "block" }}>
+          {when(chat.updated)} · {chat.messages} {chat.messages === 1 ? "message" : "messages"}
+        </Text>
+      </button>
+      {doomed ? (
+        <Button variant="danger" disabled={disabled} onClick={onDelete}>
+          Delete
+        </Button>
+      ) : (
+        (hover || current) && <IconButton icon={<DeleteIcon />} label={`Delete the chat "${chat.title}"`} variant="ghost" disabled={disabled} onClick={() => setDoomed(true)} />
+      )}
+    </li>
+  );
+}
+
+export interface SidebarProps {
+  context?: string;
+  contexts: string[];
+  chats: ChatSummary[];
+  chatId?: string;
+  you?: Row;
+  example: boolean;
+  onOpenContext(name: string): void;
+  onAddContext?(): void;
+  onManage?(): void;
+  onLeaveExample(): void;
+  onNewChat(): void;
+  onOpenChat(id: string): void;
+  onDeleteChat(id: string): void;
+  onSettings(): void;
+  site: string;
+  /** A control to put the sidebar away, beside the brand. */
+  close?: ReactNode;
+}
+
+/** The left side: brand, context switcher, new chat, the chats, and who you are. */
+export function SidebarBody(p: SidebarProps) {
+  return (
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      <VStack gap="sm" style={{ padding: "var(--squonk-spacing-sm)" }}>
+        <HStack justify="between" align="center">
+          <a href={p.site} style={{ color: "inherit", textDecoration: "none" }} aria-label="Vine Context, the site">
+            <Brand />
+          </a>
+          {p.close}
+        </HStack>
+        <ContextSwitcher context={p.context} contexts={p.contexts} onOpen={p.onOpenContext} onAdd={p.onAddContext} onManage={p.onManage} example={p.example} onLeaveExample={p.onLeaveExample} />
+        {p.context && (
+          <Button variant="primary" fullWidth onClick={p.onNewChat}>
+            <AddIcon /> New chat
+          </Button>
+        )}
+      </VStack>
+      <nav aria-label="Chats" style={{ flex: 1, minHeight: 0, overflowY: "auto", paddingInline: "var(--squonk-spacing-xs)" }}>
+        {p.context && (
+          <>
+            <div style={{ padding: "var(--squonk-spacing-xs) var(--squonk-spacing-sm)" }}>
+              <Text variant="eyebrow" tone="muted">
+                Chats
+              </Text>
+            </div>
+            {p.chats.length === 0 ? (
+              <Text tone="muted" style={{ ...small, display: "block", padding: "0 var(--squonk-spacing-sm)" }}>
+                Chats with {p.context} are kept in this browser.
+              </Text>
+            ) : (
+              <ul style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 2 }}>
+                {p.chats.map((c) => (
+                  <ChatRow key={c.id} chat={c} current={c.id === p.chatId} disabled={false} onOpen={() => p.onOpenChat(c.id)} onDelete={() => p.onDeleteChat(c.id)} />
+                ))}
+              </ul>
+            )}
+          </>
+        )}
+      </nav>
+      <div style={{ borderTop: "1px solid var(--squonk-roles-color-divider)", padding: "var(--squonk-spacing-sm)" }}>
+        <HStack gap="sm" align="center" justify="between">
+          <HStack gap="xs" align="center" style={{ minWidth: 0 }}>
+            {p.you?.name && <Avatar name={String(p.you.name)} />}
+            <VStack gap="none" style={{ minWidth: 0 }}>
+              <Text truncate weight="bold">
+                {p.you?.name ?? "You"}
+              </Text>
+              {p.you?.role && (
+                <Text tone="muted" style={small}>
+                  {String(p.you.role)} of this context
+                </Text>
+              )}
+            </VStack>
+          </HStack>
+          <HStack gap="none">
+            <IconButton icon={<ExternalLinkIcon />} label="vine-context.org" variant="ghost" onClick={() => window.open(p.site, "_blank", "noopener")} />
+            <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={p.onSettings} />
+          </HStack>
+        </HStack>
+      </div>
+    </div>
+  );
+}
+
+/** Who is in the context, as faces in the header; the list and the way to invite open from them. */
+export function PeopleStack({ vine, context, data, canInvite, compact = false }: { vine: Vine; context: string; data: ContextData; canInvite: boolean; /** A phone's header: fewer faces, and no words. */ compact?: boolean }) {
+  const people: Row[] = (data.info.people ?? []).filter((p: Row) => !p.removed_at);
+  const others = people.filter((p) => p.name !== data.info.you?.name);
+  const linked = others.filter((p) => p.online).length;
+  const shown = people.slice(0, compact ? 2 : 4);
+  return (
+    <Popover
+      size="md"
+      placement="bottom-end"
+      title={`People in ${context}`}
+      description={others.length ? `${linked} of ${others.length} linked now` : "Only you so far"}
+      trigger={
+        <button
+          type="button"
+          aria-label={`People: ${people.length}, ${linked} linked`}
+          style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: "var(--squonk-spacing-xs)", padding: "2px var(--squonk-spacing-xs)", borderRadius: "var(--squonk-roles-radius-list-item)" }}
+        >
+          <span style={{ display: "flex" }}>
+            {shown.map((p, i) => (
+              <span key={p.fingerprint ?? p.name} style={{ marginInlineStart: i ? -8 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)", position: "relative" }}>
+                <Avatar name={String(p.name)} />
+                {p.online && p.name !== data.info.you?.name && (
+                  <span aria-hidden style={{ position: "absolute", right: 0, bottom: 0, width: 9, height: 9, borderRadius: "50%", background: "var(--squonk-colors-success)", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)" }} />
+                )}
+              </span>
+            ))}
+          </span>
+          {people.length > shown.length && (
+            <Text as="span" tone="muted" style={small}>
+              +{people.length - shown.length}
+            </Text>
+          )}
+          {!compact && (
+            <Badge tone={linked ? "success" : "neutral"} variant="dot">
+              {linked ? `${linked} linked` : others.length ? "None linked" : "Just you"}
+            </Badge>
+          )}
+        </button>
+      }
+    >
+      <People vine={vine} context={context} data={data} canInvite={canInvite} compact />
+    </Popover>
+  );
+}
+
+/** The right side: the context's claims, open questions and conflicts, each with its own forms. */
+export function ContextPanel({ vine, context, data, refresh, tab, onTab, onAsk, inDrawer = false }: { vine: Vine; context: string; data: ContextData; refresh(): Promise<void>; tab: Layout["tab"]; onTab(t: Layout["tab"]): void; onAsk(text: string): void; /** In a drawer, which has its own padding and scroll. */ inDrawer?: boolean }) {
+  const count = (n: number, tone = "neutral") => <Badge tone={tone}>{n}</Badge>;
+  return (
+    <div style={inDrawer ? undefined : { height: "100%", overflowY: "auto", minHeight: 0 }}>
+      <div style={inDrawer ? undefined : { padding: "0 var(--squonk-spacing-md) var(--squonk-spacing-md)" }}>
+        <Tabs
+          key={context}
+          listLabel="The context"
+          variant="line"
+          fitted={!inDrawer}
+          lazy
+          stickyTop="0"
+          stickyBackground="page"
+          value={tab}
+          onValueChange={(t) => onTab(t as Layout["tab"])}
+          items={[
+            { value: "claims", label: "Claims", badge: count(data.claims.length), content: <Claims vine={vine} context={context} data={data} refresh={refresh} /> },
+            { value: "questions", label: "Questions", badge: count(data.questions.length), content: <Questions vine={vine} context={context} data={data} refresh={refresh} /> },
+            { value: "conflicts", label: "Conflicts", badge: count(data.conflicts.length, data.conflicts.length ? "warning" : "neutral"), content: <ConflictsTab vine={vine} context={context} data={data} onAsk={onAsk} /> },
+          ]}
+        />
+      </div>
+    </div>
+  );
+}
+
+/** A header button that opens or closes a panel, marked pressed while it is open. */
+export function Toggle({ icon, label, on, onClick, badge }: { icon: React.ReactElement<IconProps>; label: string; on: boolean; onClick(): void; badge?: ReactNode }) {
+  return (
+    <span style={{ position: "relative", display: "inline-flex" }}>
+      <IconButton icon={icon} label={label} aria-pressed={on} variant={on ? "secondary" : "ghost"} onClick={onClick} />
+      {badge && <span style={{ position: "absolute", top: -4, right: -4, pointerEvents: "none" }}>{badge}</span>}
+    </span>
+  );
+}

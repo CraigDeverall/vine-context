@@ -20,22 +20,51 @@ views in `apps/src` (`app/`):
   that ships with vine (`examples/data`: four people, ten days). It opens in
   a profile of its own, where the visitor is its creator and can change
   anything; it is not shared, because every visitor holds the same key.
-- Six tabs: **Chat**, **Claims** (add, search, list), **Questions** (ask,
-  list), **Conflicts** (vine's conflicts view; its "ask my agent to help
-  settle it" goes to the chat), **Graph** and **People** (who is linked, and
-  join codes). A picker
-  beside the context's name lists every context this browser holds.
-- **Chat** (`app/Chat.tsx`) reads as an agent's chat does with the plugin: a
-  plain reply, a line for each tool used, and vine's own views in the
-  conversation (the receipt of a write with Undo and Withdraw, the conflicts,
-  the graph). There are two ways to a reply:
+- **A full-screen app, as Claude's and Codex's are** (`app/main.tsx`,
+  `app/Shell.tsx`). Down the left: the context switcher (every context this
+  browser holds, start or join one, manage them), **New chat**, and the
+  context's saved chats; you and Settings at the foot. In the middle, the
+  chat. On the right, a panel that can be resized or put away, switching
+  between **Claims** (add, filter, search by meaning), **Questions** (ask,
+  list) and **Conflicts** (vine's conflicts view; its "ask my agent to help
+  settle it" goes to the chat). The header holds the context's name, its
+  **people** as faces (who is linked now; the list and join codes open from
+  them), and toggles for the **graph** and the panel. The graph opens over the
+  chat, resizable, and can take the whole area. Which panels are open and
+  their sizes are kept between visits (`vine-layout`). Narrower screens open
+  the chats from the start edge, the panel from the end and the graph from
+  the bottom, as drawers.
+- **Chat** (`app/Chat.tsx`) is a normal chat: the model replies to whatever
+  is said, and Vine Context is plugged in around it as the vine-context plugin
+  is for Claude Code or Codex. A reply shows a line for each tool used, and
+  vine's own views (the receipt of a write with Undo and Withdraw, the
+  conflicts, the graph). There are two ways to a reply:
   - A model behind a server that takes tools (`models/agent.ts`) is given the
     context's tools and chooses among them itself, over several steps.
-  - A small model in the browser, or a server that refuses tools, decides
-    one small thing at a time (`models/chat.ts`), and the page makes the call.
+  - Any other model (a small one in the browser, or a server that refuses
+    tools) replies freely with hooks around it (`models/harness.ts`). Before
+    the turn the page searches the context for the message and hands the
+    model what bears on it (what the reranker scores as unrelated is left
+    out), and asks the measured one-step question of `models/chat.ts` (what
+    does this message do?) so news is acknowledged rather than answered.
+    After the turn, a fact, a decision or an unknown is **offered** under
+    the reply ("Record this as a claim?"), named and linked as before; a
+    question the context had nothing on is offered as an open question.
+    Nothing is recorded unless the person says so. Checked by hand with
+    Qwen 3.5 0.8B on the example: replies take 7 to 9 s; its wording is
+    loose (it can conflate or drop part of a message), and the suggestions
+    were right on the three messages tried. The chat test sets score the
+    old one-action loop (`turn`, unchanged), not this.
 - **Graph** (`app/Graph.tsx`) is vine's explorer view, `apps/src/views/Explorer.tsx`,
-  unchanged. The views are MCP Apps; `app/bridge.ts` gives them the bridge
+  with `fill` so it takes the panel's height and leaves out its own heading. The views are MCP Apps; `app/bridge.ts` gives them the bridge
   they expect, backed by the worker in place of an MCP host.
+- **Installable** (`manifest.webmanifest`, `icons/`, `sw.js`): a browser
+  offers to install the page as an app, with its own window and icon. The
+  service worker keeps the page's own files and tries the network first, so
+  the app opens with no network and a new version is used once published;
+  it leaves every other address (models, relays, model servers) alone.
+  `index.html` carries the manifest, icons, `theme-color` for each colour
+  mode, and the Open Graph and Twitter tags a link preview needs.
 - **Settings** (`app/SettingsArea.tsx`), from the cog, with a way back: your
   name (one for every context in this browser), the connection (a TURN relay
   form, and a check that runs by itself: it gathers candidates as a real link
@@ -99,13 +128,14 @@ tab asked for another).
 | Set up done, search by meaning, reranker, the chat model, and a model server's address and key | `localStorage`, `vine-settings-<profile>` | The key was already kept here and is not copied anywhere else |
 | The TURN relay, with its name and password | `localStorage`, `vine-ice` | One for every profile |
 | The context that was open last | `localStorage`, `vine-context-<profile>` | |
-| The tab each context was left on | `localStorage`, `vine-view-<profile>` (`app/local.ts`) | Nothing secret |
+| Which panels are open (chats, context panel, graph), the panel's tab, and their sizes | `localStorage`, `vine-layout` (`app/Shell.tsx`) | One for every profile. Nothing secret |
+| The page's own files, for opening with no network | Cache Storage, `vine-app-v1` (`sw.js`) | Only this address's files: no model, no data |
 | That this browser has saved something (its key's fingerprint) | `localStorage`, `vine-known-<profile>` | For the "saved contexts are missing" notice |
 
 | Chats with each context: the messages, the tool calls made for them, and the conversation as a model server takes it | IndexedDB, `vine-chats` (`app/chats.ts`), one record a chat, by profile and context | Unencrypted, as the claims are. No key or password is in a record |
 | The chat each context was left on | `localStorage`, `vine-view-<profile>` | Its id only |
 
-**Chats** are saved after every message. The Chat tab lists a context's saved
+**Chats** are saved after every message. The list down the left shows a context's saved
 chats, reopens one, starts a new one and deletes one; the chat that was open
 comes back when the page is loaded again, and a reopened chat with a model
 server carries on with what was said before. Checked in Chromium (Claude's
@@ -304,8 +334,8 @@ no matching current claim):
   linked directly in about 3.5 s and again 5.5 s after one reloaded; between
   two networks it has not been tested.
 - **A member who is found but can't be linked to** (a network that blocks
-  direct links, and no relay) is named above the tabs once two attempts have
-  failed, with the way to the relay form, and marked on the People tab.
+  direct links, and no relay) is named above the chat once two attempts have
+  failed, with the way to the relay form, and marked in the people list.
   Checked in Chrome by leaving the local addresses out of one tab's
   descriptions on a network whose public addresses don't work for this: named
   on both sides after 43 s. A link that never fails but never connects either
@@ -315,8 +345,8 @@ no matching current claim):
   check reports a relay that does not exist as "No answer".
 - **The sentence model and its runtime are fetched from huggingface.co and
   jsdelivr** on first use (about 34 MB), then cached by the browser.
-- Only items can be selected in the graph, not relationships. At phone width the tabs scroll
-  out of view.
+- Only items can be selected in the graph, not relationships. At phone width the panel's
+  tabs scroll sideways in their drawer.
 - **A hosted model with a key** works only where the provider speaks
   OpenAI's chat API and allows calls from a browser; an Anthropic-style API
   is not wired in. Chat with a model server was not tested against a real one.

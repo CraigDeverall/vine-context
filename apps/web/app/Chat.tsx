@@ -1,40 +1,48 @@
 // Chat with a context, as an agent's chat is with the vine-context plugin:
-// the reply in plain words, a line for each tool that was used, and vine's
+// the model replies freely, a line shows each tool that was used, and vine's
 // own views (the MCP Apps: the receipt of a write, the conflicts, the graph)
-// shown in the conversation where an agent's host would show them.
+// are shown in the conversation where an agent's host would show them.
 //
 // Two ways to a reply, by what the model can do:
 //   - A model behind a server that takes tools (models/agent.ts) is given
 //     vine's tools and chooses among them itself, over several steps.
-//   - A small model in the browser decides one small thing at a time
-//     (models/chat.ts), and this panel makes the tool call.
+//   - Any other model (a small one in the browser, or a server that turns
+//     tools down) replies freely with the context plugged in by hooks
+//     (models/harness.ts): the page looks the message up first and hands the
+//     model what bears on it, and afterwards offers to record a fact or an
+//     unknown the message gave, under the reply.
 // Either way the page makes every call, and a write can be taken back from
 // its receipt while vine still holds it.
+//
+// This panel is the conversation only. The list of saved chats is the
+// shell's (main.tsx): it says which chat to show (`chatId`), and hears when
+// a new one starts (`onChatId`) or one is saved (`onSaved`).
 import { Alert } from "@squonkstack/ui/alert";
 import { Badge } from "@squonkstack/ui/badge";
 import { Block } from "@squonkstack/ui/block";
 import { Button } from "@squonkstack/ui/button";
 import { Code } from "@squonkstack/ui/code";
 import { EmptyState } from "@squonkstack/ui/empty-state";
+import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { AddIcon, ChatIcon, DeleteIcon, SendIcon } from "@squonkstack/ui/icon";
-import { Motion } from "@squonkstack/ui/motion";
-import { ScrollBox } from "@squonkstack/ui/scroll-box";
+import { ChatIcon, HelpIcon, QuoteIcon, SendIcon } from "@squonkstack/ui/icon";
+import { IconButton } from "@squonkstack/ui/icon-button";
 import { Text } from "@squonkstack/ui/text";
 import { Textarea } from "@squonkstack/ui/textarea";
 import { VStack } from "@squonkstack/ui/vstack";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { LinkButton } from "../../src/linkbutton.js";
 import { Conflicts } from "../../src/views/Conflicts.js";
 import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
-import { APP_OPTIONS, asItems, SEARCH_LIMIT, turn, type Notebook } from "../models/chat.js";
+import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Notebook } from "../models/chat.js";
+import { doesOf, freeReply, recall, type History } from "../models/harness.js";
 import type { ProviderConfig } from "../models/provider.js";
 import { callTool, viewData, workerBridge } from "./bridge.js";
-import { deleteChat, listChats, loadChat, saveChat, type ChatSummary } from "./chats.js";
+import { loadChat, saveChat } from "./chats.js";
 import type { ContextData } from "./Context.js";
 import { Graph } from "./Graph.js";
-import { saveView, viewOf } from "./local.js";
+import { saveView } from "./local.js";
 import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
 import type { Row, Vine } from "./vine.js";
@@ -46,15 +54,23 @@ interface Step {
   result?: unknown;
   error?: string;
 }
+/** Something the after-turn hook offers to record, until the person records it or lets it go. */
+interface Suggestion {
+  tool: "add_claim" | "ask_question";
+  args: Row;
+  /** What a new fact was linked to, said beside it. */
+  target?: { kind: string; text: string };
+}
 interface Message {
   id: number;
   from: "you" | "vine";
   text: string;
   steps?: Step[];
-  /** Items listed under the reply (what a search found, for one). */
+  /** Items listed under the reply. */
   items?: { kind: string; text: string }[];
-  /** A lookup that found no answer: what was asked, to add to the open questions if the person wants. */
-  offer?: string;
+  suggest?: Suggestion;
+  /** The after-turn hook is still deciding whether there is something to record. */
+  capturing?: boolean;
   failed?: boolean;
   seconds?: number;
 }
@@ -62,6 +78,8 @@ type Reply = Omit<Message, "id" | "from">;
 
 const LINKED: Record<string, string> = { answers: "It answers", replaces: "It replaces", supports: "It supports" };
 const small = { fontSize: "var(--squonk-roles-type-small)" } as const;
+/** The width a conversation reads well at, as Claude's and ChatGPT's do. */
+const COLUMN = "46rem";
 
 /** Shown where an agent's host would show the explorer: asked for in words, not a tool of the model. */
 const SHOW_GRAPH: ToolSpec = {
@@ -71,6 +89,8 @@ const SHOW_GRAPH: ToolSpec = {
   description: "Show the person this context as a graph they can explore, here in the chat. Use it when they ask to see the graph, a map or picture of the context, or how things connect. It takes no arguments.",
   input: {},
 };
+/** The before-turn hook's lookup, as its line under the reply says it. */
+const RECALL = "Looked in the context";
 
 /** What a step came to, in a few words. */
 function outcome(s: Step): string {
@@ -101,21 +121,63 @@ function ToolLine({ step, title }: { step: Step; title: string }) {
   );
 }
 
-/** When a chat was last used, as the list says it. */
-const when = (t: number) => new Date(t).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+/** The offer under a reply: record what the message said, or let it go. */
+function SuggestionCard({ s, onRecord, onDismiss }: { s: Suggestion; onRecord(): Promise<void>; onDismiss(): void }) {
+  const [busy, setBusy] = useState(false);
+  const how = Object.keys(LINKED).find((k) => s.args[k]?.length);
+  return (
+    <Block bordered radius="md" padding="sm" background="subtle">
+      <VStack gap="xs">
+        <HStack gap="xs" align="center">
+          <Text as="span" tone="muted">
+            {s.tool === "add_claim" ? <QuoteIcon /> : <HelpIcon />}
+          </Text>
+          <Text variant="eyebrow" tone="muted">
+            {s.tool === "add_claim" ? "Record this as a claim?" : "Add this to the open questions?"}
+          </Text>
+        </HStack>
+        <Text>{String(s.args.text)}</Text>
+        {how && s.target && (
+          <Text tone="muted" style={small}>
+            {LINKED[how]}: "{s.target.text}"
+          </Text>
+        )}
+        <HStack gap="xs">
+          <Button variant="secondary" pending={busy} onClick={() => (setBusy(true), void onRecord().finally(() => setBusy(false)))}>
+            {s.tool === "add_claim" ? "Record" : "Add question"}
+          </Button>
+          <Button variant="ghost" disabled={busy} onClick={onDismiss}>
+            Not now
+          </Button>
+        </HStack>
+      </VStack>
+    </Block>
+  );
+}
 
-export function Chat({ vine, profile, context, config, data, ask, onAsked, onSettings }: { vine: Vine; profile: string; context: string; config: ProviderConfig; data: ContextData; /** A message another view wants sent, as if the person had typed it. */ ask?: string; onAsked?(): void; onSettings(): void }) {
+export interface ChatProps {
+  vine: Vine;
+  profile: string;
+  context: string;
+  config: ProviderConfig;
+  data: ContextData;
+  /** The saved chat to show; none for a new one. */
+  chatId?: string;
+  /** A new chat was started here, by its first message. */
+  onChatId(id: string): void;
+  /** A chat was saved: the list beside it may have changed. */
+  onSaved(): void;
+  /** A message another view wants sent, as if the person had typed it. */
+  ask?: string;
+  onAsked?(): void;
+  onSettings(): void;
+}
+
+export function Chat({ vine, profile, context, config, data, chatId, onChatId, onSaved, ask, onAsked, onSettings }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
-  /** The saved chat on screen. None until the first message of a new one. */
-  const [chatId, setChatId] = useState<string>();
-  /** This context's saved chats, and whether the list is open. */
-  const [chats, setChats] = useState<ChatSummary[]>([]);
-  const [listing, setListing] = useState(false);
-  /** The chat that was open last time has been read (or there was none): nothing is sent or saved before. */
+  /** The chat on screen has been read (or is new): nothing is sent or saved before. */
   const [loaded, setLoaded] = useState(false);
   const [saveError, setSaveError] = useState<string>();
-  /** The chat whose delete button was pressed, until it is confirmed or kept. */
-  const [doomed, setDoomed] = useState<string>();
   const created = useRef(0);
   const [draft, setDraft] = useState("");
   const [busy, setBusy] = useState(false);
@@ -124,10 +186,15 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
   const [spec, setSpec] = useState<Row>();
   const nextId = useRef(1);
   const end = useRef<HTMLDivElement>(null);
-  /** The agent's conversation so far, as the model server takes it. */
+  const input = useRef<HTMLTextAreaElement>(null);
+  /** The conversation so far, as the model server takes it. */
   const wire = useRef<Wire>([]);
   /** The server turned tools down once: it isn't asked again. */
   const noTools = useRef(false);
+  /** The id this panel gave a chat it started: when it comes back as `chatId`, what is on screen is already it. */
+  const own = useRef<string | undefined>(undefined);
+  /** The id the messages on screen are saved under. */
+  const current = useRef<string | undefined>(undefined);
   const provider = providerFor(config);
 
   // In braces: newer browsers return a Promise from scrollIntoView, and an effect must return nothing or a cleanup.
@@ -139,50 +206,44 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
     void vine.host<Row>(context, "describe").then(setSpec, () => setSpec(undefined));
   }, [vine, context]);
 
-  /** Puts a saved chat on screen, or with no id an empty one. */
-  const show = async (id?: string) => {
-    const saved = id ? await loadChat<Message>(id).catch(() => undefined) : undefined;
-    const found = saved && saved.profile === profile && saved.context === context ? saved : undefined;
-    setMessages(found?.messages ?? []);
-    wire.current = (found?.wire as Wire | undefined) ?? [];
-    nextId.current = Math.max(0, ...(found?.messages ?? []).map((m) => m.id)) + 1;
-    created.current = found?.created ?? 0;
-    setChatId(found?.id);
-    saveView(profile, context, { chat: found?.id ?? null });
-    setListing(false);
-  };
-  const relist = () => listChats(profile, context).then(setChats, () => undefined);
-
-  // The chat that was open when this context was last on screen comes back, with the list of the others.
+  // The chat the shell asks for is read from this browser, or an empty one is shown.
   useEffect(() => {
+    if (chatId && chatId === own.current) return;
     let stale = false;
+    setLoaded(false);
     void (async () => {
-      const all = await listChats(profile, context).catch(() => []);
+      const saved = chatId ? await loadChat<Message>(chatId).catch(() => undefined) : undefined;
       if (stale) return;
-      setChats(all);
-      const last = viewOf(profile, context).chat;
-      // null is a new chat the person started and left empty; nothing remembered is the most recent one.
-      await show(last === null ? undefined : (last ?? all[0]?.id));
-      if (!stale) setLoaded(true);
+      const found = saved && saved.profile === profile && saved.context === context ? saved : undefined;
+      setMessages(found?.messages ?? []);
+      wire.current = (found?.wire as Wire | undefined) ?? [];
+      nextId.current = Math.max(0, ...(found?.messages ?? []).map((m) => m.id)) + 1;
+      created.current = found?.created ?? 0;
+      current.current = found?.id;
+      own.current = undefined;
+      setSaveError(undefined);
+      setLoaded(true);
+      if (!matchMedia("(pointer: coarse)").matches) input.current?.focus();
     })();
     return () => {
       stale = true;
     };
-    // Once for a context: `show` changes on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [profile, context]);
+  }, [profile, context, chatId]);
 
   // Saved after every message, so closing the tab loses nothing that was on screen.
   useEffect(() => {
-    if (!loaded || !chatId || !messages.length) return;
+    const id = current.current;
+    if (!loaded || !id || !messages.length) return;
     const first = messages.find((m) => m.from === "you")?.text ?? messages[0]!.text;
     const title = first.replace(/\s+/g, " ").trim();
-    void saveChat({ id: chatId, profile, context, title: title.length > 80 ? `${title.slice(0, 79)}…` : title, created: created.current, updated: Date.now(), messages, wire: wire.current })
-      .then(() => (setSaveError(undefined), relist()))
+    // A suggestion still being worked out is saved as none.
+    const kept = messages.map(({ capturing: _c, ...m }) => m);
+    void saveChat({ id, profile, context, title: title.length > 80 ? `${title.slice(0, 79)}…` : title, created: created.current, updated: Date.now(), messages: kept, wire: wire.current })
+      .then(() => (setSaveError(undefined), onSaved()))
       .catch((e) => setSaveError(String((e as Error)?.message ?? e)));
-    // `relist` changes on every render.
+    // `onSaved` changes on every render of the shell.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [messages, chatId, loaded]);
+  }, [messages, loaded]);
 
   // A view elsewhere on the page asked for something: it is sent as a message, once.
   useEffect(() => {
@@ -194,19 +255,26 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ask, spec, loaded]);
 
-  const titles = useMemo(() => new Map<string, string>([...((spec?.tools ?? []) as ToolSpec[]), SHOW_GRAPH].map((t) => [t.name, t.title])), [spec]);
+  const titles = useMemo(() => new Map<string, string>([...[...((spec?.tools ?? []) as ToolSpec[]), SHOW_GRAPH].map((t): [string, string] => [t.name, t.title]), ["recall", RECALL]]), [spec]);
 
   if (!provider)
     return (
-      <EmptyState
-        icon={<ChatIcon />}
-        title="Chat is off"
-        body="Everything chat does can be done from the Claims and Questions tabs. To talk to your context in plain words, choose a chat model."
-        action={<Button onClick={onSettings}>Choose a chat model</Button>}
-      />
+      <Column>
+        <EmptyState
+          icon={<ChatIcon />}
+          title="Chat is off"
+          body="Everything chat does can be done from the Claims and Questions panel. To talk with your context in plain words, choose a chat model."
+          action={<Button onClick={onSettings}>Choose a chat model</Button>}
+        />
+      </Column>
     );
 
-  const add = (m: Omit<Message, "id">) => setMessages((all) => [...all, { ...m, id: nextId.current++ }]);
+  const add = (m: Omit<Message, "id">) => {
+    const id = nextId.current++;
+    setMessages((all) => [...all, { ...m, id }]);
+    return id;
+  };
+  const patch = (id: number, f: (m: Message) => Message) => setMessages((all) => all.map((m) => (m.id === id ? f(m) : m)));
   const notebook: Notebook = {
     async search(query) {
       return asItems((await vine.call<Row[]>(context, "search", { query, limit: SEARCH_LIMIT })) ?? []);
@@ -217,11 +285,11 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
   const system = () => {
     const people = (data.info.people ?? []).length;
     return [
-      `You are the assistant in "${context}", a shared context of Vine Context: what a group knows, as dated claims and open questions, kept by every member and synced between them. You are talking with ${data.info.you?.name ?? "a member"}.`,
-      `It holds ${data.claims.length} current ${data.claims.length === 1 ? "claim" : "claims"} and ${data.questions.length} open ${data.questions.length === 1 ? "question" : "questions"}, and has ${people} ${people === 1 ? "person" : "people"} in it.${data.info.description ? ` It is for: ${data.info.description}` : ""}`,
-      "Use it during ordinary conversation, not only when asked. When the person states a decision, a fact or something still unknown, record it (add_claim, ask_question), searching first for what is already there and linking to it. Before answering what the group may already know, look there (search, open_questions).",
+      `You are a helpful assistant, talking with ${data.info.you?.name ?? "a member of a group"}. Answer whatever they ask or say, as a good chat assistant would.`,
+      `This chat is connected to "${context}", a shared context of Vine Context: what a group knows, as dated claims and open questions, kept by every member and synced between them. It holds ${data.claims.length} current ${data.claims.length === 1 ? "claim" : "claims"} and ${data.questions.length} open ${data.questions.length === 1 ? "question" : "questions"}, and has ${people} ${people === 1 ? "person" : "people"} in it.${data.info.description ? ` It is for: ${data.info.description}` : ""}`,
+      "Use the context's tools during ordinary conversation, not only when asked. When the person states a decision, a fact or something still unknown that fits what the context is for, record it (add_claim, ask_question), searching first for what is already there and linking to it. Before answering what the group may already know, look there (search, open_questions).",
       ...(data.info.you?.name ? [`What you record is read by the other members and their agents, so write it to stand alone: use "${data.info.you.name}" in place of "I", "me" or "my".`] : []),
-      "Reply in plain sentences, briefly, as a person would. Say what you recorded in one short line; the person sees each record beside your reply, with a way to undo it. Don't show ids unless asked. If the person only greets you or asks about you, just answer.",
+      "Reply in plain sentences, briefly, as a person would. Say what you recorded in one short line; the person sees each record beside your reply, with a way to undo it. Don't show ids unless asked.",
       String(spec?.guide ?? ""),
     ].join("\n\n");
   };
@@ -253,64 +321,63 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
     return { text: t.reply || "Done.", steps };
   }
 
-  /** A turn with a small model: it says what the message is, and the page makes the call. */
-  async function asLoop(say: string): Promise<Reply> {
-    const t = await turn(provider!, say, notebook, { ...APP_OPTIONS, name: data.info.you?.name });
-    if (t.tool === "answer") return { text: t.reply || "Hello." };
-    if (t.tool === "search") {
-      const found = t.found ?? [];
-      return { text: t.reply || "The context doesn't have that yet.", steps: [{ tool: "search", args: t.args, result: found }], items: found.map((f) => ({ kind: f.kind, text: f.text })), offer: t.unanswered ? say : undefined };
-    }
-    if (t.tool === "beliefs") {
-      const rows = await vine.call<Row[]>(context, "beliefs", { limit: 30 });
-      return { text: rows.length ? `The group holds ${rows.length} current ${rows.length === 1 ? "claim" : "claims"}.` : "Nothing is recorded yet.", steps: [{ tool: "beliefs", args: { limit: 30 }, result: rows }], items: rows.map((r) => ({ kind: "claim", text: String(r.text) })) };
-    }
-    if (t.tool === "review") {
-      const r = await vine.call<Row>(context, "review", {});
-      const items = [
-        ...r.shaky.map((c: Row) => ({ kind: "rests on evidence that no longer stands", text: String(c.text) })),
-        ...r.reopened.map((q: Row) => ({ kind: "question whose answer lapsed", text: String(q.text) })),
-        ...r.assumptions.slice(0, 5).map((c: Row) => ({ kind: `nothing supports it, ${c.rests_on_it} rest on it`, text: String(c.text) })),
-      ];
-      return { text: items.length ? "These are worth another look." : "Nothing stands out: no claim rests on evidence that was replaced, withdrawn or contradicted.", steps: [{ tool: "review", args: {}, result: r }], items };
-    }
-    const made = await vine.call<Row>(context, t.tool, t.args);
-    const how = Object.keys(LINKED).find((k) => t.args[k]?.length);
-    const target = how ? t.found?.find((f) => f.id === t.args[how][0]) : undefined;
-    return { text: (t.tool === "add_claim" ? "Recorded." : "Added to the open questions.") + (how && target ? ` ${LINKED[how]}: "${target.text}"` : ""), steps: [{ tool: t.tool, args: t.args, result: made }] };
+  /** The conversation so far as plain turns, for a model that replies freely. */
+  const history = (): History =>
+    wire.current.filter((m) => (m.role === "user" || m.role === "assistant") && typeof m.content === "string" && m.content.trim() && !m.tool_calls).map((m) => ({ role: m.role, content: m.content }));
+
+  /** A free reply with the context plugged in: looked up before, and anything worth keeping offered after. */
+  async function asHarness(say: string): Promise<{ reply: Reply; found: Item[]; kind?: Classified }> {
+    setWorking([RECALL]);
+    const found = await recall(notebook, say);
+    // What the message does: asked first, so news is acknowledged, and kept for the after-turn hook.
+    const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }).catch(() => undefined);
+    const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name };
+    const text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
+    wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
+    trimWire(wire.current);
+    return { reply: { text: text || "…", steps: [{ tool: "recall", args: { query: say }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
   }
 
   async function send(text?: string) {
     const say = (text ?? draft).trim();
     if (!say || busy || !loaded) return;
     // The first message of a new chat is what makes it one worth keeping.
-    if (!chatId) {
+    if (!current.current) {
       const id = crypto.randomUUID();
       created.current = Date.now();
-      setChatId(id);
+      current.current = own.current = id;
       saveView(profile, context, { chat: id });
+      onChatId(id);
     }
     if (text === undefined) setDraft("");
     add({ from: "you", text: say });
     setBusy(true);
     setWorking([]);
     const t0 = performance.now();
+    const seconds = () => Math.round((performance.now() - t0) / 100) / 10;
     try {
-      let reply: Reply | undefined;
       if (config.kind === "openai" && !noTools.current && spec) {
         try {
-          reply = await asAgent(say, config);
+          const reply = await asAgent(say, config);
+          add({ from: "vine", ...reply, seconds: seconds() });
+          return;
         } catch (e) {
           if (!(e instanceof NoTools)) throw e;
           noTools.current = true;
         }
       }
-      if (!reply) {
-        await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note }));
-        setLoading(undefined);
-        reply = await asLoop(say);
+      await provider!.prepare((fraction, note) => setLoading({ value: Math.round(fraction * 100), note }));
+      setLoading(undefined);
+      const { reply, found, kind } = await asHarness(say);
+      const id = add({ from: "vine", ...reply, seconds: seconds(), capturing: true });
+      setWorking([]);
+      // The after-turn hook: is there something here the group would want kept? Offered, never recorded by itself.
+      try {
+        const c = await capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind);
+        patch(id, (m) => ({ ...m, capturing: false, ...(c ? { suggest: { tool: c.tool, args: c.args, ...(c.target ? { target: { kind: c.target.kind, text: c.target.text } } : {}) } } : {}) }));
+      } catch {
+        patch(id, (m) => ({ ...m, capturing: false }));
       }
-      add({ from: "vine", ...reply, seconds: Math.round((performance.now() - t0) / 100) / 10 });
     } catch (e) {
       setLoading(undefined);
       add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
@@ -320,15 +387,14 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
     }
   }
 
-  /** The safety net for a lookup that found no answer, and for a "we don't know…" the model took as one. */
-  async function addQuestion(m: Message) {
-    setMessages((all) => all.map((x) => (x.id === m.id ? { ...x, offer: undefined } : x)));
+  /** The person said yes to a suggestion: the page makes the call, and its receipt joins the reply. */
+  async function record(m: Message) {
+    const s = m.suggest!;
     try {
-      const args = { text: m.offer! };
-      const made = await vine.call<Row>(context, "ask_question", args);
-      add({ from: "vine", text: "Added to the open questions.", steps: [{ tool: "ask_question", args, result: made }] });
+      const made = await vine.call<Row>(context, s.tool, s.args);
+      patch(m.id, (x) => ({ ...x, suggest: undefined, steps: [...(x.steps ?? []), { tool: s.tool, args: s.args, result: made }] }));
     } catch (e) {
-      add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
+      patch(m.id, (x) => ({ ...x, suggest: undefined, steps: [...(x.steps ?? []), { tool: s.tool, args: s.args, error: String((e as Error)?.message ?? e) }] }));
     }
   }
 
@@ -336,133 +402,92 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
   const view = (s: Step) => {
     if (s.error) return null;
     const title = titles.get(s.tool) ?? s.tool;
-    if (s.tool === "open_view") return <Graph vine={vine} context={context} />;
+    if (s.tool === "open_view")
+      return (
+        <div style={{ height: "28rem" }}>
+          <Graph vine={vine} context={context} />
+        </div>
+      );
     if (s.tool === "conflicts" && Array.isArray(s.result) && s.result.length)
       return <Conflicts b={workerBridge(vine, context, viewData(context, s.tool, title, s.args, s.result), { wrap: { tool: s.tool, title }, say: (text) => void send(text) })} />;
     if (s.result && typeof s.result === "object" && "change" in s.result) return <Receipt b={workerBridge(vine, context, viewData(context, s.tool, title, s.args, s.result))} />;
     return null;
   };
 
-  const remove = async (id: string) => {
-    setDoomed(undefined);
-    await deleteChat(id).catch((e) => setSaveError(String((e as Error)?.message ?? e)));
-    if (id === chatId) await show(undefined);
-    await relist();
-  };
-  const others = chats.filter((c) => c.id !== chatId).length;
+  const starters = [data.claims.length ? "What has the group decided so far?" : "What is this context for?", data.questions.length ? "Which questions are still open?" : "What should we find out first?"];
+  const harnessed = config.kind !== "openai" || noTools.current;
 
   return (
-    <VStack gap="md">
-      <HStack gap="sm" align="center" justify="between" wrap>
-        <Text tone="muted" style={small}>
-          {chats.length === 0 ? "Chats with this context are saved in this browser." : `${chats.length} saved ${chats.length === 1 ? "chat" : "chats"} with this context, in this browser.`}
-        </Text>
-        <HStack gap="xs">
-          {chats.length > 0 && (
-            <Button variant="ghost" disabled={busy} aria-expanded={listing} onClick={() => setListing((v) => !v)}>
-              {listing ? "Hide chats" : others ? `Chats (${chats.length})` : "Chats"}
-            </Button>
-          )}
-          <Button variant="ghost" disabled={busy || !loaded || messages.length === 0} onClick={() => void show(undefined)}>
-            <AddIcon /> New chat
-          </Button>
-        </HStack>
-      </HStack>
-      {saveError && <Alert tone="warning">This chat couldn't be saved in this browser: {saveError}</Alert>}
-      {listing && (
-        <VStack gap="xs" aria-label="Saved chats">
-          {chats.map((c) => (
-            <Block key={c.id} bordered radius="md" padding="sm" background={c.id === chatId ? "subtle" : "surface"}>
-              <HStack gap="sm" align="center" justify="between">
-                <VStack gap="none" style={{ minWidth: 0 }}>
-                  <Text truncate>{c.title}</Text>
-                  <Text tone="muted" style={small}>
-                    {when(c.updated)}, {c.messages} {c.messages === 1 ? "message" : "messages"}
-                    {c.id === chatId ? ", showing" : ""}
-                  </Text>
-                </VStack>
-                <HStack gap="xs">
-                  {c.id !== chatId && doomed !== c.id && (
-                    <Button variant="ghost" disabled={busy} onClick={() => void show(c.id)}>
-                      Open
-                    </Button>
-                  )}
-                  {doomed === c.id ? (
-                    <>
-                      <Button variant="ghost" onClick={() => setDoomed(undefined)}>
-                        Keep
-                      </Button>
-                      <Button variant="danger" disabled={busy} onClick={() => void remove(c.id)}>
-                        Delete
-                      </Button>
-                    </>
-                  ) : (
-                    <Button variant="ghost" disabled={busy} aria-label={`Delete the chat "${c.title}"`} onClick={() => setDoomed(c.id)}>
-                      <DeleteIcon />
-                    </Button>
-                  )}
-                </HStack>
+    <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0 }}>
+      <div style={{ flex: 1, minHeight: 0, overflowY: "auto" }} aria-label="Conversation" tabIndex={0} role="log">
+        <Column>
+          {saveError && <Alert tone="warning">This chat couldn't be saved in this browser: {saveError}</Alert>}
+          {loaded && messages.length === 0 && (
+            <VStack gap="md" align="center" style={{ paddingBlock: "12vh 2rem", textAlign: "center" }}>
+              <Heading level={2} as="h2">
+                {data.info.you?.name ? `What's on your mind, ${String(data.info.you.name).split(" ")[0]}?` : "What's on your mind?"}
+              </Heading>
+              <Text tone="secondary">
+                Chat as you would anywhere. {harnessed ? "Replies draw on what this context holds, and anything worth keeping is offered for the group to see." : `The assistant reads and records to ${context} as it goes, and every record can be undone.`}
+              </Text>
+              <HStack gap="xs" wrap justify="center">
+                {starters.map((s) => (
+                  <Button key={s} variant="secondary" disabled={busy} onClick={() => void send(s)}>
+                    {s}
+                  </Button>
+                ))}
               </HStack>
-            </Block>
-          ))}
-        </VStack>
-      )}
-      <ScrollBox maxHeight="60vh" aria-label="Conversation" tabIndex={0}>
-        <VStack gap="sm">
-          {messages.length === 0 && (
-            <EmptyState icon={<ChatIcon />} title="Talk to this context" body={`Ask what the group knows, or tell it something to record. For example: "When is the release?" or "The venue is booked for 14 March."`} />
+            </VStack>
           )}
           {messages.map((m) => {
             const views = (m.steps ?? []).map((s, i) => ({ i, el: view(s) })).filter((v) => v.el);
+            if (m.from === "you")
+              return (
+                <HStack key={m.id} justify="end">
+                  <Block background="subtle" radius="md" padding="sm" maxWidth="85%">
+                    <Text style={{ whiteSpace: "pre-wrap" }}>{m.text}</Text>
+                  </Block>
+                </HStack>
+              );
+            // A reply is plain text on the page, as in Claude's and ChatGPT's chats: no bubble around it.
             return (
-              <HStack key={m.id} justify={m.from === "you" ? "end" : "start"}>
-                {/* A reply that carries a view (a receipt, the graph) has no bubble of its own: a rounded card inside a rounded bubble reads as two frames. */}
-                <Block
-                  background={views.length ? "transparent" : m.from === "you" ? "subtle" : "surface"}
-                  bordered={m.from === "vine" && !views.length}
-                  radius="md"
-                  padding={views.length ? "none" : "sm"}
-                  maxWidth={views.length ? "100%" : "85%"}
-                  width={views.length ? "100%" : undefined}
-                >
-                  <VStack gap="xs">
-                    <Text tone={m.failed ? "error" : "primary"} style={{ whiteSpace: "pre-wrap" }}>
-                      {m.text}
-                    </Text>
-                    {m.items && m.items.length > 0 && (
-                      <VStack gap="xxs">
-                        {m.items.slice(0, 8).map((it, i) => (
-                          <HStack key={i} gap="xs" align="baseline">
-                            <Badge tone="neutral" variant="outline">
-                              {it.kind}
-                            </Badge>
-                            <Text tone="secondary">{it.text}</Text>
-                          </HStack>
-                        ))}
-                      </VStack>
-                    )}
-                    {views.map((v) => (
-                      <div key={v.i}>{v.el}</div>
-                    ))}
-                    {m.offer && (
-                      <HStack>
-                        <Button variant="secondary" onClick={() => void addQuestion(m)}>
-                          Add this to the open questions?
-                        </Button>
+              <VStack key={m.id} gap="xs">
+                <Text tone={m.failed ? "error" : "primary"} style={{ whiteSpace: "pre-wrap" }}>
+                  {m.text}
+                </Text>
+                {m.items && m.items.length > 0 && (
+                  <VStack gap="xxs">
+                    {m.items.slice(0, 8).map((it, i) => (
+                      <HStack key={i} gap="xs" align="baseline">
+                        <Badge tone="neutral" variant="outline">
+                          {it.kind}
+                        </Badge>
+                        <Text tone="secondary">{it.text}</Text>
                       </HStack>
-                    )}
-                    {m.steps?.map((s, i) => <ToolLine key={i} step={s} title={titles.get(s.tool) ?? s.tool} />)}
-                    {m.from === "vine" && m.seconds !== undefined && (
-                      <Text tone="muted" style={small}>
-                        {m.seconds} s
-                      </Text>
-                    )}
+                    ))}
                   </VStack>
-                </Block>
-              </HStack>
+                )}
+                {views.map((v) => (
+                  <div key={v.i}>{v.el}</div>
+                ))}
+                {m.suggest && <SuggestionCard s={m.suggest} onRecord={() => record(m)} onDismiss={() => patch(m.id, (x) => ({ ...x, suggest: undefined }))} />}
+                {m.capturing && (
+                  <Text tone="muted" style={small}>
+                    Checking for anything worth recording…
+                  </Text>
+                )}
+                <HStack gap="sm" align="center" wrap>
+                  {m.steps?.map((s, i) => <ToolLine key={i} step={s} title={titles.get(s.tool) ?? s.tool} />)}
+                  {m.seconds !== undefined && (
+                    <Text tone="muted" style={small}>
+                      {m.seconds} s
+                    </Text>
+                  )}
+                </HStack>
+              </VStack>
             );
           })}
-          {busy && !loading && (
+          {busy && !loading && !messages.some((m) => m.capturing) && (
             <VStack gap="xxs">
               {working.map((w, i) => (
                 <Text key={i} tone="muted" style={small}>
@@ -473,37 +498,57 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
             </VStack>
           )}
           <div ref={end} />
-        </VStack>
-      </ScrollBox>
-      {loading && <Progress label="Loading the chat model" value={loading.value} note={loading.note} />}
-      {/* Said before the first message, then it fades: each record's receipt says the same where it matters. */}
-      <Motion.Presence show={messages.length === 0}>
-        <div>
-          <Alert tone="info" variant="tinted">
-            {provider.label} decides what to do with each message. It can get that wrong: anything it records can be undone for ten seconds, and withdrawn after.
-          </Alert>
+        </Column>
+      </div>
+      <div style={{ paddingInline: "var(--squonk-spacing-md)", paddingBlockEnd: "var(--squonk-spacing-sm)" }}>
+        <div style={{ maxWidth: COLUMN, marginInline: "auto" }}>
+          <VStack gap="xs">
+            {loading && <Progress label="Loading the chat model" value={loading.value} note={loading.note} />}
+            <Block bordered radius="lg" padding="xs" background="surface">
+              <HStack gap="xs" align="end">
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <Textarea
+                    ref={input}
+                    aria-label="Message"
+                    placeholder={`Message ${context}`}
+                    rows={1}
+                    autoResize
+                    fullWidth
+                    value={draft}
+                    onChange={(e) => setDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+                        e.preventDefault();
+                        void send();
+                      }
+                    }}
+                    disabled={!loaded}
+                  />
+                </div>
+                <IconButton icon={<SendIcon />} label="Send" variant="primary" disabled={busy || !loaded || !draft.trim()} onClick={() => void send()} />
+              </HStack>
+            </Block>
+            <HStack gap="xs" justify="center" align="center" wrap>
+              <Text tone="muted" style={small}>
+                {provider.label}
+                {harnessed ? " · replies freely, records only what you accept" : " · uses the context's tools"}
+              </Text>
+              <LinkButton style={small} onClick={onSettings}>
+                Change
+              </LinkButton>
+            </HStack>
+          </VStack>
         </div>
-      </Motion.Presence>
-      <HStack gap="sm" align="end">
-        <Textarea
-          label="Message"
-          rows={2}
-          autoResize
-          fullWidth
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              void send();
-            }
-          }}
-          disabled={busy || !loaded}
-        />
-        <Button variant="primary" pending={busy} disabled={busy || !loaded || !draft.trim()} onClick={() => void send()}>
-          <SendIcon /> Send
-        </Button>
-      </HStack>
-    </VStack>
+      </div>
+    </div>
+  );
+}
+
+/** The conversation's reading column, centred in whatever room the shell gives it. */
+function Column({ children }: { children: ReactNode }) {
+  return (
+    <div style={{ maxWidth: COLUMN, marginInline: "auto", padding: "var(--squonk-spacing-lg) var(--squonk-spacing-md)" }}>
+      <VStack gap="lg">{children}</VStack>
+    </div>
   );
 }

@@ -108,7 +108,11 @@ const LINK_STYLE: Record<string, { tone?: string; variant?: "solid" | "dashed"; 
 
 const struck = { textDecoration: "line-through" } as const;
 
-export function Explorer({ b, open }: { b: Bridge; open?: (p: Panel) => void }) {
+/**
+ * `fill` is for a host that gives the explorer a panel of its own (the browser app's graph panel): it leaves out
+ * the heading, which the panel already says, and the graph takes the panel's height instead of a fixed one.
+ */
+export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Panel) => void; fill?: boolean }) {
   const [snap, setSnap] = useState(b.data as Snapshot | undefined);
   const [filter, setFilter] = useState("");
   const [selected, setSelected] = useState<string>();
@@ -321,19 +325,21 @@ export function Explorer({ b, open }: { b: Bridge; open?: (p: Panel) => void }) 
   );
 
   return (
-    <VStack gap="md">
-      <Heading as="h1" level={3}>
-        {snap.where}{" "}
-        <Text as="span" tone="muted">
-          · {snap.nodes.length} items, {snap.edges.length} links
-        </Text>
-      </Heading>
+    <VStack gap="md" style={fill ? { height: "100%", minHeight: 0 } : undefined}>
+      {!fill && (
+        <Heading as="h1" level={3}>
+          {snap.where}{" "}
+          <Text as="span" tone="muted">
+            · {snap.nodes.length} items, {snap.edges.length} links
+          </Text>
+        </Heading>
+      )}
 
       {toolbar}
 
-      <Grid columns={wide ? "minmax(0, 1fr) 260px" : 1} gap="md">
-        <VStack gap="sm">
-          <div style={{ height: 420 }}>
+      <Grid columns={wide ? "minmax(0, 1fr) 260px" : 1} gap="md" style={fill ? { flex: 1, minHeight: 0 } : undefined}>
+        <VStack gap="sm" style={fill ? { minHeight: 0, height: "100%" } : undefined}>
+          <div style={fill ? { flex: 1, minHeight: 240 } : { height: 420 }}>
             <NetworkGraph
               label={`Graph of ${snap.nodes.length} items and ${snap.edges.length} links in ${snap.where}${at ? ", as it stood at the chosen time" : ""}`}
               style={{ height: "100%" }}

@@ -18,6 +18,8 @@ export interface Ask {
   system: string;
   /** Worked examples: what was said, and the JSON the model should have answered. */
   examples?: [string, Row][];
+  /** The conversation so far, before `user`: for a free reply (harness.ts). */
+  history?: { role: "user" | "assistant"; content: string }[];
   user: string;
   /** A JSON schema the reply must match. Left out, the reply is plain text. */
   schema?: Row;
@@ -66,6 +68,7 @@ export const messages = (a: Ask) => [
     { role: "user", content: u },
     { role: "assistant", content: JSON.stringify(r) },
   ]),
+  ...(a.history ?? []),
   { role: "user", content: a.user },
 ];
 

@@ -1,0 +1,27 @@
+{
+  "id": "./",
+  "name": "Vine Context",
+  "short_name": "Vine",
+  "description": "What a group knows, as dated claims and open questions, kept in this browser and synced peer to peer with the people you invite. No account and no server.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#1f7a46",
+  "theme_color": "#1f7a46",
+  "lang": "en",
+  "dir": "ltr",
+  "categories": ["productivity", "utilities"],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "screenshots": [
+    { "src": "og.png", "sizes": "1200x630", "type": "image/png", "form_factor": "wide", "label": "Vine Context: a shared context graph of claims and questions" }
+  ],
+  "shortcuts": [
+    { "name": "Open the example", "short_name": "Example", "url": "./#p=example", "icons": [{ "src": "icons/icon-192.png", "sizes": "192x192" }] }
+  ]
+}
