@@ -91,6 +91,52 @@ A `vine` installed earlier with npm may come first on your PATH. The installer s
 
 On Windows, updating replaces the bundle's folder, which fails while vine is running: close the agents that use it, and stop `vine up` if it runs, before you run the installer again. It says so and changes nothing when it can't. To remove it, delete `%LOCALAPPDATA%\vine-context` and take its `bin` folder out of your user PATH.
 
+### Without piping a script
+
+To read the installer before it runs, download it, read it, then run your copy. On macOS or Linux:
+
+```bash
+curl -fsSLO https://github.com/vine-context/vine-context/releases/latest/download/install.sh
+less install.sh
+sh install.sh
+```
+
+On Windows, in PowerShell (Windows blocks running a downloaded script by default, so `-ExecutionPolicy Bypass` allows this one run):
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Or skip the installer and do its steps yourself. Every [release](https://github.com/vine-context/vine-context/releases/latest) has one bundle per platform, named `vine-context-<platform>.tar.gz` (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`) or `vine-context-win32-x64.zip`, each with a `.sha256` beside it. A bundle holds vine, its dependencies and the Node it runs, so there is nothing else to fetch. On macOS or Linux:
+
+```bash
+p=darwin-arm64   # or darwin-x64, linux-x64, linux-arm64
+curl -fsSLO https://github.com/vine-context/vine-context/releases/latest/download/vine-context-$p.tar.gz
+curl -fsSLO https://github.com/vine-context/vine-context/releases/latest/download/vine-context-$p.tar.gz.sha256
+shasum -a 256 -c vine-context-$p.tar.gz.sha256
+mkdir -p ~/.local/share ~/.local/bin
+tar -xzf vine-context-$p.tar.gz -C ~/.local/share
+ln -s ~/.local/share/vine-context/bin/vine ~/.local/bin/vine
+vine setup
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$base = 'https://github.com/vine-context/vine-context/releases/latest/download'
+Invoke-WebRequest -UseBasicParsing "$base/vine-context-win32-x64.zip" -OutFile vine-context-win32-x64.zip
+Invoke-WebRequest -UseBasicParsing "$base/vine-context-win32-x64.zip.sha256" -OutFile vine-context-win32-x64.zip.sha256
+(Get-FileHash vine-context-win32-x64.zip -Algorithm SHA256).Hash   # the same as the .sha256 file's, in capitals
+Get-Content vine-context-win32-x64.zip.sha256
+Expand-Archive vine-context-win32-x64.zip $env:LOCALAPPDATA
+```
+
+Then add `%LOCALAPPDATA%\vine-context\bin` to your PATH (Start, "Edit environment variables for your account", *Path*, *New*), open a new terminal, and run `vine setup`.
+
+These put the bundle where the installer does, so running the installer later updates it. Download with `curl` or `Invoke-WebRequest`, as above, rather than a browser: a browser marks the file as downloaded from the internet, and the mark carries over to what you unpack. If macOS then refuses to load a file from the bundle, run `xattr -dr com.apple.quarantine ~/.local/share/vine-context`; if Windows warns before running `vine.cmd`, run `Get-ChildItem -Recurse $env:LOCALAPPDATA\vine-context | Unblock-File`.
+
 ### Install by hand
 
 The same steps, one at a time. Install the `vine` command from npm (this needs Node 20 or later), or with [the installer](#the-installer) and `VINE_NO_SETUP=1`:
