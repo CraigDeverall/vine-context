@@ -36,6 +36,7 @@ import { Conflicts } from "../../src/views/Conflicts.js";
 import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
 import { APP_OPTIONS, asItems, capture, classify, SEARCH_LIMIT, type Classified, type Item, type Notebook } from "../models/chat.js";
+import { GpuLost } from "../models/gpu.js";
 import { doesOf, freeReply, recall, type History } from "../models/harness.js";
 import type { ProviderConfig } from "../models/provider.js";
 import { callTool, viewData, workerBridge } from "./bridge.js";
@@ -72,6 +73,8 @@ interface Message {
   /** The after-turn hook is still deciding whether there is something to record. */
   capturing?: boolean;
   failed?: boolean;
+  /** The failure was the chat model's graphics giving out: the reply offers the way to another model. */
+  gpu?: boolean;
   seconds?: number;
 }
 type Reply = Omit<Message, "id" | "from">;
@@ -380,7 +383,9 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       }
     } catch (e) {
       setLoading(undefined);
-      add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
+      // Not the message's fault, and saying it again would only do the same: say what happened, with the way out.
+      if (e instanceof GpuLost) add({ from: "vine", text: e.message, failed: true, gpu: true });
+      else add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
     } finally {
       setBusy(false);
       setWorking([]);
@@ -455,6 +460,13 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 <Text tone={m.failed ? "error" : "primary"} style={{ whiteSpace: "pre-wrap" }}>
                   {m.text}
                 </Text>
+                {m.gpu && (
+                  <HStack>
+                    <Button variant="secondary" onClick={onSettings}>
+                      Choose another way to chat
+                    </Button>
+                  </HStack>
+                )}
                 {m.items && m.items.length > 0 && (
                   <VStack gap="xxs">
                     {m.items.slice(0, 8).map((it, i) => (

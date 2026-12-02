@@ -18,12 +18,15 @@ export interface Signaller {
 
 export type SignalFactory = (link: Link, onMessage: (m: any) => void) => Signaller;
 
+// Each carried an ephemeral 3 kB event from one connection to another on 3 Dec 2026. offchain.pub
+// (refusing connections) and nos.lol (timing out) were dropped then; a machine on an older vine
+// still meets this one on the three they share.
 const DEFAULT_RELAYS = [
   "wss://relay.primal.net",
-  "wss://offchain.pub",
   "wss://relay.snort.social",
   "wss://relay.nostr.net",
-  "wss://nos.lol",
+  "wss://relay.damus.io",
+  "wss://nostr.oxtr.dev",
 ];
 
 const KIND = 25050; // ephemeral: relays forward it but don't store it
