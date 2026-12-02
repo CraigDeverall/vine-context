@@ -39,7 +39,9 @@ views in `apps/src` (`app/`):
 - **Settings** (`app/SettingsArea.tsx`), from the cog, with a way back: your
   name (one for every context in this browser), the connection (a TURN relay
   form, and a check that runs by itself: it gathers candidates as a real link
-  would), search and chat models, this browser's key, and the contexts this
+  would, and says when the network gives a different public address to each
+  STUN server, which means only a relay reaches members elsewhere), search and
+  chat models, this browser's key, and the contexts this
   browser holds (**Contexts**, also behind "Manage" beside a context's name):
   open one, or delete this browser's copy of one.
 - **Where the chat model comes from** (`models/provider.ts`): a small model
@@ -75,7 +77,8 @@ views in `apps/src` (`app/`):
   over a `BroadcastChannel`, and vine's events sent back. When that tab closes,
   the next in line takes the lock and loads itself again as the one that runs
   vine. A chat model in the browser is loaded by each tab that chats.
-  `#p=name` gives a tab another profile.
+  `#p=name` gives a tab another profile (lower-case letters and digits, 12 at
+  most; anything else is `main`).
 - A recorded text that says "I", "me" or "my" names the person instead, since
   others read it ("I am on the train" is recorded as "Craig is on the
   train"). With a small model it is one more short step (`models/chat.ts`,
@@ -297,8 +300,17 @@ no matching current claim):
 
 - **Two tabs can't link directly in Claude's pane.** It hides local addresses
   and nothing resolves them, so even a bare WebRTC loopback on one page fails
-  there. Through TURN it works; direct browser-to-browser links on a real
-  network are untested.
+  there. Through TURN it works. In Chrome on one Mac (2 Dec 2026) two tabs
+  linked directly in about 3.5 s and again 5.5 s after one reloaded; between
+  two networks it has not been tested.
+- **A member who is found but can't be linked to** (a network that blocks
+  direct links, and no relay) is named above the tabs once two attempts have
+  failed, with the way to the relay form, and marked on the People tab.
+  Checked in Chrome by leaving the local addresses out of one tab's
+  descriptions on a network whose public addresses don't work for this: named
+  on both sides after 43 s. A link that never fails but never connects either
+  (no addresses at all on one side) is dropped as stale by the next hello
+  before it counts as an attempt, so it is never named.
 - **A TURN relay that works was not tested from the Settings form.** The
   check reports a relay that does not exist as "No answer".
 - **The sentence model and its runtime are fetched from huggingface.co and

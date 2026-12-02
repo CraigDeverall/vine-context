@@ -22,6 +22,8 @@ import type { Row, Vine } from "./vine.js";
 /** What the tabs show, read again whenever the context changes. */
 export interface ContextData {
   info: Row;
+  /** Members found through the signalling relays whose links keep failing to connect: name and fingerprint. */
+  unreachable: Row[];
   claims: Row[];
   questions: Row[];
   /** Pairs of current claims where one contradicts the other. */
@@ -175,6 +177,8 @@ export function People({ vine, context, data, canInvite = true }: { vine: Vine; 
   const [copied, setCopied] = useState(false);
   const people: Row[] = data.info.people ?? [];
   const admin = data.info.you?.role === "admin";
+  // Members who are online (found through the signalling relays) but whose links keep failing to connect.
+  const blocked = new Set<string>(data.unreachable.map((u: Row) => String(u.fingerprint)));
   return (
     <VStack gap="lg">
       <VStack gap="sm">
@@ -185,8 +189,8 @@ export function People({ vine, context, data, canInvite = true }: { vine: Vine; 
               <Text>{p.name}</Text>
               <Text tone="muted">{p.role}</Text>
             </HStack>
-            <Badge tone={p.removed_at ? "error" : p.name === data.info.you?.name ? "primary" : p.online ? "success" : "neutral"} variant="dot">
-              {p.removed_at ? "Removed" : p.name === data.info.you?.name ? "You" : p.online ? "Linked" : "Not linked"}
+            <Badge tone={p.removed_at ? "error" : p.name === data.info.you?.name ? "primary" : p.online ? "success" : blocked.has(p.fingerprint) ? "warning" : "neutral"} variant="dot">
+              {p.removed_at ? "Removed" : p.name === data.info.you?.name ? "You" : p.online ? "Linked" : blocked.has(p.fingerprint) ? "Found, can't link" : "Not linked"}
             </Badge>
           </Split>
         ))}

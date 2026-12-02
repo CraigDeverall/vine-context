@@ -28,7 +28,8 @@ import { deleteChats } from "./chats.js";
 import { Graph } from "./Graph.js";
 import { TabLabel, useNarrow, useSelectedTabInView } from "./narrow.js";
 import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
-import { readIce } from "./network.js";
+import { names } from "../../../src/p2p/advice.js";
+import { readIce, turnOf } from "./network.js";
 import { NameCard, SettingsArea } from "./SettingsArea.js";
 import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
@@ -40,7 +41,10 @@ import type { Row } from "./vine.js";
 const SITE = "https://vine-context.org/";
 
 // One profile per tab that asks for one (#p=two), so two tabs in one browser can be two members.
-const profile = new URLSearchParams(location.hash.slice(1)).get("p") ?? "main";
+// A name the worker won't take (it keeps to lower-case letters and digits, 12 at most) is "main" here too:
+// otherwise the page would hold one profile's tab lock while the worker opened another's files.
+const asked = new URLSearchParams(location.hash.slice(1)).get("p") ?? "";
+const profile = /^[a-z0-9]{1,12}$/.test(asked) ? asked : "main";
 // The example that ships with vine lives in a profile of its own, apart from the visitor's own identity and contexts.
 const EXAMPLE = "example";
 const isExample = profile === EXAMPLE;
@@ -218,13 +222,15 @@ function App() {
 
   const refresh = useCallback(async () => {
     if (!context) return;
-    const [info, claims, questions, conflicts] = await Promise.all([
+    const [info, status, claims, questions, conflicts] = await Promise.all([
       vine.host<Row>(context, "info"),
+      // For the members who were found but can't be linked to: info doesn't list them.
+      vine.host<Row>(context, "status").catch(() => ({}) as Row),
       vine.call<Row[]>(context, "beliefs", { limit: 200 }),
       vine.call<Row[]>(context, "open_questions", { limit: 200 }),
       vine.call<Row[]>(context, "conflicts", {}),
     ]);
-    setData({ info, claims, questions, conflicts });
+    setData({ info, unreachable: status.unreachable ?? [], claims, questions, conflicts });
   }, [vine, context]);
 
   useEffect(() => {
@@ -232,7 +238,7 @@ function App() {
     return vine.on((e) => {
       if (e.event === "recovering") setNotice("This context's store had a problem and is being rebuilt from its history. Nothing is lost.");
       if (e.event === "recovered") setNotice(undefined);
-      if (["changed", "peers", "joined", "removed", "role", "recovered"].includes(e.event)) void refresh().catch(() => undefined);
+      if (["changed", "peers", "joined", "removed", "role", "recovered", "unreachable"].includes(e.event)) void refresh().catch(() => undefined);
     });
   }, [vine, refresh]);
 
@@ -340,6 +346,8 @@ function App() {
     );
   else {
     const linked = (data.info.people ?? []).filter((p: Row) => p.online && p.name !== data.info.you?.name).length;
+    // Members found through the signalling relays whose links keep failing to connect.
+    const unreachable: string[] = data.unreachable.map((u: Row) => String(u.name));
     body = (
       <VStack gap="md">
         <Split align="center">
@@ -383,6 +391,23 @@ function App() {
         {notice && (
           <Alert tone="warning" variant="tinted">
             {notice}
+          </Alert>
+        )}
+        {/* With a link to anyone, changes still arrive, passed along: nothing for the person to do. */}
+        {!linked && unreachable.length > 0 && (
+          <Alert tone="warning" variant="tinted" title={`Found ${names(unreachable)}, but couldn't link`}>
+            <VStack gap="xs">
+              <Text>
+                {turnOf(readIce())
+                  ? "Neither a direct link nor this browser's relay got through. Check the relay in Settings."
+                  : "The networks between you block direct links. A relay passes the traffic along, and only one of you needs one. Nothing is lost meanwhile: changes are sent when a link is made."}
+              </Text>
+              <HStack>
+                <Button variant="secondary" onClick={() => setInSettings("connection")}>
+                  <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
+                </Button>
+              </HStack>
+            </VStack>
           </Alert>
         )}
         <Tabs
