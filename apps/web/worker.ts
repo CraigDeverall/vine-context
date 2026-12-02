@@ -4,6 +4,7 @@
 // the WASM build of Relate, WebRTC and WebSocket from the browser, and the
 // local socket as an in-memory pair. The page talks to it in messages.
 import "./platform/globals.js";
+import { forBrowser } from "./platform/wording.js";
 import modelYaml from "../../models/temporal-claims/model.yaml";
 import toolsYaml from "../../models/temporal-claims/tools.yaml";
 import instructions from "../../models/temporal-claims/instructions.md";
@@ -208,6 +209,9 @@ async function join(p: { code: string; ice?: Ice }) {
     ice: p.ice?.servers ? Object.assign(() => ({ servers: p.ice!.servers as never, ...(p.ice!.policy ? { policy: p.ice!.policy } : {}) }), {}) : DEFAULT_STUN,
     about: { agent: "browser", platform: navigator.platform, vine: version },
     log: (m) => log("join", m),
+  }).catch((e: Error) => {
+    // vine's advice names a terminal command: here the relay is set on the page.
+    throw new Error(forBrowser(String(e?.message ?? e)));
   });
   hostDir(DATA, welcome.graph.name);
   if (!placeReplica(DATA, welcome.graph.name, welcome.graph, welcome.changes, me.publicKey)) throw new Error(`This browser already has a different context called '${welcome.graph.name}'.`);

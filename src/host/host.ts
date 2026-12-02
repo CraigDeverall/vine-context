@@ -34,7 +34,7 @@ import { b64u, formatCode, unb64u, type Link } from "../p2p/link.js";
 import { groupLink, Mesh, type MeshOptions } from "../p2p/mesh.js";
 import { lineReader, type Event, type Message, type Request } from "../p2p/protocol.js";
 import { prepareIce, resolveIce, storedIce, type IceSource } from "../p2p/ice.js";
-import { unreachableAdvice } from "../p2p/advice.js";
+import { joinBlockedAdvice, unreachableAdvice } from "../p2p/advice.js";
 import { nostrSignaller, type SignalFactory } from "../p2p/signal.js";
 import { briefing, digest } from "./digest.js";
 import { appendNews } from "./news.js";
@@ -917,6 +917,11 @@ export class Host {
       signal,
       ice,
       admit: (n) => this.admit(n),
+      onBlocked: (inv) => {
+        const message = joinBlockedAdvice({ label: inv.label ?? null, turn: this.turnKind() });
+        this.say(message);
+        this.broadcastLocal({ t: "evt", event: "join_blocked", data: { invite: { id: inv.id, label: inv.label ?? null }, message } });
+      },
       log: (m) => this.say(m),
     });
     this.armIdle();
@@ -1146,9 +1151,13 @@ export class Host {
   /** The TURN advice for members who are found but can't be connected to. */
   private unreachableAdvice(keys: string[]): { message: string; anyLinked: boolean } {
     const anyLinked = Boolean(this.mesh?.online().some((l) => l.state === "active"));
+    return { anyLinked, message: unreachableAdvice(keys.map((k) => this.members.displayName(k)), { anyLinked, turn: this.turnKind() }) };
+  }
+
+  /** What kind of TURN server new links here are given, for advice. A host handed a fixed list is taken to have its own. */
+  private turnKind(): "none" | "cloudflare" | "custom" | "env" {
     const ice = this.o.ice ? undefined : resolveIce(this.o.dataDir).summary;
-    const turn = !ice ? "custom" : ice.source === "env" ? "env" : ice.provider === "cloudflare" ? "cloudflare" : ice.turn ? "custom" : "none";
-    return { anyLinked, message: unreachableAdvice(keys.map((k) => this.members.displayName(k)), { anyLinked, turn }) };
+    return !ice ? "custom" : ice.source === "env" ? "env" : ice.provider === "cloudflare" ? "cloudflare" : ice.turn ? "custom" : "none";
   }
 
   status() {

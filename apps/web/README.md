@@ -183,7 +183,41 @@ prompt frozen:
 | Qwen 3.5, 2B | about 1.0 GB | 19 / 20 | 18 / 20 | 4 / 4 | 0 | 4 / 5 | 7.7 |
 | gpt-5.4-mini (hosted, for comparison) | none | 20 / 20 | 19 / 20 | 4 / 4 | 0 | 4 / 5 | 1.5 |
 
-Set up gives both browser models' figures from this table, in the same words.
+Set up gives each browser model's figures from this table and the next, in the same words.
+
+**Smaller models tried, 3 Dec 2026.** After a Windows laptop
+with weak graphics lost its GPU loading Qwen 0.8B, two models WebLLM lists with
+less GPU memory were run once each on the same held-out set, same prompt, same
+Mac and browser (Chromium 156, Claude's pane). Nothing in `models/provider.ts`
+had to change to run them: both take the `enable_thinking` extra body and
+neither writes a `<think>` block. Gemma 3 1B is offered in Set up as the
+lightest on graphics memory, with these figures; LFM 2.5 350M is not offered.
+Qwen 0.8B stays the default. Under the choices, Set up says a browser model is
+a small one and points to an AI agent (Claude, Codex, GitHub Copilot) or a
+model server for the best results.
+
+| Held-out set (`allotment`), real search | Download (measured) | GPU memory WebLLM states | Right action | Fully right | Links right | Links it shouldn't have made | Questions answered | Median seconds a turn |
+|---|---|---|---|---|---|---|---|---|
+| Qwen 3.5, 0.8B (from the table above) | about 0.4 GB | 1,629 MB | 19 / 20 | 17 / 20 | 4 / 4 | 0 | 3 / 5 | 5.1 |
+| Gemma 3, 1B (`gemma3-1b-it-q4f16_1-MLC`) | 0.6 GB | 711 MB | 17 / 20 | 14 / 20 | 1 / 4 | 0 | 4 / 5 | 4.2 |
+| LFM 2.5, 350M (`LFM2.5-350M-q4f16_1-MLC`) | 0.2 GB | 532 MB | 5 / 20 | 5 / 20 | 0 / 4 | 0 | 0 / 5 | 1.3 |
+
+- Gemma 3 1B is a bigger download than Qwen 0.8B, not a smaller one; only its
+  stated GPU memory is lower. It recorded three of the four facts that should
+  have been linked to an existing item without the link (two answers to open
+  questions, one replacement marked as support), and took "It's still unclear
+  whether…" and "What are you for?" as facts to record. Three fewer fully
+  right and three fewer links is more than the one or two that another 20
+  messages could reverse, and linking is what the prompt was tuned for. It
+  is offered all the same (Craig's call) for a computer the Qwen models
+  don't run on: it records and answers, and mostly misses the links.
+- LFM 2.5 350M chose "list everything the group believes" or "show what is
+  shaky" for most messages. Its page was hidden for the run (`hidden_ms`
+  79,094), which the check below found does not change timing; the actions
+  are wrong either way.
+- Not tested: either model on the tuning sets, a prompt tuned for Gemma (the
+  frozen prompt was tuned with Qwen 0.8B), and any Windows or weak-GPU
+  machine. Whether either loads where Qwen 0.8B hung is not known.
 
 On the tuning sets (0.8B unless named; right action / fully right / links right):
 
@@ -318,6 +352,12 @@ no matching current claim):
   there. Through TURN it works. In Chrome on one Mac (2 Dec 2026) two tabs
   linked directly in about 3.5 s and again 5.5 s after one reloaded; between
   two networks it has not been tested.
+- **A join that can't connect** says so on both sides. The joining browser's
+  error is vine's with the terminal advice put the browser's way
+  (`platform/wording.ts`) and a button to the relay form; the browser that
+  made the code shows a notice (vine's `join_blocked` event) until someone
+  joins or it is dismissed. Checked in Chrome with the local addresses left
+  out of the joining tab's descriptions; not across two networks.
 - **A member who is found but can't be linked to** (a network that blocks
   direct links, and no relay) is named above the tabs once two attempts have
   failed, with the way to the relay form, and marked on the People tab.
