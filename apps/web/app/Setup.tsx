@@ -17,6 +17,7 @@ import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
 import type React from "react";
+import { fit, lostAt, type Fit } from "../models/gpu.js";
 import { LOCAL_MODELS, type ProviderConfig } from "../models/provider.js";
 import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
@@ -53,8 +54,18 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
   const [error, setError] = useState<string>();
 
   useEffect(() => {
-    void runChecks().then(setChecks);
+    void runChecks().then((c) => {
+      setChecks(c);
+      // A model that can't run here isn't left chosen: the person would only find out after the download.
+      setChoice((now) => {
+        const m = LOCAL_MODELS.find((x) => x.id === now);
+        return m && fit(c.gpu, m.vramMb, lostAt(m.id)).state === "no" ? "none" : now;
+      });
+    });
   }, []);
+  /** Whether each model offered for the browser can run on this computer's graphics. */
+  const fits = Object.fromEntries(LOCAL_MODELS.map((m) => [m.id, checks ? fit(checks.gpu, m.vramMb, lostAt(m.id)) : ({ state: "ok" } as Fit)]));
+  const anyLocal = LOCAL_MODELS.some((m) => fits[m.id]!.state !== "no");
   // The worker reports each file of a model as it arrives.
   useEffect(
     () =>
@@ -134,8 +145,8 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
               </Split>
               <Split>
                 <Text>Graphics for a chat model (WebGPU)</Text>
-                <Badge tone={checks.webgpu ? "success" : "warning"} variant="dot">
-                  {checks.webgpu ? "Available" : "Not available"}
+                <Badge tone={anyLocal ? "success" : "warning"} variant="dot">
+                  {anyLocal ? "Available" : checks.webgpu ? "Not enough for a model" : "Not available"}
                 </Badge>
               </Split>
             </VStack>
@@ -172,6 +183,11 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
         <VStack gap="sm">
           <Heading level={2}>Chat</Heading>
           <Text tone="secondary">Chat lets you talk to your context in plain words: ask what the group knows, or tell it something to record. Everything it does can also be done from the forms.</Text>
+          {checks && !anyLocal && (
+            <Alert tone="info" variant="tinted">
+              This computer's graphics can't run a chat model in the browser. Search by meaning and the reranker don't need them: they run on the processor. For chat, use a model server, or the forms.
+            </Alert>
+          )}
           <RadioGroup<ChatChoice>
             name="chat-model"
             aria-label="Chat model"
@@ -181,8 +197,8 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
               ...LOCAL_MODELS.map((m) => ({
                 value: m.id as ChatChoice,
                 label: `${m.name}, in this browser`,
-                helperText: `${m.download} to download. ${m.tested} About ${m.seconds} seconds a reply.${checks && !checks.webgpu ? " Needs WebGPU, which this browser doesn't have." : ""}`,
-                disabled: running || (checks ? !checks.webgpu : false),
+                helperText: `${fits[m.id]!.why ? `${fits[m.id]!.state === "no" ? "Can't run here" : "May not run here"}: ${fits[m.id]!.why} ` : ""}${m.download} to download. ${m.tested} About ${m.seconds} seconds a reply.`,
+                disabled: running || fits[m.id]!.state === "no",
               })),
               { value: "server" as ChatChoice, label: "A model server", helperText: "Ollama, LM Studio or llama.cpp on your computer, or a hosted model with a key. Anything that speaks OpenAI's chat API.", disabled: running },
               { value: "none" as ChatChoice, label: "No chat", helperText: "Use the forms. You can turn chat on later in Settings.", disabled: running },
