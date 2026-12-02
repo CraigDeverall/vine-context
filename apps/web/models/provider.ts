@@ -12,6 +12,8 @@
 // A key, when one is given, is kept in this browser's storage and sent only
 // to the address the person entered.
 
+import { GpuLost, isGpuLoss, noteLost, noteWorked, plainly } from "./gpu.js";
+
 export type Row = Record<string, any>;
 
 export interface Ask {
@@ -41,13 +43,15 @@ export type ProviderConfig =
  * The models offered for running in the browser. `tested` and `seconds` are both models' results on the same
  * 20 held-out messages (chat-test/sets.ts, "allotment"), run on vine's real search with the prompt the app uses
  * (see README.md): say them in the same form, so the
- * choice is size and speed against accuracy.
+ * choice is size and speed against accuracy. `vramMb` is the graphics memory WebLLM's own model list says each
+ * needs (`vram_required_MB`, @mlc-ai/web-llm 0.2): gpu.ts weighs it against what the computer has.
  */
 export const LOCAL_MODELS = [
   {
     id: "Qwen3.5-0.8B-q4f16_1-MLC",
     name: "Qwen 3.5, 0.8B",
     download: "About 0.4 GB",
+    vramMb: 1630,
     seconds: 5,
     tested: "In tests it chose the right action for 19 of 20 messages and got 17 fully right, and linked a new fact to the right item 4 times of 4.",
   },
@@ -55,6 +59,7 @@ export const LOCAL_MODELS = [
     id: "Qwen3.5-2B-q4f16_1-MLC",
     name: "Qwen 3.5, 2B",
     download: "About 1.0 GB",
+    vramMb: 2245,
     seconds: 8,
     tested: "In the same tests it chose the right action for 19 of 20 messages and got 18 fully right, and linked a new fact to the right item 4 times of 4.",
   },
@@ -89,24 +94,45 @@ function firstJson(s: string): string {
 
 function webllm(model: string): ChatProvider {
   let engine: any;
+  // The graphics device can go at any moment (most often for want of memory). WebLLM then drops the
+  // model, and every call after says "Model not loaded": so the engine is let go, the loss remembered
+  // for the Set up screen, and the person told what happened instead of what the library said.
+  const guard = async <T>(f: () => Promise<T>): Promise<T> => {
+    try {
+      return await f();
+    } catch (e) {
+      if (!isGpuLoss(e)) throw plainly(e);
+      const gone = engine;
+      engine = undefined;
+      void gone?.unload?.().catch(() => undefined);
+      noteLost(model);
+      throw new GpuLost(model);
+    }
+  };
   return {
     label: LOCAL_MODELS.find((m) => m.id === model)?.name ?? model,
-    async prepare(onProgress) {
-      if (engine) return;
-      if (!("gpu" in navigator)) throw new Error("This browser has no WebGPU, which a model in the browser needs. Choose another way to chat, or use the forms.");
-      const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
-      engine = await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) });
+    prepare(onProgress) {
+      return guard(async () => {
+        if (engine) return;
+        if (!("gpu" in navigator)) throw new Error("This browser has no WebGPU, which a model in the browser needs. Choose another way to chat, or use the forms.");
+        const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+        engine = await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) });
+      });
     },
     async complete(a) {
       await this.prepare();
-      const r = await engine.chat.completions.create({
-        messages: messages(a),
-        temperature: 0,
-        max_tokens: a.maxTokens ?? 120,
-        ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : {}),
-        extra_body: { enable_thinking: false },
+      const text = await guard(async () => {
+        const r = await engine.chat.completions.create({
+          messages: messages(a),
+          temperature: 0,
+          max_tokens: a.maxTokens ?? 120,
+          ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : {}),
+          extra_body: { enable_thinking: false },
+        });
+        return unthink(r.choices[0].message.content ?? "");
       });
-      return unthink(r.choices[0].message.content ?? "");
+      noteWorked(model);
+      return text;
     },
   };
 }

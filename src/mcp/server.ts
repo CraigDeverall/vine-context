@@ -342,7 +342,7 @@ export class Session {
       if (e.event === "digest" && Array.isArray(e.data?.lines)) {
         this.digests.push({ context: name, at: typeof e.data.at === "string" ? e.data.at : undefined, lines: e.data.lines.map((l: string) => `News${tag}: ${l}`) });
       }
-      if ((e.event === "unreachable" || e.event === "outdated") && typeof e.data?.message === "string") this.news.push(`News${tag}: ${e.data.message}`);
+      if ((e.event === "unreachable" || e.event === "outdated" || e.event === "join_blocked") && typeof e.data?.message === "string") this.news.push(`News${tag}: ${e.data.message}`);
       if (e.event === "removed") {
         this.news.push(`News: ${e.data?.by ?? "An admin"} removed you from ${where}. You keep your copy to read, but can't write to it any more.`);
         void this.refresh(name);

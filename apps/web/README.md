@@ -48,6 +48,21 @@ views in `apps/src` (`app/`):
   in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
   (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this
   browser), or none.
+- **Which chat models this computer can run** (`models/gpu.ts`). Set up asks
+  the browser about its graphics before anything is fetched and rules a model
+  out where it is certain it can't run: no WebGPU, a software adapter, no
+  half-precision shaders (both models are built to need them), or less memory
+  in the whole computer than the model needs for itself. A page can't ask how
+  much graphics memory there is, so a computer that passes can still run out:
+  when the graphics device is lost the chat says so in its own words with the
+  way to another model, lets the engine go so the next message starts afresh,
+  and remembers it, and Set up then marks that model "May not run here".
+  Search by meaning and the reranker are not affected: they run on the
+  processor (WASM). Checked in Chromium (Claude's pane) with an adapter made
+  to report no half-precision shaders, and one whose device request fails as
+  a lost device does; a real loss was seen once, on a Windows laptop
+  (`DXGI_ERROR_DEVICE_HUNG`), before this was written, and has not been
+  repeated with it.
 
 `bench.html` is the earlier plain test page; `selftest.html` runs by itself.
 
@@ -337,6 +352,12 @@ no matching current claim):
   there. Through TURN it works. In Chrome on one Mac (2 Dec 2026) two tabs
   linked directly in about 3.5 s and again 5.5 s after one reloaded; between
   two networks it has not been tested.
+- **A join that can't connect** says so on both sides. The joining browser's
+  error is vine's with the terminal advice put the browser's way
+  (`platform/wording.ts`) and a button to the relay form; the browser that
+  made the code shows a notice (vine's `join_blocked` event) until someone
+  joins or it is dismissed. Checked in Chrome with the local addresses left
+  out of the joining tab's descriptions; not across two networks.
 - **A member who is found but can't be linked to** (a network that blocks
   direct links, and no relay) is named above the tabs once two attempts have
   failed, with the way to the relay form, and marked on the People tab.
