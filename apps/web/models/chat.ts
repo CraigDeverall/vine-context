@@ -158,6 +158,19 @@ const UNRELATED = -10;
 /** What the model is shown of a search: the first few results, without those the reranker scored as unrelated. */
 const worthReading = (items: Item[], most: number) => items.filter((i) => i.rerank === undefined || i.rerank > UNRELATED).slice(0, most);
 
+/** The answer step saying the items don't answer the question, in the ways the small models put it. */
+export const NO_ANSWER = /\b(doesn['’]t|does not|don['’]t|do not|didn['’]t|did not|cannot|can['’]t|not) (have|say|answer|contain|mention|include|provide|specify|find)|\bno (specific |clear |direct )?(answer|information|mention)|\bnot (in|answered|mentioned|specified|stated)\b/i;
+
+const words = (s: string) => new Set(s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim().split(" ").filter(Boolean));
+/** Two texts that say the same thing in nearly the same words: four fifths of the words of each are in the other. */
+export function sameWords(a: string, b: string): boolean {
+  const x = words(a);
+  const y = words(b);
+  if (!x.size || !y.size) return false;
+  const shared = [...x].filter((w) => y.has(w)).length;
+  return shared / x.size >= 0.8 && shared / y.size >= 0.8;
+}
+
 /** How the first step is put to the model. The defaults are what scored best on prompts the loop was not tuned on. */
 export interface TurnOptions {
   /** Put "The person says: " before the message. */
@@ -240,15 +253,30 @@ export async function turn(model: ChatProvider, say: string, notebook: Notebook,
       // The text stays as the person wrote it.
     }
   }
-  if (tool === "ask_question") return { tool, args: { text: k.text }, steps };
+  const answerFrom = async (found: Item[]) => {
+    const items = found.map((f, i) => `${i + 1}. (${f.kind}) ${f.text}`).join("\n");
+    return (await ask(model, steps, "answer", { system: ANSWER_PROMPT, user: `Notebook items:\n${items}\n\nQuestion: ${say}`, maxTokens: 100 })).trim();
+  };
+
+  // Nothing is added to the open questions unread: the notebook is searched first, by the page and not on the
+  // model's say-so. A small model takes a question the notebook answers for one to record; and a question that
+  // is already open shouldn't be opened twice.
+  if (tool === "ask_question") {
+    const found = worthReading(await notebook.search(k.text), 3);
+    const open = found.find((f) => f.kind === "question" && sameWords(f.text, k.text));
+    if (open) return { tool: "search", args: { query: k.text }, reply: "That is already an open question.", found: [open], steps };
+    if (found.length) {
+      const reply = await answerFrom(found);
+      if (!NO_ANSWER.test(reply)) return { tool: "search", args: { query: k.text }, reply, found, steps };
+    }
+    return { tool, args: { text: k.text }, steps };
+  }
 
   if (tool === "search") {
     const found = worthReading(await notebook.search(`${k.text} ${say}`), 3);
     // Nothing that bears on it: there is nothing for the model to read.
     if (!found.length) return { tool, args: { query: k.text }, reply: "", found, unanswered: true, steps };
-    const items = found.map((f, i) => `${i + 1}. (${f.kind}) ${f.text}`).join("\n");
-    const reply = await ask(model, steps, "answer", { system: ANSWER_PROMPT, user: `Notebook items:\n${items}\n\nQuestion: ${say}`, maxTokens: 100 });
-    return { tool, args: { query: k.text }, reply: reply.trim(), found, steps };
+    return { tool, args: { query: k.text }, reply: await answerFrom(found), found, steps };
   }
 
   // A new fact: is it the answer to, the newer version of, or evidence for, the closest thing already there?

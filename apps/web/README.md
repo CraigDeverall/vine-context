@@ -219,6 +219,52 @@ model server for the best results.
   frozen prompt was tuned with Qwen 0.8B), and any Windows or weak-GPU
   machine. Whether either loads where Qwen 0.8B hung is not known.
 
+**A question is searched for before it is recorded, 3 Dec 2026.** Tried in the
+app, Gemma 3 1B took three questions the example context answers ("When is the
+hackathon submission due?") for questions to record, and added each to the open
+questions unread; Qwen 0.8B looked all three up. A claim was already searched
+for before it was written (the link step); a question was not. Now `turn`
+(`models/chat.ts`) searches for it first, as the page's rule and not on the
+model's say-so:
+
+- a result that bears on it (the same cut-off a lookup uses) is read by the
+  answer step, and its answer is given instead of recording the question;
+- if the answer step says the notebook doesn't have it (`NO_ANSWER`), or
+  nothing bears on it, the question is recorded as before;
+- an open question in nearly the same words (`sameWords`) is not opened
+  twice: the reply says it is already open.
+
+The first step's prompt is unchanged. All three sets were run again for both
+models (`*.searchfirst.json`), right action / fully right / links right:
+
+| | bakery | offsite | allotment |
+|---|---|---|---|
+| Qwen 0.8B, before | 19 / 17 / 3 of 4 | 19 / 16 / 3 of 4 | 19 / 17 / 4 of 4 |
+| Qwen 0.8B, searching first | 19 / 17 / 3 of 4 | 19 / 16 / 3 of 4 | 19 / 17 / 4 of 4 |
+| Gemma 3 1B, before | not run | not run | 17 / 14 / 1 of 4 |
+| Gemma 3 1B, searching first | 19 / 16 / 1 of 4 | 17 / 11 / 0 of 4 | 17 / 14 / 1 of 4 |
+
+- Nothing got worse: every one of Qwen's 60 turns came out as before, and
+  each message that asks for a question to be recorded, and that the model
+  took that way, was still recorded (seven for Gemma). Median seconds a turn did not move (5.1 for
+  Qwen, 4.1 for Gemma): the search is under 0.1 s, and the answer step runs
+  only when something bears on the question.
+- The sets hardly hold the case. Of the turns where a model chose to record
+  a question, one came out differently: Gemma's
+  "Is there a date for the release?" (offsite) is now looked up, though its
+  answer was "Yes". The tap question on `allotment` is still recorded, its
+  claim falling under the cut-off as before.
+- In the app (the example context, Chromium 156, Claude's pane), Gemma 3 1B
+  with the rule: the submission date and how machines find each other were
+  answered rightly; the judging weights were looked up and the right claim
+  shown, with a garbled answer; "We still don't know who will record the demo
+  video" was recorded as a question; the same unknown asked again in other
+  words got "That is already an open question."
+- Not fixed by this: Gemma records some questions as facts ("Add to the open
+  questions: who will record the demo video?" became a claim, as "is lunch
+  included?" did on `offsite`), and it links a new fact to the wrong kind of
+  link or none. Qwen 0.8B was not tried in the app with the rule.
+
 On the tuning sets (0.8B unless named; right action / fully right / links right):
 
 | | bakery | offsite |
