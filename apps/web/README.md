@@ -303,6 +303,12 @@ no matching current claim):
   there. Through TURN it works. In Chrome on one Mac (2 Dec 2026) two tabs
   linked directly in about 3.5 s and again 5.5 s after one reloaded; between
   two networks it has not been tested.
+- **A join that can't connect** says so on both sides. The joining browser's
+  error is vine's with the terminal advice put the browser's way
+  (`platform/wording.ts`) and a button to the relay form; the browser that
+  made the code shows a notice (vine's `join_blocked` event) until someone
+  joins or it is dismissed. Checked in Chrome with the local addresses left
+  out of the joining tab's descriptions; not across two networks.
 - **A member who is found but can't be linked to** (a network that blocks
   direct links, and no relay) is named above the tabs once two attempts have
   failed, with the way to the relay form, and marked on the People tab.
