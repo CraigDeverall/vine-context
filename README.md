@@ -18,13 +18,19 @@ You need an AI agent that can start a local MCP server, such as Claude Code, Cod
 curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
-On Windows, or anywhere with Node 20 or later:
+On Windows x64, in PowerShell:
+
+```powershell
+irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
+```
+
+Or anywhere with Node 20 or later:
 
 ```bash
 npx vine-context setup
 ```
 
-Both run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.
+All of them run the same setup. It goes through seven steps, says what it found at each one, and ends with a summary and what to do next.
 
 **2. Restart your agent.** Claude Code and Codex now have the plugin. For any other agent, setup prints the lines to paste into its MCP settings. The first time your agent starts Vine, its panel opens in your browser, so you can see what it keeps.
 
@@ -111,7 +117,7 @@ Vine Context needs a graph database on every member's machine, not one database 
 
 ## Set it up
 
-You need an AI agent that can start a local MCP server. There are two ways to install, and both run the same `vine setup`.
+You need an AI agent that can start a local MCP server. There are two ways to install, the installer or npm, and both run the same `vine setup`.
 
 **Without Node (macOS and Linux, arm64 and x64).** The installer downloads a bundle that carries its own Node, so the machine needs neither Node nor npm:
 
@@ -121,7 +127,15 @@ curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download
 
 It downloads the bundle for your platform from the latest GitHub release (about 85 MB, 235 MB unpacked), checks its sha256, unpacks it to `~/.local/share/vine-context`, links `~/.local/bin/vine` to it, and runs `vine setup`. Run it again to update. If `~/.local/bin` is not on your PATH, it prints the line to add. The script and its settings: [`scripts/install.sh`](scripts/install.sh).
 
-**With Node 20 or later (any platform, including Windows).**
+**Without Node (Windows x64).** The same bundle as a zip, with an installer for PowerShell (Windows PowerShell 5.1 or PowerShell 7):
+
+```powershell
+irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
+```
+
+It checks the zip's sha256, unpacks it to `%LOCALAPPDATA%\vine-context`, adds that folder's `bin` to your user PATH (no administrator rights), and runs `vine setup`. Terminals opened afterwards find `vine`. The bundle runs Node's own signed `node.exe` through a `vine.cmd` launcher. Run it again to update. The script and its settings: [`scripts/install.ps1`](scripts/install.ps1).
+
+**With Node 20 or later (any platform).**
 
 ```bash
 npx vine-context setup

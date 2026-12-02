@@ -218,9 +218,24 @@ describe("the release workflow", () => {
     expect(npm).toBeLessThan(live);
     // Every release is made as a draft, with its files.
     expect(publishJob.match(/gh release create/g)).toHaveLength(1);
-    expect(publishJob.slice(draft, npm)).toMatch(/vine-context-\*\.tar\.gz vine-context-\*\.tar\.gz\.sha256 install\.sh/);
+    expect(publishJob.slice(draft, npm)).toMatch(/vine-context-\*\.tar\.gz vine-context-\*\.tar\.gz\.sha256 install\.sh vine-context-\*\.zip vine-context-\*\.zip\.sha256 install\.ps1/);
+    expect(publishJob.slice(0, draft)).toContain("cp scripts/install.ps1");
     // And the run ends by installing from the release, as the README's command does.
     expect(publishJob.indexOf("releases/latest/download/install.sh")).toBeGreaterThan(live);
+  });
+
+  it("checks the Windows installer once the release is public, in a job that holds nothing back", () => {
+    const job = workflow.slice(workflow.indexOf("\n  installs-windows:"), workflow.indexOf("\n  lock:"));
+    expect(job).toMatch(/needs: publish\n/);
+    expect(job).toContain("needs.publish.outputs.released == 'true'");
+    expect(job).toContain("runs-on: windows-latest");
+    expect(job).toContain("releases/latest/download/install.ps1");
+    // Set by the step that makes the release public, and only after it has.
+    const publishJob = workflow.slice(workflow.indexOf("\n  publish:"), workflow.indexOf("\n  installs-windows:"));
+    expect(publishJob).toContain("released: ${{ steps.live.outputs.released }}");
+    expect(publishJob.indexOf('echo "released=true"')).toBeGreaterThan(publishJob.indexOf('gh release edit "v$VERSION" --draft=false --latest'));
+    // Nothing waits on it.
+    expect(workflow).not.toMatch(/needs: \[[^\]]*installs-windows/);
   });
 
   it("builds the bundles in the release run: bundle.yml only builds, for every platform the release attaches", () => {
@@ -235,6 +250,7 @@ describe("the release workflow", () => {
     expect(attached).toEqual(built);
     // The installer's address in its own header is the one the release serves.
     expect(readFileSync(join(root, "scripts/install.sh"), "utf8")).toContain("https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh");
+    expect(readFileSync(join(root, "scripts/install.ps1"), "utf8")).toContain("irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex");
   });
 
   it("asks npm whether it trusts the workflow for every package before it publishes, and in a dry run", () => {

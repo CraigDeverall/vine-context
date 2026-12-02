@@ -11,7 +11,7 @@
 
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { bundleHome, updateCommand } from "./install-kind.js";
+import { bundleAsset, bundleHome, updateCommand } from "./install-kind.js";
 import { compareVersions } from "./versions.js";
 
 export const NO_UPDATE_CHECK_ENV = "VINE_NO_UPDATE_CHECK";
@@ -48,7 +48,7 @@ export async function fetchLatestBundle(platform = `${process.platform}-${proces
   const release = (await getJson(LATEST_RELEASE_URL, get)) as { tag_name?: unknown; assets?: unknown } | undefined;
   if (typeof release?.tag_name !== "string" || !Array.isArray(release.assets)) return undefined;
   const v = release.tag_name.replace(/^v/, "");
-  const has = release.assets.some((a) => (a as { name?: unknown } | null)?.name === `vine-context-${platform}.tar.gz`);
+  const has = release.assets.some((a) => (a as { name?: unknown } | null)?.name === bundleAsset(platform));
   return has && VERSION.test(v) ? v : undefined;
 }
 
