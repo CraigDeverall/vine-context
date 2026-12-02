@@ -152,6 +152,13 @@ function ConnectionCard() {
             Nothing answered. This network may block the lookups a direct link needs. A relay usually gets through.
           </Alert>
         )}
+        {check?.strict && !checking && !check.relay?.ok && (
+          <Alert tone="warning" variant="tinted" title="This network needs a relay to reach most members">
+            It gives this browser a different public address for each place it talks to, so the address other members are told isn't one they can reach. Direct links will only work with members on the
+            same local network. A relay reaches the rest, and only one side of a link needs one.
+          </Alert>
+        )}
+        {check?.strict && !checking && check.relay?.ok && <Text tone="muted">This network blocks most direct links, so links to members elsewhere go through the relay.</Text>}
         {check?.relay && !checking && !check.relay.ok && (
           <Alert tone="warning" variant="tinted">
             The relay didn't answer. Check its address, port, name and password.
