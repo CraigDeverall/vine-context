@@ -170,6 +170,34 @@ prompt frozen:
 
 Set up gives both browser models' figures from this table, in the same words.
 
+**Smaller models tried, 3 Dec 2026, and not offered.** After a Windows laptop
+with weak graphics lost its GPU loading Qwen 0.8B, two models WebLLM lists with
+less GPU memory were run once each on the same held-out set, same prompt, same
+Mac and browser (Chromium 156, Claude's pane). Nothing in `models/provider.ts`
+had to change to run them: both take the `enable_thinking` extra body and
+neither writes a `<think>` block.
+
+| Held-out set (`allotment`), real search | Download (measured) | GPU memory WebLLM states | Right action | Fully right | Links right | Links it shouldn't have made | Questions answered | Median seconds a turn |
+|---|---|---|---|---|---|---|---|---|
+| Qwen 3.5, 0.8B (from the table above) | about 0.4 GB | 1,629 MB | 19 / 20 | 17 / 20 | 4 / 4 | 0 | 3 / 5 | 5.1 |
+| Gemma 3, 1B (`gemma3-1b-it-q4f16_1-MLC`) | 0.6 GB | 711 MB | 17 / 20 | 14 / 20 | 1 / 4 | 0 | 4 / 5 | 4.2 |
+| LFM 2.5, 350M (`LFM2.5-350M-q4f16_1-MLC`) | 0.2 GB | 532 MB | 5 / 20 | 5 / 20 | 0 / 4 | 0 | 0 / 5 | 1.3 |
+
+- Gemma 3 1B is a bigger download than Qwen 0.8B, not a smaller one; only its
+  stated GPU memory is lower. It recorded three of the four facts that should
+  have been linked to an existing item without the link (two answers to open
+  questions, one replacement marked as support), and took "It's still unclear
+  whether…" and "What are you for?" as facts to record. Three fewer fully
+  right and three fewer links is more than the one or two that another 20
+  messages could reverse, and linking is what the prompt was tuned for.
+- LFM 2.5 350M chose "list everything the group believes" or "show what is
+  shaky" for most messages. Its page was hidden for the run (`hidden_ms`
+  79,094), which the check below found does not change timing; the actions
+  are wrong either way.
+- Not tested: either model on the tuning sets, a prompt tuned for Gemma (the
+  frozen prompt was tuned with Qwen 0.8B), and any Windows or weak-GPU
+  machine. Whether either loads where Qwen 0.8B hung is not known.
+
 On the tuning sets (0.8B unless named; right action / fully right / links right):
 
 | | bakery | offsite |

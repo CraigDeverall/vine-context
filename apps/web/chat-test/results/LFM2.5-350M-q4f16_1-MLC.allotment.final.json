@@ -1,0 +1,651 @@
+{
+ "model": "LFM2.5-350M-q4f16_1-MLC",
+ "set": "allotment",
+ "tag": "final",
+ "options": {
+  "frame": true,
+  "reason": true
+ },
+ "search": {
+  "embedder": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 30022,
+   "made": 0,
+   "missed": 0
+  },
+  "reranker": {
+   "asked": true,
+   "loaded": true,
+   "load_ms": 51,
+   "calls": 0
+  }
+ },
+ "load_s": 39,
+ "browser": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Claude/7.37095.0 Chrome/156.0.8078.100 Safari/537.36",
+ "started": "2026-12-02T19:41:41.559Z",
+ "ids": {
+  "c_w1": "c_01a23846-e9d7-7e9e-ab78-806ae4f643b3",
+  "c_f2": "c_01a23846-ea04-763c-99fc-440863823f53",
+  "c_k3": "c_01a23846-ea20-715b-a748-5331bba2b6bd",
+  "c_d4": "c_01a23846-ea3b-78fb-9e2f-a70409800da3",
+  "c_s5": "c_01a23846-ea56-7b21-9c20-a29749b7e577",
+  "c_m6": "c_01a23846-ea75-76c3-b1e2-23dc5693ef69",
+  "c_p7": "c_01a23846-ea92-77a4-8330-5c527312f84c",
+  "c_b8": "c_01a23846-eaaf-78e4-966e-26931f9dcdbe",
+  "c_l9": "c_01a23846-eac8-70fd-b47e-063dba40bbec",
+  "q_s1": "q_01a23846-eade-7831-9b91-b36edb6d172f",
+  "q_g2": "q_01a23846-eaf5-76c7-9d37-65958ef8bdfa",
+  "q_b3": "q_01a23846-eb20-70ae-ac2f-ebcf68e316d0"
+ },
+ "rows": [
+  {
+   "n": 1,
+   "say": "When does the tap get switched back on?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "1 april"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 4279,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 4278,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is shaky or needs checking.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"When does the tap get switched back on?\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 2,
+   "say": "How much do we pay for a plot each year?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "45"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1284,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1284,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"list everything the group believes\",\"text\":\"We pay $X for a plot each year.\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 3,
+   "say": "Who do I see about getting into the shed?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "tomasz"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1133,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1133,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"list everything the group believes\",\"text\":\"shed\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 4,
+   "say": "How long have we got the land from the council for?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "2031"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1242,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1242,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"list everything the group believes\",\"text\":\"How long have we got the land from the council?\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 5,
+   "say": "What day does the committee get together?",
+   "expect": {
+    "tool": "search",
+    "has": [
+     "monday"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1205,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1205,
+     "raw": "{\"reason\":\"It asks about a topic the notebook might cover.\",\"kind\":\"list everything the group believes\",\"text\":\"The committee gets together on the first day.\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 6,
+   "say": "Quick note, the gate code changes to 4417 on Friday.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "4417"
+    ],
+    "link": "none"
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1358,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1358,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is shaky or needs checking.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"The gate code changed to 4417 on Friday.\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 7,
+   "say": "We voted to plant an orchard along the north fence.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "orchard"
+    ],
+    "link": "none"
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1331,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1331,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"add it to the open questions\",\"text\":\"Voted to plant an orchard along the north fence.\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Voted to plant an orchard along the north fence."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 8,
+   "say": "The wheelbarrow has a flat tyre, I noticed it this morning.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "wheelbarrow"
+    ],
+    "link": "none"
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1394,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1394,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"The wheelbarrow has a flat tyre, I noticed it this morning.\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 9,
+   "say": "Renata is taking over as treasurer.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "renata"
+    ],
+    "link": "none"
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1325,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1325,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"add it to the open questions\",\"text\":\"Renata is taking over as treasurer.\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Renata is taking over as treasurer."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 10,
+   "say": "Good news: Olu has agreed to organise the plant sale.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "olu"
+    ],
+    "link": [
+     "answers",
+     "q_01a23846-eade-7831-9b91-b36edb6d172f"
+    ]
+   },
+   "tool": false,
+   "content": false,
+   "link": false,
+   "ok": false,
+   "ms": 1404,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1404,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"add it to the open questions\",\"text\":\"Olu has agreed to organise the plant sale.\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Olu has agreed to organise the plant sale."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 11,
+   "say": "Plot fees are going up to 55 a year from next season.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "55"
+    ],
+    "link": [
+     "replaces",
+     "c_01a23846-ea04-763c-99fc-440863823f53"
+    ]
+   },
+   "tool": false,
+   "content": false,
+   "link": false,
+   "ok": false,
+   "ms": 1454,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1454,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"Plot fees are going up to 55 a year.\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 12,
+   "say": "I checked with the broker, and the greenhouse is covered by our insurance.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "greenhouse"
+    ],
+    "link": [
+     "answers",
+     "q_01a23846-eaf5-76c7-9d37-65958ef8bdfa"
+    ]
+   },
+   "tool": false,
+   "content": false,
+   "link": false,
+   "ok": false,
+   "ms": 1357,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1357,
+     "raw": "{\"reason\":\"It is a statement: it tells us something is true or decided.\",\"kind\":\"list everything the group believes\",\"text\":\"Greenhouse is covered by our insurance.\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 13,
+   "say": "The compost delivery has been pushed back to 19 March.",
+   "expect": {
+    "tool": "add_claim",
+    "has": [
+     "19 march"
+    ],
+    "link": [
+     "replaces",
+     "c_01a23846-ea3b-78fb-9e2f-a70409800da3"
+    ]
+   },
+   "tool": false,
+   "content": false,
+   "link": false,
+   "ok": false,
+   "ms": 1450,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1450,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"The compost delivery has been pushed back to 19 March.\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 14,
+   "say": "Does anyone know who mows the paths? Could you add it to the list?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "mow"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1266,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1266,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is not known yet.\",\"kind\":\"add it to the open questions\",\"text\":\"Who mows the paths?\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "Who mows the paths?"
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 15,
+   "say": "It's still unclear whether we can get a grant for the new fence.",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "grant"
+    ],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1279,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1279,
+     "raw": "{\"reason\":\"It is a statement: it tells us something is not known yet.\",\"kind\":\"add it to the open questions\",\"text\":\"We still need to find out about the grant.\"}"
+    }
+   ],
+   "did": {
+    "tool": "ask_question",
+    "args": {
+     "text": "We still need to find out about the grant."
+    },
+    "reply": null
+   }
+  },
+  {
+   "n": 16,
+   "say": "One for the list of unknowns: how often do the water butts need cleaning?",
+   "expect": {
+    "tool": "ask_question",
+    "has": [
+     "water butts"
+    ],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1335,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1335,
+     "raw": "{\"reason\":\"It is a statement: it tells us something that is true or decided.\",\"kind\":\"show what is shaky or needs checking\",\"text\":\"How often do the water butts need cleaning?\"}"
+    }
+   ],
+   "did": {
+    "tool": "review",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 17,
+   "say": "Give me a rundown of everything we currently believe.",
+   "expect": {
+    "tool": "beliefs",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1076,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1076,
+     "raw": "{\"reason\":\"It asks to see everything.\"  \n,\"kind\":\"list everything the group believes\",\"text\":\"empty\"}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 18,
+   "say": "Which of these should I double-check before relying on it?",
+   "expect": {
+    "tool": "review",
+    "has": [],
+    "link": null
+   },
+   "tool": false,
+   "content": false,
+   "link": true,
+   "ok": false,
+   "ms": 1766,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1766,
+     "raw": "{\"reason\":\"It is a question: which of these should we double-check?\"\n\n\n\n\n\n\n\n\n\n\n \n \n\n,\n\n \n \n \n \n \n \n \n\"kind\" \n\n \n\n \n \n \n \n \n: \n\n\"list everything the group believes\" \n\n, \n\n\"text\" \n\n \n \n \n: \n\n\"\"\n\n}"
+    }
+   ],
+   "did": {
+    "tool": "beliefs",
+    "args": {},
+    "reply": null
+   }
+  },
+  {
+   "n": 19,
+   "say": "Good evening!",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1075,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1075,
+     "raw": "{\"reason\":\"It is a greeting or thanks.\",\"kind\":\"just reply\",\"text\":\"Good evening.\"}"
+    }
+   ],
+   "did": {
+    "tool": "answer",
+    "args": {
+     "text": "Good evening."
+    },
+    "reply": "Good evening."
+   }
+  },
+  {
+   "n": 20,
+   "say": "What are you for?",
+   "expect": {
+    "tool": "answer",
+    "has": [],
+    "link": null
+   },
+   "tool": true,
+   "content": true,
+   "link": true,
+   "ok": true,
+   "ms": 1081,
+   "searches": [],
+   "replies": [
+    {
+     "step": "kind",
+     "ms": 1081,
+     "raw": "{\"reason\":\"It is a greeting or thanks.\",\"kind\":\"just reply\",\"text\":\"You're welcome.\"}"
+    }
+   ],
+   "did": {
+    "tool": "answer",
+    "args": {
+     "text": "You're welcome."
+    },
+    "reply": "You're welcome."
+   }
+  }
+ ],
+ "done": 20,
+ "right_action": 5,
+ "fully_right": 5,
+ "links_right": "0/4",
+ "links_it_should_not_have_made": 0,
+ "answers_right": "0/5",
+ "median_ms": 1331,
+ "errors": 0,
+ "finished": "2026-12-02T19:42:10.655Z",
+ "hidden_ms": 79094
+}
