@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.2.13 (2026-12-02)
+
+### A join code that couldn't connect is reported to whoever made it
+
+When someone uses a join code and the two machines find each other but their
+networks won't let them connect, the machine that made the code now says so
+(in its log, and as news to the agent in a chat that uses the context), with the same TURN
+advice the newcomer gets. Before, only the newcomer saw an error. The code
+still works afterwards.
+
+## 0.2.12 (2026-12-02)
+
+### Two dead signalling relays replaced
+
+`wss://offchain.pub` and `wss://nos.lol` stopped answering, so every start
+spent time retrying them and filled the browser's console with errors. The
+default list now has `wss://relay.damus.io` and `wss://nostr.oxtr.dev` in
+their place. Machines on an older vine still meet newer ones on the three
+relays both lists share.
+
 ## 0.2.11 (2026-12-02)
 
 ### Search can use an embedding service of your choice
