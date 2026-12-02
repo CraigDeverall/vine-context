@@ -189,6 +189,14 @@ describe("vine setup", () => {
     expect(step(r.steps, "vine").detail).toMatch(/isn't on your PATH.*install\.sh \| sh.*\/home\/sam\/\.local\/share\/vine-context\/bin\/vine/);
   });
 
+  it("from the Windows installer's bundle: names the PowerShell installer and the bin folder for the PATH", async () => {
+    const f = fake({ onPath: {}, platform: "win32" });
+    f.deps.bundle = "C:\\Users\\Sam\\AppData\\Local\\vine-context";
+    const r = await f.run({ agents: "none" });
+    expect(f.ran.filter((c) => c.startsWith("npm"))).toEqual([]);
+    expect(step(r.steps, "vine").detail).toMatch(/isn't on your PATH.*install\.ps1 \| iex.*C:\\Users\\Sam\\AppData\\Local\\vine-context\\bin to your PATH/);
+  });
+
   it("from the installer's bundle, behind an older vine on the PATH: says which one to remove", async () => {
     const f = fake({ onPath: { vine: "/usr/local/bin/vine" }, vineVersion: "0.1.0" });
     f.deps.bundle = "/home/sam/.local/share/vine-context";

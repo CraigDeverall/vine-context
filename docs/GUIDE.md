@@ -32,7 +32,13 @@ On macOS or Linux, with or without Node, run the installer. It downloads a bundl
 curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
-On any platform with Node 20 or later, including Windows, run setup straight from npm:
+On Windows x64, with or without Node, run the installer in PowerShell. It unpacks the bundle to `%LOCALAPPDATA%\vine-context`, adds its `bin` folder to your user PATH, and then runs `vine setup`:
+
+```powershell
+irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
+```
+
+On any platform with Node 20 or later, run setup straight from npm:
 
 ```bash
 npx vine-context setup
@@ -68,17 +74,22 @@ Once `vine` is installed, `vine setup` is the same command.
 
 ### The installer
 
-The installer is [`scripts/install.sh`](../scripts/install.sh). It has bundles for macOS and Linux, on arm64 and x64, and each is about 85 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
+The installer is [`scripts/install.sh`](../scripts/install.sh) on macOS and Linux, and [`scripts/install.ps1`](../scripts/install.ps1) on Windows. There are bundles for macOS and Linux, on arm64 and x64, and for Windows x64; each is about 85 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
 
 | Variable | What it does |
 |---|---|
 | `VINE_VERSION` | Installs this release (for example `0.2.4`) instead of the latest. |
-| `VINE_BUNDLE` | Installs this local `.tar.gz` instead of downloading. Its `.sha256` is checked when it lies beside it. |
-| `VINE_HOME` | Where the bundle goes. Default: `~/.local/share/vine-context`. |
-| `VINE_BIN_DIR` | Where the `vine` link goes. Default: `~/.local/bin`. |
+| `VINE_BUNDLE` | Installs this local `.tar.gz` (`.zip` on Windows) instead of downloading. Its `.sha256` is checked when it lies beside it. |
+| `VINE_HOME` | Where the bundle goes. Default: `~/.local/share/vine-context`, or `%LOCALAPPDATA%\vine-context` on Windows. |
+| `VINE_BIN_DIR` | Where the `vine` link goes. Default: `~/.local/bin`. Not on Windows, where the bundle's own `bin` folder goes on the PATH. |
+| `VINE_NO_PATH` | Windows only: set to `1` to leave your user PATH alone. |
 | `VINE_NO_SETUP` | Set to `1` to skip `vine setup`. |
 
+In PowerShell, set one before the installer runs, for example `$env:VINE_VERSION = '0.2.4'`.
+
 A `vine` installed earlier with npm may come first on your PATH. The installer says so when it does; remove that one with `npm uninstall -g vine-context`.
+
+On Windows, updating replaces the bundle's folder, which fails while vine is running: close the agents that use it, and stop `vine up` if it runs, before you run the installer again. It says so and changes nothing when it can't. To remove it, delete `%LOCALAPPDATA%\vine-context` and take its `bin` folder out of your user PATH.
 
 ### Install by hand
 

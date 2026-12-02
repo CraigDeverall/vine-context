@@ -14,6 +14,12 @@ Back to the [README](../README.md).
    curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
    ```
 
+   On Windows x64, in PowerShell, with no Node needed:
+
+   ```powershell
+   irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
+   ```
+
    With Node 20 or later, on any platform:
 
    ```bash

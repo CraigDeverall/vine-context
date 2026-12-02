@@ -1,17 +1,19 @@
 name: bundle
 
 # Builds the standalone bundle (vine with its own Node, scripts/build-bundle.mjs)
-# for each platform, installs it with scripts/install.sh where no other Node is
-# in reach, and keeps it as an artifact (bundle-<platform>). It publishes
+# for each platform, installs it with scripts/install.sh (install.ps1 on
+# Windows) where no other Node is in reach, and keeps it as an artifact
+# (bundle-<platform>). It publishes
 # nothing: the release workflow (release.yml) calls this one, and attaches the
 # artifacts to the GitHub release itself, before that release is made public.
-# install.sh downloads them from there. Pull requests build and test only, and
+# The installers download them from there. Pull requests build and test only, and
 # so does a run started by hand.
 on:
   pull_request:
     paths:
       - scripts/build-bundle.mjs
       - scripts/install.sh
+      - scripts/install.ps1
       - scripts/embedder-version.mjs
       - package.json
       - package-lock.json
@@ -34,6 +36,7 @@ jobs:
           - { name: darwin-x64, os: macos-latest, node-arch: x64 }
           - { name: linux-x64, os: ubuntu-latest, node-arch: x64 }
           - { name: linux-arm64, os: ubuntu-24.04-arm, node-arch: arm64 }
+          - { name: win32-x64, os: windows-latest, node-arch: x64, ext: zip }
     name: ${{ matrix.name }}
     runs-on: ${{ matrix.os }}
     steps:
@@ -48,9 +51,11 @@ jobs:
       # Packs vine, adds Node, and runs `vine doctor` from the result.
       - run: node scripts/build-bundle.mjs
       - name: The bundle is named for this job's platform
-        run: test -f "bundle/vine-context-${{ matrix.name }}.tar.gz" && test -f "bundle/vine-context-${{ matrix.name }}.tar.gz.sha256"
+        shell: bash
+        run: test -f "bundle/vine-context-${{ matrix.name }}.${{ matrix.ext || 'tar.gz' }}" && test -f "bundle/vine-context-${{ matrix.name }}.${{ matrix.ext || 'tar.gz' }}.sha256"
       # The installer, with a PATH that holds no Node: what a machine without one sees.
       - name: Install the bundle and run it without Node
+        if: runner.os != 'Windows'
         run: |
           home="$RUNNER_TEMP/home"
           mkdir -p "$home"
@@ -59,8 +64,47 @@ jobs:
           clean VINE_NO_SETUP=1 VINE_BUNDLE="$PWD/bundle/vine-context-${{ matrix.name }}.tar.gz" sh scripts/install.sh
           clean "$home/.local/bin/vine" --version
           clean "$home/.local/bin/vine" doctor
+      # install.ps1 as `irm | iex` runs it, once in Windows PowerShell 5.1 and
+      # once in pwsh (the second replaces the first's install), each with a
+      # PATH that holds no Node. Then vine as a new terminal finds it: through
+      # the user PATH the installer wrote, not this session's.
+      - name: Install the bundle and run it without Node (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          VINE_NO_SETUP: '1'
+          VINE_BUNDLE: ${{ github.workspace }}\bundle\vine-context-${{ matrix.name }}.zip
+          VINE_DATA_DIR: ${{ runner.temp }}\data
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $system = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $script = Join-Path $env:GITHUB_WORKSPACE 'scripts\install.ps1'
+          $iex = "Get-Content -Raw -LiteralPath '$script' | Invoke-Expression"
+          foreach ($shell in @("$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe", (Join-Path $PSHOME 'pwsh.exe'))) {
+            $env:Path = $system
+            if (Get-Command node -ErrorAction SilentlyContinue) { throw 'a Node is on the test PATH' }
+            Write-Host "== $shell"
+            & $shell -NoProfile -ExecutionPolicy Bypass -Command $iex
+            if ($LASTEXITCODE -ne 0) { throw "install.ps1 failed in $shell" }
+          }
+          # A new terminal: the system PATH then the user PATH, as stored now.
+          $user = [Environment]::GetEnvironmentVariable('Path', 'User')
+          $env:Path = "$system;$user"
+          if (Get-Command node -ErrorAction SilentlyContinue) { throw 'a Node is on the test PATH' }
+          $vine = (Get-Command vine -CommandType Application).Path
+          Write-Host "vine is $vine"
+          if ($vine -ine (Join-Path $env:LOCALAPPDATA 'vine-context\bin\vine.cmd')) { throw "vine resolves to $vine" }
+          vine --version
+          if ($LASTEXITCODE -ne 0) { throw 'vine --version failed' }
+          vine doctor
+          if ($LASTEXITCODE -ne 0) { throw 'vine doctor failed' }
+          # Running it again leaves one entry in the user PATH.
+          & (Join-Path $PSHOME 'pwsh.exe') -NoProfile -Command $iex
+          if ($LASTEXITCODE -ne 0) { throw 'install.ps1 failed the second time' }
+          $entries = @([Environment]::GetEnvironmentVariable('Path', 'User') -split ';' | Where-Object { $_ -like '*vine-context\bin' })
+          if ($entries.Count -ne 1) { throw "the user PATH has $($entries.Count) vine entries" }
       - uses: actions/upload-artifact@v7
         with:
           name: bundle-${{ matrix.name }}
-          path: bundle/vine-context-${{ matrix.name }}.tar.gz*
+          path: bundle/vine-context-${{ matrix.name }}.${{ matrix.ext || 'tar.gz' }}*
           if-no-files-found: error
