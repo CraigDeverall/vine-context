@@ -12,10 +12,11 @@ name: release
 # workflow, on main; that is also how a run that was cut short is finished.
 #
 # Nothing is public until all of it exists. The GitHub release is a draft
-# while the bundles and install.sh are attached and npm takes the version, and
-# is published last: only then is the tag made and does "latest", where
-# install.sh downloads from, move. The run ends by installing both ways, from
-# npm and with the installer on a PATH that holds no Node.
+# while the bundles and the installers (install.sh, install.ps1) are attached
+# and npm takes the version, and is published last: only then is the tag made
+# and does "latest", where the installers download from, move. The run ends by
+# installing both ways, from npm and with the installer on a PATH that holds no
+# Node, on Linux and, in a job of its own, on Windows.
 #
 # It changes no file. The version bump and the changelog section are made
 # first, in one commit: `npm version` moves every copy of the version
@@ -242,6 +243,10 @@ jobs:
     # Runs when the embedder job was skipped (nothing to publish) as well as when it passed.
     if: ${{ !cancelled() && !inputs.dry_run && needs.check.result == 'success' && needs.bundles.result == 'success' && needs.trust.result == 'success' && (needs.embedder.result == 'success' || needs.embedder.result == 'skipped') }}
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.plan.outputs.version }}
+      # Whether the GitHub release is public, which the Windows installer check waits for.
+      released: ${{ steps.live.outputs.released }}
     # npm accepts the publish only from this environment, which only main may
     # use. It has no required reviewer, so a release does not wait.
     environment: npm
@@ -315,14 +320,17 @@ jobs:
           VERSION: ${{ steps.plan.outputs.version }}
         run: |
           cp scripts/install.sh "$RUNNER_TEMP/bundles/install.sh"
+          cp scripts/install.ps1 "$RUNNER_TEMP/bundles/install.ps1"
           cd "$RUNNER_TEMP/bundles"
-          for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
-            test -f "vine-context-$platform.tar.gz" && test -f "vine-context-$platform.tar.gz.sha256"
+          # Windows' bundle is a zip; the others are tarballs.
+          for platform in darwin-arm64 darwin-x64 linux-x64 linux-arm64 win32-x64; do
+            case $platform in win32-*) ext=zip ;; *) ext=tar.gz ;; esac
+            test -f "vine-context-$platform.$ext" && test -f "vine-context-$platform.$ext.sha256"
           done
           if ! draft=$(gh release view "v$VERSION" --json isDraft --jq .isDraft 2> /dev/null); then
-            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "vine-context $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" vine-context-*.tar.gz vine-context-*.tar.gz.sha256 install.sh
+            gh release create "v$VERSION" --draft --target "$GITHUB_SHA" --title "vine-context $VERSION" --notes-file "$RUNNER_TEMP/release-notes.md" vine-context-*.tar.gz vine-context-*.tar.gz.sha256 install.sh vine-context-*.zip vine-context-*.zip.sha256 install.ps1
           elif [ "$draft" = "true" ]; then
-            gh release upload "v$VERSION" vine-context-*.tar.gz vine-context-*.tar.gz.sha256 install.sh --clobber
+            gh release upload "v$VERSION" vine-context-*.tar.gz vine-context-*.tar.gz.sha256 install.sh vine-context-*.zip vine-context-*.zip.sha256 install.ps1 --clobber
           else
             echo "The GitHub release v$VERSION is published already: its files are left as they are."
           fi
@@ -334,6 +342,7 @@ jobs:
         run: npm publish --loglevel verbose
       # Last, once npm has the version: this makes the tag and moves "latest".
       - name: Publish the GitHub release
+        id: live
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ steps.plan.outputs.version }}
@@ -343,6 +352,7 @@ jobs:
           else
             echo "The GitHub release v$VERSION is published already."
           fi
+          echo "released=true" >> "$GITHUB_OUTPUT"
       # The registry lists a version a few minutes before its tarball downloads.
       - name: Installs from npm
         env:
@@ -381,6 +391,47 @@ jobs:
             sleep 10
           done
           echo "::error title=Released, installer not working::The installer from the latest release did not install vine-context $VERSION. It is published and tagged; see this step's log."
+          exit 1
+
+  # What a Windows machine without Node gets from the README's PowerShell
+  # command: install.ps1 and the Windows bundle, both from the latest release,
+  # run as `irm | iex` does. It runs once the release is public, after the
+  # publish job and apart from it, so it never holds a release back; like the
+  # checks at the end of that job, it says so when the release doesn't install.
+  installs-windows:
+    name: Installs on Windows, without Node
+    needs: publish
+    if: ${{ !cancelled() && needs.publish.outputs.released == 'true' }}
+    runs-on: windows-latest
+    permissions:
+      contents: read
+    steps:
+      - shell: pwsh
+        env:
+          VERSION: ${{ needs.publish.outputs.version }}
+          VINE_NO_SETUP: '1'
+          VINE_DATA_DIR: ${{ runner.temp }}\data
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/$env:GITHUB_REPOSITORY/releases/latest/download/install.ps1"
+          $system = "$env:SystemRoot\System32;$env:SystemRoot;$env:SystemRoot\System32\WindowsPowerShell\v1.0"
+          $env:Path = $system
+          if (Get-Command node -ErrorAction SilentlyContinue) { throw 'a Node is on the test PATH' }
+          $vine = Join-Path $env:LOCALAPPDATA 'vine-context\bin\vine.cmd'
+          for ($attempt = 1; $attempt -le 12; $attempt++) {
+            # Windows PowerShell 5.1, as most Windows machines run the command.
+            & "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" -NoProfile -ExecutionPolicy Bypass -Command "irm '$url' | iex"
+            if ($LASTEXITCODE -eq 0 -and (Test-Path -LiteralPath $vine)) {
+              $installed = (& $vine --version | Out-String).Trim()
+              if ($installed -eq $env:VERSION) {
+                "vine-context $env:VERSION installs on Windows with install.ps1, without Node." | Tee-Object -Append -FilePath $env:GITHUB_STEP_SUMMARY
+                exit 0
+              }
+              Write-Host "vine reports '$installed', not $env:VERSION"
+            }
+            Start-Sleep -Seconds 10
+          }
+          Write-Host "::error title=Released, Windows installer not working::install.ps1 from the latest release did not install vine-context $env:VERSION. It is published and tagged; see this step's log."
           exit 1
 
   # Puts the embedder packages this release published into package-lock.json,
