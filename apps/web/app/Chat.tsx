@@ -29,6 +29,7 @@ import { Conflicts } from "../../src/views/Conflicts.js";
 import { Receipt } from "../../src/views/Receipt.js";
 import { agentTurn, NoTools, trimWire, type ToolSpec, type Wire } from "../models/agent.js";
 import { APP_OPTIONS, asItems, SEARCH_LIMIT, turn, type Notebook } from "../models/chat.js";
+import { GpuLost } from "../models/gpu.js";
 import type { ProviderConfig } from "../models/provider.js";
 import { callTool, viewData, workerBridge } from "./bridge.js";
 import { deleteChat, listChats, loadChat, saveChat, type ChatSummary } from "./chats.js";
@@ -56,6 +57,8 @@ interface Message {
   /** A lookup that found no answer: what was asked, to add to the open questions if the person wants. */
   offer?: string;
   failed?: boolean;
+  /** The failure was the chat model's graphics giving out: the reply offers the way to another model. */
+  gpu?: boolean;
   seconds?: number;
 }
 type Reply = Omit<Message, "id" | "from">;
@@ -313,7 +316,9 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
       add({ from: "vine", ...reply, seconds: Math.round((performance.now() - t0) / 100) / 10 });
     } catch (e) {
       setLoading(undefined);
-      add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
+      // Not the message's fault, and saying it again would only do the same: say what happened, with the way out.
+      if (e instanceof GpuLost) add({ from: "vine", text: e.message, failed: true, gpu: true });
+      else add({ from: "vine", text: `That didn't work: ${String((e as Error)?.message ?? e)}`, failed: true });
     } finally {
       setBusy(false);
       setWorking([]);
@@ -429,6 +434,13 @@ export function Chat({ vine, profile, context, config, data, ask, onAsked, onSet
                     <Text tone={m.failed ? "error" : "primary"} style={{ whiteSpace: "pre-wrap" }}>
                       {m.text}
                     </Text>
+                    {m.gpu && (
+                      <HStack>
+                        <Button variant="secondary" onClick={onSettings}>
+                          Choose another way to chat
+                        </Button>
+                      </HStack>
+                    )}
                     {m.items && m.items.length > 0 && (
                       <VStack gap="xxs">
                         {m.items.slice(0, 8).map((it, i) => (
