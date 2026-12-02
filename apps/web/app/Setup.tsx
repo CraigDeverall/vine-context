@@ -26,7 +26,7 @@ import type { Vine } from "./vine.js";
 type ChatChoice = (typeof LOCAL_MODELS)[number]["id"] | "server" | "none";
 const EMBEDDER_BYTES = 34e6;
 const RERANKER_BYTES = 5e6;
-const MODEL_BYTES: Record<string, number> = { "Qwen3.5-0.8B-q4f16_1-MLC": 0.4e9, "Qwen3.5-2B-q4f16_1-MLC": 1.0e9 };
+const MODEL_BYTES: Record<string, number> = { "Qwen3.5-0.8B-q4f16_1-MLC": 0.4e9, "Qwen3.5-2B-q4f16_1-MLC": 1.0e9, "gemma3-1b-it-q4f16_1-MLC": 0.6e9 };
 
 interface Progress {
   label: string;
@@ -188,6 +188,9 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
               { value: "none" as ChatChoice, label: "No chat", helperText: "Use the forms. You can turn chat on later in Settings.", disabled: running },
             ]}
           />
+          <Text tone="secondary">
+            A model that runs in the browser is a small one. For the best results, use Vine Context from your own AI agent (such as Claude, Codex or GitHub Copilot), or connect a stronger model as a model server.
+          </Text>
           {choice === "server" && (
             <VStack gap="sm">
               <TextField label="Address" helperText="The server's base address, ending in /v1." value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} fullWidth disabled={running} />

@@ -168,14 +168,18 @@ prompt frozen:
 | Qwen 3.5, 2B | about 1.0 GB | 19 / 20 | 18 / 20 | 4 / 4 | 0 | 4 / 5 | 7.7 |
 | gpt-5.4-mini (hosted, for comparison) | none | 20 / 20 | 19 / 20 | 4 / 4 | 0 | 4 / 5 | 1.5 |
 
-Set up gives both browser models' figures from this table, in the same words.
+Set up gives each browser model's figures from this table and the next, in the same words.
 
-**Smaller models tried, 3 Dec 2026, and not offered.** After a Windows laptop
+**Smaller models tried, 3 Dec 2026.** After a Windows laptop
 with weak graphics lost its GPU loading Qwen 0.8B, two models WebLLM lists with
 less GPU memory were run once each on the same held-out set, same prompt, same
 Mac and browser (Chromium 156, Claude's pane). Nothing in `models/provider.ts`
 had to change to run them: both take the `enable_thinking` extra body and
-neither writes a `<think>` block.
+neither writes a `<think>` block. Gemma 3 1B is offered in Set up as the
+lightest on graphics memory, with these figures; LFM 2.5 350M is not offered.
+Qwen 0.8B stays the default. Under the choices, Set up says a browser model is
+a small one and points to an AI agent (Claude, Codex, GitHub Copilot) or a
+model server for the best results.
 
 | Held-out set (`allotment`), real search | Download (measured) | GPU memory WebLLM states | Right action | Fully right | Links right | Links it shouldn't have made | Questions answered | Median seconds a turn |
 |---|---|---|---|---|---|---|---|---|
@@ -189,7 +193,9 @@ neither writes a `<think>` block.
   questions, one replacement marked as support), and took "It's still unclear
   whether…" and "What are you for?" as facts to record. Three fewer fully
   right and three fewer links is more than the one or two that another 20
-  messages could reverse, and linking is what the prompt was tuned for.
+  messages could reverse, and linking is what the prompt was tuned for. It
+  is offered all the same (Craig's call) for a computer the Qwen models
+  don't run on: it records and answers, and mostly misses the links.
 - LFM 2.5 350M chose "list everything the group believes" or "show what is
   shaky" for most messages. Its page was hidden for the run (`hidden_ms`
   79,094), which the check below found does not change timing; the actions
