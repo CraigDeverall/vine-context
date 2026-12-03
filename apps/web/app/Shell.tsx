@@ -171,6 +171,12 @@ export function SidebarBody(p: SidebarProps) {
           {p.close}
         </HStack>
         <ContextSwitcher context={p.context} contexts={p.contexts} onOpen={p.onOpenContext} onAdd={p.onAddContext} onManage={p.onManage} example={p.example} onLeaveExample={p.onLeaveExample} />
+        {/* As plain to find as a new chat: starting a context, or joining one with a code someone sent. */}
+        {p.onAddContext && (
+          <Button variant="secondary" fullWidth onClick={p.onAddContext}>
+            <LayersIcon /> New context
+          </Button>
+        )}
         {p.context && (
           <Button variant="primary" fullWidth onClick={p.onNewChat}>
             <AddIcon /> New chat
