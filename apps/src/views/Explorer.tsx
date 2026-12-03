@@ -5,7 +5,7 @@
 // kind, named on the link and in the legend. Ended (withdrawn) items are
 // dashed, with the reason in their description.
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert } from "@squonkstack/ui/alert";
 import { Badge } from "@squonkstack/ui/badge";
 import { Button } from "@squonkstack/ui/button";
@@ -34,6 +34,7 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { usePoll, when, type Bridge } from "../bridge";
+import { scrubber } from "./scrub";
 
 interface SNode {
   id: string;
@@ -180,18 +181,23 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
     if (b.canCall && at === undefined && !busy) void load();
   }, 2500, [b.canCall, at, busy]);
 
-  const load = async (when?: number) => {
-    setBusy(true);
-    setError(undefined);
-    try {
-      const next = await b.call<Snapshot>("open_view", { view: "explorer", ...(when ? { at: new Date(when).toISOString() } : {}) });
-      setSnap(next);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  };
+  // Loads go through one scrubber, so the graph follows the time slider while
+  // it is dragged and a slow reply for an older moment never replaces a newer one.
+  const bRef = useRef(b);
+  bRef.current = b;
+  const scrub = useMemo(
+    () =>
+      scrubber(
+        (when) => {
+          setError(undefined);
+          return bRef.current.call<Snapshot>("open_view", { view: "explorer", ...(when ? { at: new Date(when).toISOString() } : {}) });
+        },
+        { show: setSnap, fail: (e) => setError(e.message), busy: setBusy },
+      ),
+    [],
+  );
+  useEffect(() => () => scrub.cancel(), [scrub]);
+  const load = (when?: number) => scrub.now(when);
 
   if (!snap)
     return (
@@ -212,7 +218,7 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
         </div>
         {/* Only while an earlier moment is shown: with nothing to go back from, the button did nothing. */}
         {at !== undefined && (
-          <Button variant="secondary" disabled={busy} onClick={() => (setAt(undefined), load())}>
+          <Button variant="secondary" disabled={busy} onClick={() => (setAt(undefined), void load())}>
             Back to now
           </Button>
         )}
@@ -229,9 +235,13 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
             max={range.max}
             step={Math.max(1, Math.round((range.max - range.min) / 200))}
             value={at ?? range.max}
-            onChange={(e) => setAt(Number(e.target.value))}
-            onPointerUp={() => at && load(at)}
-            onKeyUp={() => at && load(at)}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              setAt(v);
+              scrub.move(v);
+            }}
+            onPointerUp={(e) => at !== undefined && void load(Number(e.currentTarget.value))}
+            onKeyUp={(e) => at !== undefined && void load(Number(e.currentTarget.value))}
             aria-label="Show the graph as it stood at this time"
             style={{ flex: 1, minWidth: 0, width: "100%", margin: 0, accentColor: "var(--squonk-colors-primary)" }}
           />
