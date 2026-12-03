@@ -37,9 +37,16 @@ views in `apps/src` (`app/`):
   list) and **Conflicts** (vine's conflicts view; its "ask my agent to help
   settle it" goes to the chat). The header holds the context's name, its
   **people** as faces (who is linked now; the list and join codes open from
-  them), and toggles for the **graph** and the panel. The graph opens over the
-  chat, resizable, and can take the whole area. Which panels are open and
-  their sizes are kept between visits (`vine-layout`; the example keeps its
+  them), a **View the graph** button and a toggle for the panel. The graph is
+  a page of its own in the chat's place, with a way back to the chat and a
+  **View in Neo4j Browser** button: that copies the context as one Cypher
+  statement (`app/cypher.ts`: `MERGE` on each item's key, dates as dates, no
+  search vectors) and opens Neo4j Browser, to paste into a database the
+  person connects it to. A context lives inside the tab, where nothing can
+  reach it over Bolt, so the graph is never put in an address. Your **name**
+  has a pencil beside it wherever it is shown (the sidebar, the people list,
+  a new chat's greeting), which opens a form over the page. Which panels are
+  open and their sizes are kept between visits (`vine-layout`; the example keeps its
   own, `vine-layout-example`, and starts with the graph open and the panel
   put away). Narrower screens open
   the chats from the start edge, the panel from the end and the graph from
@@ -97,7 +104,11 @@ views in `apps/src` (`app/`):
 - **Where the chat model comes from** (`models/provider.ts`): a small model
   in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
   (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this
-  browser), or none.
+  browser), or none. The choice is one form (`app/ChatModel.tsx`) in Set up,
+  in Settings, and in the dialog that the model's button under the chat
+  opens. It puts your own model first, and offers one model for the browser:
+  Qwen 3.5 0.8B, or Gemma 3 1B where the graphics can't run that. A browser
+  already set up with Qwen 3.5 2B keeps it.
 - **Which chat models this computer can run** (`models/gpu.ts`). Set up asks
   the browser about its graphics before anything is fetched and rules a model
   out where it is certain it can't run: no WebGPU, a software adapter, no
@@ -242,11 +253,11 @@ with weak graphics lost its GPU loading Qwen 0.8B, two models WebLLM lists with
 less GPU memory were run once each on the same held-out set, same prompt, same
 Mac and browser (Chromium 156, Claude's pane). Nothing in `models/provider.ts`
 had to change to run them: both take the `enable_thinking` extra body and
-neither writes a `<think>` block. Gemma 3 1B is offered in Set up as the
-lightest on graphics memory, with these figures; LFM 2.5 350M is not offered.
-Qwen 0.8B stays the default. Under the choices, Set up says a browser model is
-a small one and points to an AI agent (Claude, Codex, GitHub Copilot) or a
-model server for the best results.
+neither writes a `<think>` block. Gemma 3 1B is offered in Set up only where
+the graphics can't run Qwen 0.8B, as the lightest on graphics memory; LFM 2.5
+350M is not offered. Qwen 0.8B stays the default, and Qwen 2B is no longer
+offered to a browser that isn't already using it. The choices put the
+person's own model first.
 
 | Held-out set (`allotment`), real search | Download (measured) | GPU memory WebLLM states | Right action | Fully right | Links right | Links it shouldn't have made | Questions answered | Median seconds a turn |
 |---|---|---|---|---|---|---|---|---|

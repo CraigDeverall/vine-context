@@ -29,3 +29,8 @@ body {
   outline: 2px solid var(--squonk-colors-border-focus, currentColor);
   outline-offset: 2px;
 }
+
+/* A dialog taller than the window scrolls as a whole: its parts keep their own height, so its buttons never sit over its text. */
+.vine-modal > * {
+  flex-shrink: 0;
+}

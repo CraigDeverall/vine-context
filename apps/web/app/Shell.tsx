@@ -1,18 +1,18 @@
 // The app's frame, full screen as Claude's and Codex's are: chats down the
 // left under a context switcher, the conversation in the middle, and the
 // context itself (claims, open questions, conflicts) in a panel on the right
-// that can be resized or put away. The graph opens over the conversation.
+// that can be resized or put away. The graph is a page of its own, in the
+// conversation's place.
 // People are in the header: who is in the context, and who is linked now.
 //
 // Wide screens show the panels inline. Narrower ones open them as drawers
-// from the header: the chats from the start edge, the context from the end,
-// the graph from the bottom.
+// from the header: the chats from the start edge, the context from the end.
 import { Avatar } from "@squonkstack/ui/avatar";
 import { Badge } from "@squonkstack/ui/badge";
 import { Button } from "@squonkstack/ui/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@squonkstack/ui/dropdown-menu";
 import { HStack } from "@squonkstack/ui/hstack";
-import { AddIcon, CheckIcon, ChevronDownIcon, DeleteIcon, LayersIcon, LogInIcon, SettingsIcon, ExternalLinkIcon } from "@squonkstack/ui/icon";
+import { AddIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, LayersIcon, LogInIcon, SettingsIcon, ExternalLinkIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import type { IconProps } from "@squonkstack/ui/icon";
 import { Popover } from "@squonkstack/ui/popover";
@@ -147,6 +147,10 @@ export interface SidebarProps {
   chats: ChatSummary[];
   chatId?: string;
   you?: Row;
+  /** This browser's name, for when no context is open to say who you are in it. */
+  name?: string;
+  /** Opens the form that changes your name. */
+  onEditName(): void;
   example: boolean;
   onOpenContext(name: string): void;
   onAddContext?(): void;
@@ -210,11 +214,14 @@ export function SidebarBody(p: SidebarProps) {
       <div style={{ borderTop: "1px solid var(--squonk-roles-color-divider)", padding: "var(--squonk-spacing-sm)" }}>
         <HStack gap="sm" align="center" justify="between">
           <HStack gap="xs" align="center" style={{ minWidth: 0 }}>
-            {p.you?.name && <Avatar name={String(p.you.name)} />}
+            {(p.you?.name ?? p.name) && <Avatar name={String(p.you?.name ?? p.name)} />}
             <VStack gap="none" style={{ minWidth: 0 }}>
-              <Text truncate weight="bold">
-                {p.you?.name ?? "You"}
-              </Text>
+              <HStack gap="none" align="center" style={{ minWidth: 0 }}>
+                <Text truncate weight="bold">
+                  {p.you?.name ?? p.name ?? "You"}
+                </Text>
+                <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={p.onEditName} />
+              </HStack>
               {p.you?.role && (
                 <Text tone="muted" style={small}>
                   {String(p.you.role)} of this context
@@ -233,7 +240,7 @@ export function SidebarBody(p: SidebarProps) {
 }
 
 /** Who is in the context, as faces in the header; the list and the way to invite open from them. */
-export function PeopleStack({ vine, context, data, canInvite, compact = false }: { vine: Vine; context: string; data: ContextData; canInvite: boolean; /** A phone's header: fewer faces, and no words. */ compact?: boolean }) {
+export function PeopleStack({ vine, context, data, canInvite, compact = false, onEditName }: { vine: Vine; context: string; data: ContextData; canInvite: boolean; /** A phone's header: fewer faces, and no words. */ compact?: boolean; onEditName?(): void }) {
   const people: Row[] = (data.info.people ?? []).filter((p: Row) => !p.removed_at);
   const others = people.filter((p) => p.name !== data.info.you?.name);
   const linked = others.filter((p) => p.online).length;
@@ -273,7 +280,7 @@ export function PeopleStack({ vine, context, data, canInvite, compact = false }:
         </button>
       }
     >
-      <People vine={vine} context={context} data={data} canInvite={canInvite} compact />
+      <People vine={vine} context={context} data={data} canInvite={canInvite} compact onEditName={onEditName} />
     </Popover>
   );
 }
