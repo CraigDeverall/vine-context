@@ -10,7 +10,14 @@ else runs on the visitor's computer: their contexts, search, and chat.
 Built with `@squonkstack/ui` and the Vine Context theme, the same as vine's
 views in `apps/src` (`app/`):
 
-- **Set up** (`app/Setup.tsx`), on a first visit. It asks for a name, says
+- **A first visit opens on the example** (`app/main.tsx`), with its graph
+  filling the page and nothing fetched: no Set up, search by words, chat off.
+  The note over it offers **Turn on chat** (Settings, Search and chat) and
+  **Start or join a context of your own**, which goes to Set up. It happens
+  once (`vine-welcomed`), and not in a browser that was set up before or that
+  opens the page on a profile (`#p=…`). On a narrow screen the example shows
+  the graph where the chat would be, until a chat model is chosen.
+- **Set up** (`app/Setup.tsx`), before the first context of one's own. It asks for a name, says
   what this browser can do (storage, space allowed, WebGPU) before fetching
   anything, then downloads what was chosen with progress: the sentence model
   for search by meaning, the reranker, and a chat model. Each part stands on
@@ -32,7 +39,9 @@ views in `apps/src` (`app/`):
   **people** as faces (who is linked now; the list and join codes open from
   them), and toggles for the **graph** and the panel. The graph opens over the
   chat, resizable, and can take the whole area. Which panels are open and
-  their sizes are kept between visits (`vine-layout`). Narrower screens open
+  their sizes are kept between visits (`vine-layout`; the example keeps its
+  own, `vine-layout-example`, and starts with the graph open and the panel
+  put away). Narrower screens open
   the chats from the start edge, the panel from the end and the graph from
   the bottom, as drawers.
 - **Chat** (`app/Chat.tsx`) is a normal chat: the model replies to whatever
@@ -155,7 +164,8 @@ tab asked for another).
 | Set up done, search by meaning, reranker, the chat model, and a model server's address and key | `localStorage`, `vine-settings-<profile>` | The key was already kept here and is not copied anywhere else |
 | The TURN relay, with its name and password | `localStorage`, `vine-ice` | One for every profile |
 | The context that was open last | `localStorage`, `vine-context-<profile>` | |
-| Which panels are open (chats, context panel, graph), the panel's tab, and their sizes | `localStorage`, `vine-layout` (`app/Shell.tsx`) | One for every profile. Nothing secret |
+| Which panels are open (chats, context panel, graph), the panel's tab, and their sizes | `localStorage`, `vine-layout` and, for the example, `vine-layout-example` (`app/Shell.tsx`) | One for every profile but the example. Nothing secret |
+| That the first visit has been sent to the example | `localStorage`, `vine-welcomed` (`app/main.tsx`) | |
 | The page's own files, for opening with no network | Cache Storage, `vine-app-v1` (`sw.js`) | Only this address's files: no model, no data |
 | That this browser has saved something (its key's fingerprint) | `localStorage`, `vine-known-<profile>` | For the "saved contexts are missing" notice |
 

@@ -27,6 +27,9 @@ export function loadSettings(profile: string): Settings {
   }
 }
 
+/** Set up was done or skipped for this profile, in this browser. */
+export const wasSetUp = (profile: string): boolean => localStorage.getItem(key(profile)) !== null;
+
 export function saveSettings(profile: string, s: Settings): void {
   localStorage.setItem(key(profile), JSON.stringify(s));
 }
