@@ -25,7 +25,7 @@ import { Code } from "@squonkstack/ui/code";
 import { EmptyState } from "@squonkstack/ui/empty-state";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { ChatIcon, ChevronDownIcon, ChevronRightIcon, HelpIcon, HiddenIcon, QuoteIcon, SendIcon, VisibleIcon } from "@squonkstack/ui/icon";
+import { ChatIcon, ChevronDownIcon, ChevronRightIcon, EditIcon, HelpIcon, HiddenIcon, KeyIcon, QuoteIcon, SendIcon, VisibleIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Text } from "@squonkstack/ui/text";
 import { Textarea } from "@squonkstack/ui/textarea";
@@ -203,10 +203,13 @@ export interface ChatProps {
   /** A message another view wants sent, as if the person had typed it. */
   ask?: string;
   onAsked?(): void;
-  onSettings(): void;
+  /** Opens the choice of chat model. */
+  onModel(): void;
+  /** Opens the form that changes your name. */
+  onEditName(): void;
 }
 
-export function Chat({ vine, profile, context, config, data, chatId, onChatId, onSaved, ask, onAsked, onSettings }: ChatProps) {
+export function Chat({ vine, profile, context, config, data, chatId, onChatId, onSaved, ask, onAsked, onModel, onEditName }: ChatProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   /** The chat on screen has been read (or is new): nothing is sent or saved before. */
   const [loaded, setLoaded] = useState(false);
@@ -231,6 +234,10 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   /** The id the messages on screen are saved under. */
   const current = useRef<string | undefined>(undefined);
   const provider = providerFor(config);
+  // Another model starts afresh: what the last one couldn't do says nothing about it.
+  useEffect(() => {
+    noTools.current = false;
+  }, [config]);
 
   // In braces: newer browsers return a Promise from scrollIntoView, and an effect must return nothing or a cleanup.
   useEffect(() => {
@@ -298,8 +305,12 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
         <EmptyState
           icon={<ChatIcon />}
           title="Chat is off"
-          body="Everything chat does can be done from the Claims and Questions panel. To talk with your context in plain words, choose a chat model."
-          action={<Button onClick={onSettings}>Choose a chat model</Button>}
+          body="Everything chat does can be done from the Claims and Questions panel. To talk with your context in plain words, add your own model's address and key, which stay in this browser, or use a small model that runs here."
+          action={
+            <Button variant="primary" onClick={onModel}>
+              <KeyIcon /> Choose a chat model
+            </Button>
+          }
         />
       </Column>
     );
@@ -463,9 +474,12 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
           {saveError && <Alert tone="warning">This chat couldn't be saved in this browser: {saveError}</Alert>}
           {loaded && messages.length === 0 && (
             <VStack gap="md" align="center" style={{ paddingBlock: "12vh 2rem", textAlign: "center" }}>
-              <Heading level={2} as="h2">
-                {data.info.you?.name ? `What's on your mind, ${String(data.info.you.name).split(" ")[0]}?` : "What's on your mind?"}
-              </Heading>
+              <HStack gap="xxs" align="center" justify="center">
+                <Heading level={2} as="h2">
+                  {data.info.you?.name ? `What's on your mind, ${String(data.info.you.name).split(" ")[0]}?` : "What's on your mind?"}
+                </Heading>
+                <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={onEditName} />
+              </HStack>
               <Text tone="secondary">
                 Chat as you would anywhere. {harnessed ? "Replies draw on what this context holds, and anything worth keeping is offered for the group to see." : `The assistant reads and records to ${context} as it goes, and every record can be undone.`}
               </Text>
@@ -495,7 +509,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 </Text>
                 {m.gpu && (
                   <HStack>
-                    <Button variant="secondary" onClick={onSettings}>
+                    <Button variant="secondary" onClick={onModel}>
                       Choose another way to chat
                     </Button>
                   </HStack>
@@ -575,13 +589,18 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
               </HStack>
             </Block>
             <HStack gap="xs" justify="center" align="center" wrap>
+              {/* The model in use is a button, where it is said: one press changes it. */}
+              <Button variant="secondary" aria-label={`Chat model: ${provider.label}. Change it`} onClick={onModel}>
+                <ChatIcon /> {provider.label} <ChevronDownIcon />
+              </Button>
               <Text tone="muted" style={small}>
-                {provider.label}
-                {harnessed ? " · replies freely, records only what you accept" : " · uses the context's tools"}
+                {harnessed ? "Replies freely, records only what you accept" : "Uses the context's tools"}
               </Text>
-              <LinkButton style={small} onClick={onSettings}>
-                Change
-              </LinkButton>
+              {config.kind === "webllm" && (
+                <LinkButton style={small} onClick={onModel}>
+                  <KeyIcon /> Add your own model's key for better replies
+                </LinkButton>
+              )}
               <IconButton
                 icon={toolsOpen ? <VisibleIcon /> : <HiddenIcon />}
                 label={toolsOpen ? "Tool calls open: close them" : "Tool calls closed: open them"}

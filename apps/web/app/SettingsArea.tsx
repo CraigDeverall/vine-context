@@ -11,6 +11,7 @@ import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { FieldRow } from "./narrow.js";
 import { ArrowLeftIcon, ChatIcon, LaptopIcon, LayersIcon, NetworkIcon, RefreshIcon, UserIcon } from "@squonkstack/ui/icon";
+import { Modal } from "@squonkstack/ui/modal";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
 import { Switch } from "@squonkstack/ui/switch";
@@ -25,8 +26,8 @@ import type { Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
 import type { Row, Vine } from "./vine.js";
 
-/** The name other members see. One name for every context in this browser. */
-export function NameCard({ vine, name, onSaved }: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+/** The name other members see, and the way to change it. One name for every context in this browser. */
+function NameForm({ vine, name, onSaved, onCancel }: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void; /** In a dialog: a way out beside Save. */ onCancel?(): void }) {
   const [draft, setDraft] = useState(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -45,21 +46,44 @@ export function NameCard({ vine, name, onSaved }: { vine: Vine; name: string; on
       .finally(() => setBusy(false));
   };
   return (
-    <Card variant="outlined">
-      <form onSubmit={save}>
-        <VStack gap="sm">
-          <Heading level={2}>Your name</Heading>
-          <Text tone="secondary">What the other people in your contexts see beside what you record. It is the same in every context in this browser.</Text>
-          <FieldRow>
-            <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" />
-            <Button type="submit" variant="primary" pending={busy} disabled={busy || !draft.trim() || draft.trim() === name}>
-              Save
+    <form onSubmit={save}>
+      <VStack gap="sm">
+        <Text tone="secondary">What the other people in your contexts see beside what you record. It is the same in every context in this browser.</Text>
+        <FieldRow>
+          <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" autoFocus={Boolean(onCancel)} />
+          {onCancel && (
+            <Button variant="ghost" disabled={busy} onClick={onCancel}>
+              Cancel
             </Button>
-          </FieldRow>
-          {saved && <Text tone="success">Saved.</Text>}
-        </VStack>
-      </form>
+          )}
+          <Button type="submit" variant="primary" pending={busy} disabled={busy || !draft.trim() || draft.trim() === name}>
+            Save
+          </Button>
+        </FieldRow>
+        {saved && <Text tone="success">Saved.</Text>}
+      </VStack>
+    </form>
+  );
+}
+
+export function NameCard(p: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+  return (
+    <Card variant="outlined">
+      <VStack gap="sm">
+        <Heading level={2}>Your name</Heading>
+        <NameForm {...p} />
+      </VStack>
     </Card>
+  );
+}
+
+/** Changing your name from wherever it is shown: the pencil beside it opens this. */
+export function NameDialog({ open, onClose, vine, name, onSaved }: { open: boolean; onClose(): void; vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+  return (
+    <Modal className="vine-modal" open={open} onClose={onClose} title="Your name" size="sm">
+      {/* Made again each time it opens, so it starts from the name in use. */}
+      {open && <NameForm vine={vine} name={name} onCancel={onClose} onSaved={(n, reload) => (onClose(), onSaved(n, reload))} />}
+    </Modal>
   );
 }
 

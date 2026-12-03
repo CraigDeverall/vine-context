@@ -1,6 +1,6 @@
 // Vine Context in a browser tab: the app. Set up on a first visit, then a
 // context to start or join, then its chat, claims, questions and people.
-// It uses the same theme and components as vine's views (apps/src).
+// It uses the same components as vine's views (apps/src), in the info site's colours (theme.tsx).
 import { Alert } from "@squonkstack/ui/alert";
 import { Badge } from "@squonkstack/ui/badge";
 import { Button } from "@squonkstack/ui/button";
@@ -9,7 +9,7 @@ import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
-import { ArrowLeftIcon, CloseIcon, ExitFullscreenIcon, FullscreenIcon, DetailPanelCloseIcon, DetailPanelOpenIcon, ExploreIcon, LaptopIcon, LockIcon, MenuIcon, NetworkIcon, SidebarCloseIcon, SidebarOpenIcon, VerifiedIcon } from "@squonkstack/ui/icon";
+import { ArrowLeftIcon, DetailPanelCloseIcon, DetailPanelOpenIcon, ExploreIcon, ExternalLinkIcon, LaptopIcon, LockIcon, MenuIcon, NetworkIcon, SidebarCloseIcon, SidebarOpenIcon, VerifiedIcon } from "@squonkstack/ui/icon";
 import { Drawer } from "@squonkstack/ui/drawer";
 import { ResizableHandle, ResizablePanel, ResizablePanels } from "@squonkstack/ui/resizable-panels";
 import { Sidebar } from "@squonkstack/ui/sidebar";
@@ -24,15 +24,17 @@ import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react
 import { createRoot } from "react-dom/client";
 import { Brand } from "../../src/brand.js";
 import { LinkButton } from "../../src/linkbutton.js";
-import { VineTheme } from "../../src/theme.js";
 import { Chat } from "./Chat.js";
+import { ChatModelDialog } from "./ChatModel.js";
 import { deleteChat, deleteChats, listChats, type ChatSummary } from "./chats.js";
 import { Graph } from "./Graph.js";
+import { Neo4jDialog } from "./Neo4j.js";
+import { AppTheme } from "./theme.js";
 import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
 import { names } from "../../../src/p2p/advice.js";
 import { readIce, turnOf } from "./network.js";
 import { aboutRelay } from "../platform/wording.js";
-import { NameCard, SettingsArea } from "./SettingsArea.js";
+import { NameCard, NameDialog, SettingsArea } from "./SettingsArea.js";
 import type { ContextData } from "./Context.js";
 import { ContextPanel, loadLayout, PANEL_INLINE, PeopleStack, saveLayout, SIDEBAR_INLINE, SidebarBody, Toggle, useMedia, type Layout } from "./Shell.js";
 import "./shell.css";
@@ -212,9 +214,11 @@ function App() {
   const sidebarInline = useMedia(SIDEBAR_INLINE);
   const panelInline = useMedia(PANEL_INLINE);
   /** On a narrower screen, the panel open as a drawer. */
-  const [drawer, setDrawer] = useState<"chats" | "panel" | "graph">();
-  /** The graph has the whole main area, with the chat put away. The example starts that way while it has no chat to show. */
-  const [graphBig, setGraphBig] = useState(isExample && settings.chat.kind === "none");
+  const [drawer, setDrawer] = useState<"chats" | "panel">();
+  /** The dialogs: your name, the chat's model, and the way to Neo4j Browser. */
+  const [dialog, setDialog] = useState<"name" | "model" | "neo4j">();
+  /** The header's graph button has room for its words. */
+  const roomy = useMedia("(min-width: 560px)");
   /** The example's note was put away, for this visit. */
   const [exampleSeen, setExampleSeen] = useState(false);
   /** This context's saved chats, and the one on screen (none for a new chat). */
@@ -223,8 +227,9 @@ function App() {
   /** The context whose chat list has been read: the chat waits for it, so it opens on the right one. */
   const [chatsOf, setChatsOf] = useState<string>();
   const askChat = (text: string) => {
-    if (settings.chat.kind === "none") return void setNotice("Chat is off, so there is no assistant to ask. Choose a chat model in Settings, or settle it by adding the claim that is right.");
+    if (settings.chat.kind === "none") return void (setNotice("Chat is off, so there is no assistant to ask. Choose a chat model, or settle it by adding the claim that is right."), setDialog("model"));
     setDrawer(undefined);
+    setLayout((l) => (l.graph ? { ...l, graph: false } : l));
     setAsk(text);
   };
   const lastKey = lastKeyOf(profile);
@@ -254,6 +259,7 @@ function App() {
     setInSettings(undefined);
     setAdding(false);
     setDrawer(undefined);
+    setLayout((l) => (l.graph ? { ...l, graph: false } : l));
   };
   const newChat = () => {
     if (context) saveView(profile, context, { chat: null });
@@ -451,6 +457,8 @@ function App() {
     chats: context ? chats : [],
     chatId: working ? chatId : undefined,
     you: data?.info.you,
+    name: booted?.name ? String(booted.name) : undefined,
+    onEditName: () => (setDialog("name"), setDrawer(undefined)),
     example: isExample,
     site: SITE,
     onOpenContext: (c: string) => void show(c).then(toChat, (e) => setNotice(String(e?.message ?? e))),
@@ -486,7 +494,7 @@ function App() {
           this browser.{" "}
           {settings.chat.kind === "none" && (
             <>
-              <LinkButton onClick={() => setInSettings("models")}>Turn on chat</LinkButton> to ask it things in plain words.{" "}
+              <LinkButton onClick={() => setDialog("model")}>Turn on chat</LinkButton> to ask it things in plain words.{" "}
             </>
           )}
           <LinkButton onClick={() => goTo("main")}>{wasSetUp("main") ? "Leave the example" : "Start or join a context of your own"}</LinkButton>
@@ -530,7 +538,7 @@ function App() {
   );
 
   // The header over the main area: the way to the chats where they are hidden, the context, its people, and the panels.
-  const graphOn = sidebarInline ? layout.graph : drawer === "graph";
+  const graphOn = layout.graph;
   const panelOn = panelInline ? layout.panel : drawer === "panel";
   const header = framed && (
     <header style={{ display: "flex", alignItems: "center", gap: "var(--squonk-spacing-sm)", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md)", minHeight: 52, borderBottom: "1px solid var(--squonk-roles-color-divider)" }}>
@@ -563,8 +571,11 @@ function App() {
       </div>
       {working && data && context && (
         <HStack gap="xs" align="center" style={{ flex: "none" }}>
-          <PeopleStack vine={vine} context={context} data={data} canInvite={!isExample} compact={!sidebarInline} />
-          <Toggle icon={<ExploreIcon />} label={graphOn ? "Hide the graph" : "Show the graph"} on={graphOn} onClick={() => (sidebarInline ? setLayout((l) => ({ ...l, graph: !l.graph })) : setDrawer(graphOn ? undefined : "graph"))} />
+          <PeopleStack vine={vine} context={context} data={data} canInvite={!isExample} compact={!sidebarInline} onEditName={() => setDialog("name")} />
+          {/* The graph is a page: its button says so in words, and takes you there and back. */}
+          <Button variant={graphOn ? "secondary" : "ghost"} aria-pressed={graphOn} aria-label="View the graph" onClick={() => setLayout((l) => ({ ...l, graph: !l.graph }))}>
+            <ExploreIcon /> {roomy ? "View the graph" : "Graph"}
+          </Button>
           <Toggle
             icon={panelOn ? <DetailPanelCloseIcon /> : <DetailPanelOpenIcon />}
             label={panelOn ? "Hide claims and questions" : "Show claims and questions"}
@@ -592,45 +603,31 @@ function App() {
         onSaved={relist}
         ask={ask}
         onAsked={() => setAsk(undefined)}
-        onSettings={() => setInSettings("models")}
+        onModel={() => setDialog("model")}
+        onEditName={() => setDialog("name")}
       />
     );
     const graph = <Graph vine={vine} context={context} fill />;
-    const graphPanel = (
+    // The graph's page: the whole of the conversation's place, with the way back and the way on to Neo4j Browser.
+    const graphPage = (
       <div style={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
-        <HStack gap="xs" align="center" justify="between" style={{ padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md) 0" }}>
-          <Text variant="eyebrow" tone="muted">
-            Graph
-          </Text>
-          <HStack gap="none">
-            <IconButton icon={graphBig ? <ExitFullscreenIcon /> : <FullscreenIcon />} label={graphBig ? "Show the chat under the graph" : "Give the graph the whole area"} variant="ghost" onClick={() => setGraphBig((v) => !v)} />
-            <IconButton icon={<CloseIcon />} label="Close the graph" variant="ghost" onClick={() => (setGraphBig(false), setLayout((l) => ({ ...l, graph: false })))} />
+        <HStack gap="sm" align="center" justify="between" wrap style={{ padding: "var(--squonk-spacing-sm) var(--squonk-spacing-md) 0" }}>
+          <HStack gap="sm" align="center" style={{ minWidth: 0 }}>
+            <Button variant="ghost" onClick={() => setLayout((l) => ({ ...l, graph: false }))}>
+              <ArrowLeftIcon /> Back to the chat
+            </Button>
+            <Heading level={5} as="h2">
+              The graph
+            </Heading>
           </HStack>
+          <Button variant="primary" onClick={() => setDialog("neo4j")}>
+            <ExternalLinkIcon /> View in Neo4j Browser
+          </Button>
         </HStack>
-        <div style={{ flex: 1, minHeight: 0, padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md) var(--squonk-spacing-sm)" }}>{graph}</div>
+        <div style={{ flex: 1, minHeight: 0, padding: "var(--squonk-spacing-sm) var(--squonk-spacing-md)" }}>{graph}</div>
       </div>
     );
-    const centre =
-      sidebarInline && layout.graph ? (
-        graphBig ? (
-          graphPanel
-        ) : (
-          <ResizablePanels orientation="vertical" defaultLayout={layout.sizes.graph} onLayout={saveSizes("graph")}>
-            <ResizablePanel id="graph" defaultSize={55} minSize={25}>
-              {graphPanel}
-            </ResizablePanel>
-            <ResizableHandle label="Resize the graph" appearance="bar" />
-            <ResizablePanel id="chat" minSize={20}>
-              {chat}
-            </ResizablePanel>
-          </ResizablePanels>
-        )
-      ) : !sidebarInline && isExample && settings.chat.kind === "none" ? (
-        // A narrow screen has no room for the graph beside a chat, and the example has no chat yet: the graph is what it opens on.
-        <div style={{ height: "100%", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md) var(--squonk-spacing-sm)" }}>{graph}</div>
-      ) : (
-        chat
-      );
+    const centre = layout.graph ? graphPage : chat;
     const panel = <ContextPanel vine={vine} context={context} data={data} refresh={refresh} tab={layout.tab} onTab={(tab) => setLayout((l) => ({ ...l, tab }))} onAsk={askChat} />;
     main =
       panelInline && layout.panel ? (
@@ -654,11 +651,7 @@ function App() {
             <ContextPanel vine={vine} context={context} data={data} refresh={refresh} tab={layout.tab} onTab={(tab) => setLayout((l) => ({ ...l, tab }))} onAsk={askChat} inDrawer />
           </Drawer>
         )}
-        {!sidebarInline && (
-          <Drawer open={drawer === "graph"} onClose={() => setDrawer(undefined)} placement="bottom" size="lg" title={`${context}, as a graph`}>
-            {drawer === "graph" && <div style={{ height: "70dvh" }}>{graph}</div>}
-          </Drawer>
-        )}
+        <Neo4jDialog open={dialog === "neo4j"} onClose={() => setDialog(undefined)} vine={vine} context={context} />
       </>
     );
   } else
@@ -706,6 +699,8 @@ function App() {
         {(lost || deleted || notice || (working && ((isExample && !exampleSeen) || blockedJoin !== undefined || (!linked && unreachable.length > 0)))) && <div style={{ paddingBlock: "var(--squonk-spacing-xs)" }}>{noticeBar}</div>}
         <div style={{ flex: 1, minHeight: 0 }}>{main}</div>
       </main>
+      {booted && <NameDialog open={dialog === "name"} onClose={() => setDialog(undefined)} vine={vine} name={String(booted.name ?? "")} onSaved={renamed} />}
+      <ChatModelDialog open={dialog === "model"} chat={settings.chat} onClose={() => setDialog(undefined)} onSave={(chat) => finishSetup({ ...settings, done: true, chat })} />
     </div>
   );
 }
@@ -718,7 +713,7 @@ if (firstVisit) {
   goTo(EXAMPLE);
 } else
   createRoot(document.getElementById("root")!).render(
-    <VineTheme>
+    <AppTheme>
       <App />
-    </VineTheme>,
+    </AppTheme>,
   );

@@ -13,7 +13,8 @@ import { Split } from "@squonkstack/ui/split";
 import { Text } from "@squonkstack/ui/text";
 import { Textarea } from "@squonkstack/ui/textarea";
 import { TextField } from "@squonkstack/ui/text-field";
-import { AddIcon } from "@squonkstack/ui/icon";
+import { AddIcon, EditIcon } from "@squonkstack/ui/icon";
+import { IconButton } from "@squonkstack/ui/icon-button";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Conflicts } from "../../src/views/Conflicts.js";
@@ -220,7 +221,7 @@ export function Questions({ vine, context, data, refresh }: { vine: Vine; contex
   );
 }
 
-export function People({ vine, context, data, canInvite = true, compact = false }: { vine: Vine; context: string; data: ContextData; canInvite?: boolean; /** In a popover: no headings of its own. */ compact?: boolean }) {
+export function People({ vine, context, data, canInvite = true, compact = false, onEditName }: { vine: Vine; context: string; data: ContextData; canInvite?: boolean; /** In a popover: no headings of its own. */ compact?: boolean; /** Opens the form that changes your name. */ onEditName?(): void }) {
   const share = useAction();
   const [code, setCode] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -234,9 +235,10 @@ export function People({ vine, context, data, canInvite = true, compact = false 
         {!compact && <Heading level={2}>People</Heading>}
         {people.map((p) => (
           <Split key={p.fingerprint ?? p.name}>
-            <HStack gap="xs" align="baseline">
+            <HStack gap="xs" align="center">
               <Text>{p.name}</Text>
               <Text tone="muted">{p.role}</Text>
+              {onEditName && !p.removed_at && p.name === data.info.you?.name && <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={onEditName} />}
             </HStack>
             <Badge tone={p.removed_at ? "error" : p.name === data.info.you?.name ? "primary" : p.online ? "success" : blocked.has(p.fingerprint) ? "warning" : "neutral"} variant="dot">
               {p.removed_at ? "Removed" : p.name === data.info.you?.name ? "You" : p.online ? "Linked" : blocked.has(p.fingerprint) ? "Found, can't link" : "Not linked"}
