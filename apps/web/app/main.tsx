@@ -31,6 +31,7 @@ import { Graph } from "./Graph.js";
 import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
 import { names } from "../../../src/p2p/advice.js";
 import { readIce, turnOf } from "./network.js";
+import { aboutRelay } from "../platform/wording.js";
 import { NameCard, SettingsArea } from "./SettingsArea.js";
 import type { ContextData } from "./Context.js";
 import { ContextPanel, loadLayout, PANEL_INLINE, PeopleStack, saveLayout, SIDEBAR_INLINE, SidebarBody, Toggle, useMedia, type Layout } from "./Shell.js";
@@ -83,7 +84,7 @@ function Assurances() {
   );
 }
 
-function StartOrJoin({ onCreate, onJoin }: { onCreate(name: string): Promise<void>; onJoin(code: string): Promise<void> }) {
+function StartOrJoin({ onCreate, onJoin, onRelay }: { onCreate(name: string): Promise<void>; onJoin(code: string): Promise<void>; /** Opens the relay form. */ onRelay(): void }) {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"create" | "join">();
@@ -103,7 +104,20 @@ function StartOrJoin({ onCreate, onJoin }: { onCreate(name: string): Promise<voi
         <Heading level={1}>Start or join a context</Heading>
         <Text tone="secondary">A context is what a group knows about a piece of work: its claims and its open questions. Every member keeps a full copy.</Text>
       </VStack>
-      {error && <Alert tone="error">{error}</Alert>}
+      {error && (
+        <Alert tone="error">
+          <VStack gap="xs">
+            <Text>{error}</Text>
+            {aboutRelay(error) && (
+              <HStack>
+                <Button variant="secondary" onClick={onRelay}>
+                  <NetworkIcon /> Set up a relay
+                </Button>
+              </HStack>
+            )}
+          </VStack>
+        </Alert>
+      )}
       <Card variant="outlined">
         <VStack gap="sm">
           <Heading level={2}>Explore an example</Heading>
@@ -156,6 +170,8 @@ function App() {
   const [settingUp, setSettingUp] = useState(!settings.done);
   /** Settings is open, at this tab of it. */
   const [inSettings, setInSettings] = useState<string>();
+  /** The label ("" for none) of a join code someone used without the two browsers managing to connect. */
+  const [blockedJoin, setBlockedJoin] = useState<string>();
   const [context, setContext] = useState<string>();
   /** Every context this browser has, and whether another is being started or joined. */
   const [contexts, setContexts] = useState<string[]>([]);
@@ -294,9 +310,14 @@ function App() {
     return vine.on((e) => {
       if (e.event === "recovering") setNotice("This context's store had a problem and is being rebuilt from its history. Nothing is lost.");
       if (e.event === "recovered") setNotice(undefined);
+      // Someone used a join code from this browser and the two couldn't connect. Gone once anyone gets in.
+      if (e.event === "join_blocked" && e.data.context === context) setBlockedJoin(String(e.data.invite?.label ?? ""));
+      if (e.event === "joined") setBlockedJoin(undefined);
       if (["changed", "peers", "joined", "removed", "role", "recovered", "unreachable"].includes(e.event)) void refresh().catch(() => undefined);
     });
-  }, [vine, refresh]);
+  }, [vine, refresh, context]);
+  // A notice about one context's join code doesn't follow the person to another.
+  useEffect(() => setBlockedJoin(undefined), [context]);
 
   /** Shows a context this browser has: opened in the worker if it isn't yet, and remembered for next time. */
   const show = async (name: string) => {
@@ -390,6 +411,7 @@ function App() {
             const r = await vine.ask<Row>("join", { code });
             await show(r.context);
           }}
+          onRelay={() => setInSettings("connection")}
         />
       </VStack>
     );
@@ -453,6 +475,20 @@ function App() {
       {notice && (
         <Alert tone="warning" variant="tinted" onDismiss={() => setNotice(undefined)}>
           {notice}
+        </Alert>
+      )}
+      {working && blockedJoin !== undefined && (
+        <Alert tone="warning" variant="tinted" title={blockedJoin ? `Someone used the join code "${blockedJoin}", but couldn't connect` : "Someone used your join code, but couldn't connect"} onDismiss={() => setBlockedJoin(undefined)}>
+          <HStack gap="sm" align="center" justify="between" wrap>
+            <Text>
+              {turnOf(readIce())
+                ? "Neither a direct link nor this browser's relay got through to them. Check the relay in Settings. The code still works."
+                : "The networks between you block direct links, so they aren't in yet. A relay passes the traffic along, and only one of you needs one. The code still works: they can try again once a relay is set."}
+            </Text>
+            <Button variant="secondary" onClick={() => setInSettings("connection")}>
+              <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
+            </Button>
+          </HStack>
         </Alert>
       )}
       {/* With a link to anyone, changes still arrive, passed along: nothing for the person to do. */}
@@ -641,7 +677,7 @@ function App() {
       )}
       <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", height: "100%" }}>
         {header}
-        {(lost || deleted || notice || (working && ((isExample && !exampleSeen) || (!linked && unreachable.length > 0)))) && <div style={{ paddingBlock: "var(--squonk-spacing-xs)" }}>{noticeBar}</div>}
+        {(lost || deleted || notice || (working && ((isExample && !exampleSeen) || blockedJoin !== undefined || (!linked && unreachable.length > 0)))) && <div style={{ paddingBlock: "var(--squonk-spacing-xs)" }}>{noticeBar}</div>}
         <div style={{ flex: 1, minHeight: 0 }}>{main}</div>
       </main>
     </div>

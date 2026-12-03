@@ -65,6 +65,15 @@ export const LOCAL_MODELS = [
     seconds: 8,
     tested: "In the same tests it chose the right action for 19 of 20 messages and got 18 fully right, and linked a new fact to the right item 4 times of 4.",
   },
+  // The one for weaker graphics: WebLLM's list gives it 711 MB of graphics memory, against 1,629 MB for Qwen 0.8B.
+  {
+    id: "gemma3-1b-it-q4f16_1-MLC",
+    name: "Gemma 3, 1B",
+    download: "About 0.6 GB",
+    vramMb: 711,
+    seconds: 4,
+    tested: "The lightest on graphics memory, for a computer the others don't run on. In the same tests it chose the right action for 17 of 20 messages and got 14 fully right, but linked a new fact to the right item only 1 time of 4.",
+  },
 ] as const;
 
 export const messages = (a: Ask) => [

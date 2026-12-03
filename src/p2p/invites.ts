@@ -43,6 +43,12 @@ interface DeskOptions {
   ice: IceSource;
   /** Decides on someone who proved a live code: let them in (and what to send them), or not. */
   admit(n: Newcomer): Promise<Admission>;
+  /**
+   * Someone used a live code and the two descriptions were swapped through the
+   * relays, but the connection never opened: the networks are in the way. They
+   * were told the same on their side.
+   */
+  onBlocked?(invite: Invite): void;
   log?(msg: string): void;
 }
 
@@ -127,6 +133,11 @@ export class InviteDesk {
     const p: Pending = { id, from: m.from, invite, pc, done: false };
     this.pending.set(id, p);
     pc.onStateChange((s) => {
+      // Answered, and then no channel: not a relay problem or a wrong code, the route between the two.
+      if (s === "failed" && p.answer && !p.ch && this.pending.get(id) === p) {
+        this.o.log?.(`someone used invite ${invite}, but no direct or relayed route to them worked`);
+        this.o.onBlocked?.(inv);
+      }
       if (s === "failed" || s === "closed" || s === "disconnected") this.forget(p);
     });
     pc.onDataChannel((dc) => this.onChannel(p, new FramedChannel(dc)));
