@@ -1,7 +1,7 @@
 // Which chat models a computer's graphics can run, and telling a lost device from any other failure.
 import { describe, expect, it } from "vitest";
 import { fit, GpuLost, isGpuLoss, plainly, type Gpu } from "./models/gpu.js";
-import { LOCAL_MODELS } from "./models/provider.js";
+import { LOCAL_MODELS, webllm, type Engine } from "./models/provider.js";
 
 const good: Gpu = { adapter: true, software: false, f16: true, workgroupBytes: 32 << 10, memoryGb: 8 };
 const [small, large] = LOCAL_MODELS;
@@ -45,6 +45,9 @@ describe("isGpuLoss", () => {
       "The WebGPU device was lost while loading the model. This issue often occurs due to running out of memory (OOM).",
       "Device was lost. This can happen due to insufficient memory or other GPU constraints. Detailed error: [object GPUDeviceLostInfo]",
       "ID3D12Device::GetDeviceRemovedReason failed with DXGI_ERROR_DEVICE_HUNG (0x887A0006)",
+      // What a reply gets when the device goes under it, as on a phone that put the page in the background.
+      "The current Object has already been disposed",
+      "Failed to execute 'mapAsync' on 'GPUBuffer': Buffer was unmapped before mapping was resolved.",
     ])
       expect(isGpuLoss(new Error(said))).toBe(true);
     expect(isGpuLoss(Object.assign(new Error("gone"), { name: "DeviceLostError" }))).toBe(true);
@@ -60,5 +63,51 @@ describe("isGpuLoss", () => {
     expect(e.message).not.toMatch(/MLCEngine|reload\(/);
     expect(e.message).toMatch(/smaller model, a model server, or the forms/);
     expect(plainly(Object.assign(new Error("launch Chrome Canary"), { name: "ShaderF16SupportError" })).message).not.toMatch(/Canary/);
+  });
+});
+
+describe("webllm", () => {
+  const ask = { system: "s", user: "Im going to go for a walk" };
+  /** An engine that answers, or fails with what WebLLM says once its device has gone. */
+  const engine = (says: string | Error): Engine & { unloaded: number } => {
+    const e = {
+      unloaded: 0,
+      chat: { completions: { create: async () => (says instanceof Error ? Promise.reject(says) : { choices: [{ message: { content: says } }] }) } },
+      unload: async () => void e.unloaded++,
+    };
+    return e;
+  };
+  const disposed = new Error("The current Object has already been disposed");
+
+  it("loads the model again and asks once more when the device went, as a phone's does in the background", async () => {
+    const dead = engine(disposed);
+    const engines = [dead, engine("Enjoy the walk.")];
+    let made = 0;
+    const p = webllm(small.id, async () => engines[made++]!);
+    await p.prepare();
+    expect(await p.complete(ask)).toBe("Enjoy the walk.");
+    expect(made).toBe(2);
+    expect(dead.unloaded).toBe(1);
+  });
+
+  it("says the graphics gave out when the device goes again", async () => {
+    let made = 0;
+    const p = webllm(small.id, async () => (made++, engine(new Error("Failed to execute 'mapAsync' on 'GPUBuffer': Buffer was unmapped before mapping was resolved."))));
+    await expect(p.complete(ask)).rejects.toBeInstanceOf(GpuLost);
+    expect(made).toBe(2);
+  });
+
+  it("loads one copy of the model however many ask for it at once", async () => {
+    let made = 0;
+    const p = webllm(small.id, async () => (made++, await new Promise((r) => setTimeout(r, 5)), engine("ok")));
+    await Promise.all([p.prepare(), p.prepare(), p.complete(ask)]);
+    expect(made).toBe(1);
+  });
+
+  it("doesn't load the model again for a failure that isn't the device", async () => {
+    let made = 0;
+    const p = webllm(small.id, async () => (made++, engine(new Error("Unexpected token in JSON"))));
+    await expect(p.complete(ask)).rejects.toThrow("Unexpected token");
+    expect(made).toBe(1);
   });
 });
