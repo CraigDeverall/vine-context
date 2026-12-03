@@ -22,8 +22,9 @@ views in `apps/src` (`app/`):
   anything; it is not shared, because every visitor holds the same key.
 - **A full-screen app, as Claude's and Codex's are** (`app/main.tsx`,
   `app/Shell.tsx`). Down the left: the context switcher (every context this
-  browser holds, start or join one, manage them), **New chat**, and the
-  context's saved chats; you and Settings at the foot. In the middle, the
+  browser holds, start or join one, manage them), **New context** (start one,
+  or join with a code; for someone who has one already, these come before the
+  example), **New chat**, and the context's saved chats; you and Settings at the foot. In the middle, the
   chat. On the right, a panel that can be resized or put away, switching
   between **Claims** (add, filter, search by meaning), **Questions** (ask,
   list) and **Conflicts** (vine's conflicts view; its "ask my agent to help

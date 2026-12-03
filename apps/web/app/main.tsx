@@ -84,7 +84,7 @@ function Assurances() {
   );
 }
 
-function StartOrJoin({ onCreate, onJoin, onRelay }: { onCreate(name: string): Promise<void>; onJoin(code: string): Promise<void>; /** Opens the relay form. */ onRelay(): void }) {
+function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name: string): Promise<void>; onJoin(code: string): Promise<void>; /** Opens the relay form. */ onRelay(): void; /** Someone with a context already came for another: starting and joining come first. */ exampleLast?: boolean }) {
   const [name, setName] = useState("");
   const [code, setCode] = useState("");
   const [busy, setBusy] = useState<"create" | "join">();
@@ -98,6 +98,22 @@ function StartOrJoin({ onCreate, onJoin, onRelay }: { onCreate(name: string): Pr
       .finally(() => setBusy(undefined));
   };
   const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+  const example = (
+    <Card variant="outlined">
+      <VStack gap="sm">
+        <Heading level={2}>Explore an example</Heading>
+        <Text tone="secondary">
+          Four people building Vine Context for a hackathon, over ten days: what they decided, what they changed their minds about, a disagreement they settled and one they didn't. It opens apart from your own
+          contexts, and you can change anything in it.
+        </Text>
+        <HStack justify="end">
+          <Button variant={exampleLast ? "secondary" : "primary"} onClick={() => goTo(EXAMPLE)}>
+            Open the example
+          </Button>
+        </HStack>
+      </VStack>
+    </Card>
+  );
   return (
     <VStack gap="lg">
       <VStack gap="xs">
@@ -118,20 +134,7 @@ function StartOrJoin({ onCreate, onJoin, onRelay }: { onCreate(name: string): Pr
           </VStack>
         </Alert>
       )}
-      <Card variant="outlined">
-        <VStack gap="sm">
-          <Heading level={2}>Explore an example</Heading>
-          <Text tone="secondary">
-            Four people building Vine Context for a hackathon, over ten days: what they decided, what they changed their minds about, a disagreement they settled and one they didn't. It opens apart from your own
-            contexts, and you can change anything in it.
-          </Text>
-          <HStack justify="end">
-            <Button variant="primary" onClick={() => goTo(EXAMPLE)}>
-              Open the example
-            </Button>
-          </HStack>
-        </VStack>
-      </Card>
+      {!exampleLast && example}
       <Card variant="outlined">
         <form onSubmit={run("create", () => onCreate(slug))}>
           <VStack gap="sm">
@@ -158,6 +161,7 @@ function StartOrJoin({ onCreate, onJoin, onRelay }: { onCreate(name: string): Pr
           </VStack>
         </form>
       </Card>
+      {exampleLast && example}
     </VStack>
   );
 }
@@ -412,6 +416,7 @@ function App() {
             await show(r.context);
           }}
           onRelay={() => setInSettings("connection")}
+          exampleLast={contexts.length > 0}
         />
       </VStack>
     );
