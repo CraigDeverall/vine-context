@@ -85,13 +85,38 @@ export async function agentTurn(o: AgentOptions, wire: Wire, say: string): Promi
   const steps: AgentStep[] = [];
   wire.push({ role: "user", content: say });
 
-  for (let i = 0; i <= (o.maxSteps ?? 8); i++) {
+  /** What the model said in words along the way (beside a tool call), kept in case its last message has none. */
+  let said = "";
+  const post = (body: Row) =>
     // No temperature and no token limit: the newer hosted models take only their defaults, and a local server has its own.
-    const res = await fetch(url, {
+    fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json", ...(o.apiKey ? { authorization: `Bearer ${o.apiKey}` } : {}) },
-      body: JSON.stringify({ model: o.model, messages: [{ role: "system", content: o.system }, ...wire], tools }),
+      body: JSON.stringify({ model: o.model, ...body }),
     });
+  /**
+   * The turn always ends in words. A model that stops after its tool calls with nothing to say (or runs out of
+   * steps) is asked once more, with the tools turned off, to reply; failing that, the page says what was done.
+   */
+  const finish = async (): Promise<AgentTurn> => {
+    try {
+      const res = await post({ messages: [{ role: "system", content: `${o.system}\n\n${REPLY_NOW}` }, ...wire], tools, tool_choice: "none" });
+      const message = res.ok ? ((await res.json()).choices?.[0]?.message as Row | undefined) : undefined;
+      const text = String(message?.content ?? "").trim();
+      if (text && !message?.tool_calls?.length) {
+        wire.push({ role: "assistant", content: text });
+        return { reply: text, steps };
+      }
+    } catch {
+      // The server couldn't be asked again: the page says what was done instead.
+    }
+    const reply = said || describeSteps(steps);
+    wire.push({ role: "assistant", content: reply });
+    return { reply, steps };
+  };
+
+  for (let i = 0; i <= (o.maxSteps ?? 8); i++) {
+    const res = await post({ messages: [{ role: "system", content: o.system }, ...wire], tools });
     if (!res.ok) {
       const text = (await res.text()).slice(0, 300);
       // Said before any tool ran: the server or the model doesn't do tools.
@@ -105,7 +130,14 @@ export async function agentTurn(o: AgentOptions, wire: Wire, say: string): Promi
     if (!message) throw new Error("The model server sent no reply.");
     const calls: Row[] = message.tool_calls ?? [];
     wire.push({ role: "assistant", content: message.content ?? "", ...(calls.length ? { tool_calls: calls } : {}) });
-    if (!calls.length) return { reply: String(message.content ?? "").trim(), steps };
+    const text = String(message.content ?? "").trim();
+    if (!calls.length) {
+      if (text) return { reply: text, steps };
+      // Nothing said: the empty message is not kept, and the model is asked for its reply.
+      wire.pop();
+      return finish();
+    }
+    if (text) said = text;
 
     for (const c of calls) {
       const t0 = performance.now();
@@ -125,7 +157,25 @@ export async function agentTurn(o: AgentOptions, wire: Wire, say: string): Promi
       wire.push({ role: "tool", tool_call_id: c.id, content: content.length > RESULT_CHARS ? `${content.slice(0, RESULT_CHARS)}… (cut short)` : content });
     }
   }
-  return { reply: "I stopped there: that took more steps than I'm allowed in one turn.", steps };
+  return finish();
+}
+
+/** Said to a model that has finished its tool calls without a word for the person. */
+const REPLY_NOW = "Your tool calls for this turn are done. Now reply to the person in plain words: answer what they said, and say in one short line what you recorded or found. Don't call any more tools.";
+
+/** What a turn did, in a sentence, for when the model gave no reply of its own. */
+export function describeSteps(steps: AgentStep[]): string {
+  const ok = steps.filter((s) => !s.error);
+  const text = (s: AgentStep) => String((s.args as Row)?.text ?? "").trim();
+  const claims = ok.filter((s) => s.tool === "add_claim").map(text).filter(Boolean);
+  const questions = ok.filter((s) => s.tool === "ask_question").map(text).filter(Boolean);
+  const parts: string[] = [];
+  if (claims.length) parts.push(claims.length === 1 ? `I recorded a claim: "${claims[0]}"` : `I recorded ${claims.length} claims.`);
+  if (questions.length) parts.push(questions.length === 1 ? `I added a question: "${questions[0]}"` : `I added ${questions.length} questions.`);
+  if (!parts.length && ok.some((s) => s.tool === "open_view")) parts.push("Here is the graph.");
+  if (!parts.length && ok.length) parts.push("I looked in the context, but I have nothing to add to that.");
+  if (steps.some((s) => s.error)) parts.push("Something I tried didn't work; the details are under this reply.");
+  return parts.join(" ") || "I have nothing to add to that.";
 }
 
 /** Keeps a conversation to its most recent turns, cutting only where a person's message starts one. */

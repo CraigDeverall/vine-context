@@ -324,7 +324,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       `This chat is connected to "${context}", a shared context of Vine Context: what a group knows, as dated claims and open questions, kept by every member and synced between them. It holds ${data.claims.length} current ${data.claims.length === 1 ? "claim" : "claims"} and ${data.questions.length} open ${data.questions.length === 1 ? "question" : "questions"}, and has ${people} ${people === 1 ? "person" : "people"} in it.${data.info.description ? ` It is for: ${data.info.description}` : ""}`,
       "Use the context's tools during ordinary conversation, not only when asked. When the person states a decision, a fact or something still unknown that fits what the context is for, record it (add_claim, ask_question), searching first for what is already there and linking to it. Before answering what the group may already know, look there (search, open_questions).",
       ...(data.info.you?.name ? [`What you record is read by the other members and their agents, so write it to stand alone: use "${data.info.you.name}" in place of "I", "me" or "my".`] : []),
-      "Reply in plain sentences, briefly, as a person would. Say what you recorded in one short line; the person sees each record beside your reply, with a way to undo it. Don't show ids unless asked.",
+      "Reply in plain sentences, briefly, as a person would. Always end your turn with a reply in words, even when all you did was record something: the tool calls themselves are shown quietly, so without your reply the person hears nothing. Say what you recorded in one short line; the person sees each record beside your reply, with a way to undo it. Don't show ids unless asked.",
       String(spec?.guide ?? ""),
     ].join("\n\n");
   };
@@ -353,7 +353,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       say,
     );
     trimWire(wire.current);
-    return { text: t.reply || "Done.", steps };
+    return { text: t.reply, steps };
   }
 
   /** The conversation so far as plain turns, for a model that replies freely. */
@@ -367,10 +367,12 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
     // What the message does: asked first, so news is acknowledged, and kept for the after-turn hook.
     const kind = await classify(provider!, say, { ...APP_OPTIONS, name: data.info.you?.name }).catch(() => undefined);
     const h = { context, description: data.info.description ? String(data.info.description) : undefined, name: data.info.you?.name };
-    const text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
+    // A small model now and then says nothing: it is asked once more, and never left silent.
+    let text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
+    if (!text) text = await freeReply(provider!, h, history(), say, found, kind ? doesOf(kind.tool) : "other");
     wire.current.push({ role: "user", content: say }, { role: "assistant", content: text });
     trimWire(wire.current);
-    return { reply: { text: text || "…", steps: [{ tool: "recall", args: { query: say }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
+    return { reply: { text: text || (found.length ? `I found ${found.length} ${found.length === 1 ? "item" : "items"} in the context on that: open "${RECALL}" below to see ${found.length === 1 ? "it" : "them"}.` : "I don't have anything to add to that yet."), steps: [{ tool: "recall", args: { query: say }, result: found.map((f) => ({ kind: f.kind, text: f.text })) }] }, found, kind };
   }
 
   async function send(text?: string) {

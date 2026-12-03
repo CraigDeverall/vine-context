@@ -43,7 +43,11 @@ views in `apps/src` (`app/`):
   and the conflicts found open by themselves, as they are the answer. The eye
   beside the model's name opens or closes every row as replies arrive (kept
   in this browser, `vine-tools-open`); each row still opens or closes on its
-  own. There are two ways to a reply:
+  own. A turn always ends in words: a model that stops after its tool calls
+  with nothing to say is asked once more for a reply with the tools off
+  (`tool_choice: "none"`), and failing that the page says in a sentence what
+  was recorded or found; a small in-browser model that says nothing is asked
+  twice. There are two ways to a reply:
   - A model behind a server that takes tools (`models/agent.ts`) is given the
     context's tools and chooses among them itself, over several steps.
   - Any other model (a small one in the browser, or a server that refuses
