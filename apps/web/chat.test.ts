@@ -2,7 +2,7 @@
 //   npx vitest run --config apps/web/vitest.config.ts
 import { describe, expect, it } from "vitest";
 import { tidyNote } from "./app/progress-note.js";
-import { FIRST_PERSON, turn } from "./models/chat.js";
+import { FIRST_PERSON, NO_ANSWER, sameWords, turn, type Item } from "./models/chat.js";
 import type { Ask, ChatProvider } from "./models/provider.js";
 
 /** A model that answers each step from a script, and keeps what it was asked. */
@@ -14,6 +14,8 @@ function scripted(answers: Record<string, unknown>): ChatProvider & { asked: Ask
     prepare: async () => undefined,
     complete: async (a) => {
       asked.push(a);
+      // The answer step is the one that replies in plain words.
+      if (a.user.startsWith("Notebook items:")) return String(answers.answer);
       const step = a.user.startsWith("Person: ") ? "name" : a.user.startsWith("New fact: ") ? "link" : "kind";
       return JSON.stringify(answers[step]);
     },
@@ -56,6 +58,82 @@ describe("a recorded text that says I", () => {
     expect((await turn(half, "I'm on my way.", empty, { name: "Craig" })).args.text).toBe("I'm on my way.");
     const broken = scripted({ kind: { kind: "keep it as a fact", text: "I am excited." }, name: undefined });
     expect((await turn(broken, "I am excited.", empty, { name: "Craig" })).args.text).toBe("I am excited.");
+  });
+});
+
+describe("a question the model wants to record", () => {
+  const asQuestion = (text: string) => ({ kind: "add it to the open questions", text });
+  const holds = (...items: Item[]) => {
+    const asked: string[] = [];
+    return { asked, search: async (q: string) => (asked.push(q), items) };
+  };
+  const due: Item = { id: "c_1", kind: "claim", text: "Entries close on Fri 11 Dec 2026.", rerank: 4 };
+
+  it("is answered instead, when the notebook answers it", async () => {
+    const model = scripted({ kind: asQuestion("When is the submission due?"), answer: "It is due on Fri 11 Dec 2026." });
+    const notebook = holds(due);
+    const t = await turn(model, "When is the submission due?", notebook);
+    expect(t.tool).toBe("search");
+    expect(t.reply).toBe("It is due on Fri 11 Dec 2026.");
+    expect(t.found).toEqual([due]);
+    expect(notebook.asked).toEqual(["When is the submission due?"]);
+  });
+
+  it("is recorded when what was found doesn't answer it", async () => {
+    const model = scripted({ kind: asQuestion("Who pays for the venue?"), answer: "The notebook doesn't have that yet." });
+    const t = await turn(model, "Who pays for the venue?", holds(due));
+    expect(t.tool).toBe("ask_question");
+    expect(t.args.text).toBe("Who pays for the venue?");
+  });
+
+  it("is recorded without asking the model again when nothing bears on it", async () => {
+    const model = scripted({ kind: asQuestion("Who pays for the venue?") });
+    const t = await turn(model, "Who pays for the venue?", holds({ ...due, rerank: -11.2 }));
+    expect(t.tool).toBe("ask_question");
+    expect(model.asked).toHaveLength(1);
+  });
+
+  it("is not opened twice", async () => {
+    const open: Item = { id: "q_1", kind: "question", text: "Who pays for the venue?", rerank: 9 };
+    const model = scripted({ kind: asQuestion("who pays for the venue") });
+    const t = await turn(model, "who pays for the venue", holds(due, open));
+    expect(t.tool).toBe("search");
+    expect(t.found).toEqual([open]);
+    expect(t.reply).toMatch(/already an open question/);
+    expect(model.asked).toHaveLength(1);
+  });
+
+  it("is not kept as a fact when the model calls it one", async () => {
+    const model = scripted({ kind: { kind: "keep it as a fact", text: "Who will record the demo video?" } });
+    const t = await turn(model, "Add to the open questions: who will record the demo video?", empty);
+    expect(t.tool).toBe("ask_question");
+    expect(t.args).toEqual({ text: "Who will record the demo video?" });
+    // No link step: a question is not linked as a fact is.
+    expect(model.asked).toHaveLength(1);
+  });
+
+  it("is answered, not kept as a fact, when the notebook answers it", async () => {
+    const model = scripted({ kind: { kind: "keep it as a fact", text: "When is the submission due?" }, answer: "It is due on Fri 11 Dec 2026." });
+    const t = await turn(model, "When is the submission due?", holds(due));
+    expect(t.tool).toBe("search");
+    expect(t.reply).toBe("It is due on Fri 11 Dec 2026.");
+  });
+
+  it("leaves a fact with a question mark inside it alone", async () => {
+    const model = scripted({ kind: { kind: "keep it as a fact", text: "Asked \"who pays?\" and Dana said she does." } });
+    const t = await turn(model, "I asked who pays and Dana said she does.", empty);
+    expect(t.tool).toBe("add_claim");
+  });
+
+  it("knows the ways a small model says the notebook has no answer", () => {
+    for (const s of ["The notebook doesn't have that yet.", 'The notebook does not have a specific answer to "How do machines find each other?" yet.', "There is no information about that.", "The items do not mention a venue."]) expect(NO_ANSWER.test(s), s).toBe(true);
+    for (const s of ["It is due on Fri 11 Dec 2026.", "Creativity 10, functionality 25.", "Jonas has the keys now."]) expect(NO_ANSWER.test(s), s).toBe(false);
+  });
+
+  it("takes two texts as the same only when nearly all their words are shared", () => {
+    expect(sameWords("Who pays for the venue?", "who pays for the venue")).toBe(true);
+    expect(sameWords("Who pays for the venue?", "Who pays for the venue hire in March, and when?")).toBe(false);
+    expect(sameWords("", "")).toBe(false);
   });
 });
 

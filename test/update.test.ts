@@ -50,6 +50,9 @@ describe("the check for a newer release", () => {
     // Published, but the bundles aren't attached yet, or not for this platform.
     expect(await fetchLatestBundle("linux-x64", github(200, release()))).toBeUndefined();
     expect(await fetchLatestBundle("linux-x64", github(200, release("vine-context-darwin-arm64.tar.gz")))).toBeUndefined();
+    // Windows' bundle is a zip.
+    expect(await fetchLatestBundle("win32-x64", github(200, release("vine-context-win32-x64.zip", "vine-context-win32-x64.zip.sha256")))).toBe("1.3.0");
+    expect(await fetchLatestBundle("win32-x64", github(200, release("vine-context-linux-x64.tar.gz")))).toBeUndefined();
     // Rate-limited, or an answer that isn't a release.
     expect(await fetchLatestBundle("linux-x64", github(403, { message: "rate limit" }))).toBeUndefined();
     expect(await fetchLatestBundle("linux-x64", github(200, { tag_name: "nightly", assets: [{ name: "vine-context-linux-x64.tar.gz" }] }))).toBeUndefined();

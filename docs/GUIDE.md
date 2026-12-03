@@ -32,7 +32,13 @@ On macOS or Linux, with or without Node, run the installer. It downloads a bundl
 curl -fsSL https://github.com/vine-context/vine-context/releases/latest/download/install.sh | sh
 ```
 
-On any platform with Node 20 or later, including Windows, run setup straight from npm:
+On Windows x64, with or without Node, run the installer in PowerShell. It unpacks the bundle to `%LOCALAPPDATA%\vine-context`, adds its `bin` folder to your user PATH, and then runs `vine setup`:
+
+```powershell
+irm https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 | iex
+```
+
+On any platform with Node 20 or later, run setup straight from npm:
 
 ```bash
 npx vine-context setup
@@ -68,17 +74,68 @@ Once `vine` is installed, `vine setup` is the same command.
 
 ### The installer
 
-The installer is [`scripts/install.sh`](../scripts/install.sh). It has bundles for macOS and Linux, on arm64 and x64, and each is about 85 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
+The installer is [`scripts/install.sh`](../scripts/install.sh) on macOS and Linux, and [`scripts/install.ps1`](../scripts/install.ps1) on Windows. There are bundles for macOS and Linux, on arm64 and x64, and for Windows x64; each is about 85 MB to download and 235 MB unpacked. It checks the download's sha256 before unpacking, and it only replaces a folder or a `vine` link that it made itself. To update, run it again.
 
 | Variable | What it does |
 |---|---|
 | `VINE_VERSION` | Installs this release (for example `0.2.4`) instead of the latest. |
-| `VINE_BUNDLE` | Installs this local `.tar.gz` instead of downloading. Its `.sha256` is checked when it lies beside it. |
-| `VINE_HOME` | Where the bundle goes. Default: `~/.local/share/vine-context`. |
-| `VINE_BIN_DIR` | Where the `vine` link goes. Default: `~/.local/bin`. |
+| `VINE_BUNDLE` | Installs this local `.tar.gz` (`.zip` on Windows) instead of downloading. Its `.sha256` is checked when it lies beside it. |
+| `VINE_HOME` | Where the bundle goes. Default: `~/.local/share/vine-context`, or `%LOCALAPPDATA%\vine-context` on Windows. |
+| `VINE_BIN_DIR` | Where the `vine` link goes. Default: `~/.local/bin`. Not on Windows, where the bundle's own `bin` folder goes on the PATH. |
+| `VINE_NO_PATH` | Windows only: set to `1` to leave your user PATH alone. |
 | `VINE_NO_SETUP` | Set to `1` to skip `vine setup`. |
 
+In PowerShell, set one before the installer runs, for example `$env:VINE_VERSION = '0.2.4'`.
+
 A `vine` installed earlier with npm may come first on your PATH. The installer says so when it does; remove that one with `npm uninstall -g vine-context`.
+
+On Windows, updating replaces the bundle's folder, which fails while vine is running: close the agents that use it, and stop `vine up` if it runs, before you run the installer again. It says so and changes nothing when it can't. To remove it, delete `%LOCALAPPDATA%\vine-context` and take its `bin` folder out of your user PATH.
+
+### Without piping a script
+
+To read the installer before it runs, download it, read it, then run your copy. On macOS or Linux:
+
+```bash
+curl -fsSLO https://github.com/vine-context/vine-context/releases/latest/download/install.sh
+less install.sh
+sh install.sh
+```
+
+On Windows, in PowerShell (Windows blocks running a downloaded script by default, so `-ExecutionPolicy Bypass` allows this one run):
+
+```powershell
+Invoke-WebRequest -UseBasicParsing https://github.com/vine-context/vine-context/releases/latest/download/install.ps1 -OutFile install.ps1
+notepad install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+Or skip the installer and do its steps yourself. Every [release](https://github.com/vine-context/vine-context/releases/latest) has one bundle per platform, named `vine-context-<platform>.tar.gz` (`darwin-arm64`, `darwin-x64`, `linux-x64`, `linux-arm64`) or `vine-context-win32-x64.zip`, each with a `.sha256` beside it. A bundle holds vine, its dependencies and the Node it runs, so there is nothing else to fetch. On macOS or Linux:
+
+```bash
+p=darwin-arm64   # or darwin-x64, linux-x64, linux-arm64
+curl -fsSLO https://github.com/vine-context/vine-context/releases/latest/download/vine-context-$p.tar.gz
+curl -fsSLO https://github.com/vine-context/vine-context/releases/latest/download/vine-context-$p.tar.gz.sha256
+shasum -a 256 -c vine-context-$p.tar.gz.sha256
+mkdir -p ~/.local/share ~/.local/bin
+tar -xzf vine-context-$p.tar.gz -C ~/.local/share
+ln -s ~/.local/share/vine-context/bin/vine ~/.local/bin/vine
+vine setup
+```
+
+On Windows, in PowerShell:
+
+```powershell
+$base = 'https://github.com/vine-context/vine-context/releases/latest/download'
+Invoke-WebRequest -UseBasicParsing "$base/vine-context-win32-x64.zip" -OutFile vine-context-win32-x64.zip
+Invoke-WebRequest -UseBasicParsing "$base/vine-context-win32-x64.zip.sha256" -OutFile vine-context-win32-x64.zip.sha256
+(Get-FileHash vine-context-win32-x64.zip -Algorithm SHA256).Hash   # the same as the .sha256 file's, in capitals
+Get-Content vine-context-win32-x64.zip.sha256
+Expand-Archive vine-context-win32-x64.zip $env:LOCALAPPDATA
+```
+
+Then add `%LOCALAPPDATA%\vine-context\bin` to your PATH (Start, "Edit environment variables for your account", *Path*, *New*), open a new terminal, and run `vine setup`.
+
+These put the bundle where the installer does, so running the installer later updates it. Download with `curl` or `Invoke-WebRequest`, as above, rather than a browser: a browser marks the file as downloaded from the internet, and the mark carries over to what you unpack. If macOS then refuses to load a file from the bundle, run `xattr -dr com.apple.quarantine ~/.local/share/vine-context`; if Windows warns before running `vine.cmd`, run `Get-ChildItem -Recurse $env:LOCALAPPDATA\vine-context | Unblock-File`.
 
 ### Install by hand
 
@@ -166,7 +223,7 @@ npm install && npm run build && npm link
 
 **Versions.** A pull request does not bump the version. If it changes anything that ships (`plugin/`, `src/`, `apps/` except `apps/web`, `models/`), it adds a notes file instead: `changes/<name>.md`, holding the `### Heading` and text for the changelog ([changes/README.md](../changes/README.md)). Each pull request has its own file, so two of them never edit the same lines. `npm run versions:check` fails a branch that changes shipped code and adds no notes file, and CI runs it. Agents update an installed plugin only when its version changes, so the notes are also what says a release is due: when they reach `main`, the *version* workflow bumps the version there. A note asks for a patch release unless it starts with `bump: minor` or `bump: major` between two `---` lines; the bump is the largest any note asks for. The bump is `npm version`, which makes one commit: the version moves everywhere (`package.json`, the lock file, both plugin manifests and the version the plugin passes to `vine mcp`), the notes become that version's dated section at the top of `CHANGELOG.md`, in file-name order, and the notes files are deleted. To make it by hand, run `npm run release:bump` on a branch and open a pull request. The plugin and the `vine` command it runs are installed separately: if they are different versions, the agent is told on its first tool call and `vine doctor` says which to update. The sync protocol number (the `v` in the handshake) is a different thing: it changes only when older machines could no longer sync. The embedder packages have a version of their own, the one pinned in `optionalDependencies`: `npm version` leaves it alone, and `npm run pack:embedder` stamps the package with it. To release a new embedder, change the five pins and run `npm install`, in a pull request: the next release builds and publishes the packages npm lacks, and tags the commit `embedder-v1.2.3`. `npm run versions:check` also fails if anything the embedder packages are built from (`native/embedder`, `scripts/build-embedder.mjs`, `scripts/pack-embedder.mjs`) changed since that tag while a pin still has its version, so a changed embedder can't be left unpublished.
 
-**Releasing.** A release publishes the version `main` carries. When a merged pull request brings notes files to `main`, the *version* workflow makes the bump commit and pushes it to `main`, and that push starts the *release* workflow, because `package.json` changed and the version has no tag yet. Nobody approves either run: the pull requests that added the notes are the approval, and the `npm` environment the release publishes from can be used only from `main`. The version workflow pushes with a deploy key, the secret `RELEASE_DEPLOY_KEY`: a push made with a run's own token starts no workflow, and the key must be in the bypass list of `main`'s ruleset to push there. Without the secret it changes nothing and its summary says notes are waiting; then make the bump by hand, with `npm run release:bump` in a pull request, and merging that starts the release. It never makes the tag. One run does all of it, in an order that keeps a half-made release from being seen: it runs the checks again, builds the standalone bundle for each platform and installs it where there is no Node, attaches the bundles and `install.sh` to a draft GitHub release, publishes `vine-context` to npm, and only then publishes the release, which makes the tag (`v1.2.3`) and moves *latest*, where the installer downloads from. It ends by installing both ways: from npm, and with the installer on a PATH that holds no Node. It stops, and says why, if the version is already tagged, isn't newer than npm's latest, has no changelog section, or notes files are still in `changes/` (the bump was made without gathering them). To start it by hand: on GitHub, *Actions*, *release*, *Run workflow*, on `main`; tick *Dry run* to check, pack and bundle everything without publishing or tagging. If a run is cut short, run it again by hand: it carries on from what is already done. npm takes the publish through [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no token is stored: on npmjs.com the package names this repository, `release.yml` and the `npm` environment as its trusted publisher. The embedder packages are released by the same run, and only when their pin moved: for each pinned version npm lacks, it builds the package on its platform and publishes it before `vine-context`. Each of the five embedder packages names the same trusted publisher on npmjs.com. Before it publishes anything, and in a dry run on `main` too, the run asks npm whether it trusts the workflow for `vine-context` and for each embedder package, and stops with the names of those it refuses. A package the run would not publish (npm has its version already) only gets a warning in a release; in a dry run it fails, so a dry run on `main` is how to test all six.
+**Releasing.** A release publishes the version `main` carries. When a merged pull request brings notes files to `main`, the *version* workflow makes the bump commit and pushes it to `main`, and that push starts the *release* workflow, because `package.json` changed and the version has no tag yet. Nobody approves either run: the pull requests that added the notes are the approval, and the `npm` environment the release publishes from can be used only from `main`. The version workflow pushes with a deploy key, the secret `RELEASE_DEPLOY_KEY`: a push made with a run's own token starts no workflow, and the key must be in the bypass list of `main`'s ruleset to push there. Without the secret it changes nothing and its summary says notes are waiting; then make the bump by hand, with `npm run release:bump` in a pull request, and merging that starts the release. It never makes the tag. One run does all of it, in an order that keeps a half-made release from being seen: it runs the checks again, builds the standalone bundle for each platform and installs it where there is no Node, attaches the bundles, `install.sh` and `install.ps1` to a draft GitHub release, publishes `vine-context` to npm, and only then publishes the release, which makes the tag (`v1.2.3`) and moves *latest*, where the installer downloads from. It ends by installing both ways: from npm, and with the installer on a PATH that holds no Node. Once the release is public, a job of its own runs `install.ps1` on Windows the same way; it holds nothing back, and says so when the release doesn't install there. It stops, and says why, if the version is already tagged, isn't newer than npm's latest, has no changelog section, or notes files are still in `changes/` (the bump was made without gathering them). To start it by hand: on GitHub, *Actions*, *release*, *Run workflow*, on `main`; tick *Dry run* to check, pack and bundle everything without publishing or tagging. If a run is cut short, run it again by hand: it carries on from what is already done. npm takes the publish through [trusted publishing](https://docs.npmjs.com/trusted-publishers), so no token is stored: on npmjs.com the package names this repository, `release.yml` and the `npm` environment as its trusted publisher. The embedder packages are released by the same run, and only when their pin moved: for each pinned version npm lacks, it builds the package on its platform and publishes it before `vine-context`. Each of the five embedder packages names the same trusted publisher on npmjs.com. Before it publishes anything, and in a dry run on `main` too, the run asks npm whether it trusts the workflow for `vine-context` and for each embedder package, and stops with the names of those it refuses. A package the run would not publish (npm has its version already) only gets a warning in a release; in a dry run it fails, so a dry run on `main` is how to test all six.
 
 ## Do I need a TURN server?
 

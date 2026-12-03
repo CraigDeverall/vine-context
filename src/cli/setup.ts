@@ -21,7 +21,7 @@
 // checks, and prints what it would do instead of doing it.
 
 import { spawnSync } from "node:child_process";
-import { INSTALLER, bundleHome } from "../core/install-kind.js";
+import { bundleHome, installer } from "../core/install-kind.js";
 import { packageInfo } from "../core/package-root.js";
 import type { Prompter } from "./prompt.js";
 
@@ -221,13 +221,16 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
     if (path && have && !older(have, d.version)) record({ step: "vine", status: "ok", detail: `vine ${have} is installed (${path})` });
     else if (d.bundle) {
       // The installer's vine: npm can't repair it, and may not be on this machine at all.
-      const link = `${d.bundle}/bin/vine`;
+      const win = d.platform === "win32";
+      const link = win ? `${d.bundle}\\bin` : `${d.bundle}/bin/vine`;
       record({
         step: "vine",
         status: "warn",
         detail: path
           ? `another vine comes first on your PATH (${path}, ${have || "unknown version"}), and it is older than this one (${d.version}). Remove it (\`npm uninstall -g vine-context\`, if npm installed it), or the plugin will keep running it`
-          : `vine isn't on your PATH, and the plugin needs it there. Run the installer again, which links it and says what to add to your PATH (\`${INSTALLER}\`), or link ${link} from a folder on your PATH`,
+          : win
+            ? `vine isn't on your PATH, and the plugin needs it there. Run the installer again in PowerShell, which adds it to your user PATH (\`${installer(d.platform)}\`), or add ${link} to your PATH yourself, then open a new terminal`
+            : `vine isn't on your PATH, and the plugin needs it there. Run the installer again, which links it and says what to add to your PATH (\`${installer(d.platform)}\`), or link ${link} from a folder on your PATH`,
       });
     } else {
       const why = path
