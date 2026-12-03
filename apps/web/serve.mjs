@@ -15,7 +15,7 @@ import { fileURLToPath } from "node:url";
 const dist = join(dirname(fileURLToPath(import.meta.url)), (process.env.VINE_WEB_DIST ?? "dist").replace(/[^A-Za-z0-9._-]/g, "") || "dist");
 const t = process.argv.indexOf("--test-dir");
 const testDir = t > 0 ? process.argv[t + 1] : undefined;
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".map": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".json": "application/json", ".map": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml", ".png": "image/png", ".webmanifest": "application/manifest+json" };
 // --base /some/path serves the folder from under that path only, as a host that publishes it to a sub-path does (GitHub Pages).
 const bAt = process.argv.indexOf("--base");
 const base = bAt > 0 ? process.argv[bAt + 1].replace(/^\/+|\/+$/g, "") + "/" : "";

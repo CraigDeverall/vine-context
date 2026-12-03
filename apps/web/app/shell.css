@@ -1,0 +1,17 @@
+/* The app fills the window, as a chat app does: the panels inside it scroll, not the page. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+}
+
+/* The context switcher's trigger spans the sidebar, as Claude's and Codex's do. */
+.vine-switcher,
+.vine-switcher > button {
+  width: 100%;
+}

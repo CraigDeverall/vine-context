@@ -9,30 +9,33 @@ import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
-import { AddIcon, ArrowLeftIcon, ChatIcon, ExploreIcon, HelpIcon, LaptopIcon, LayersIcon, LockIcon, NetworkIcon, QuoteIcon, SettingsIcon, UsersIcon, VerifiedIcon, WarningIcon } from "@squonkstack/ui/icon";
+import { ArrowLeftIcon, CloseIcon, ExitFullscreenIcon, FullscreenIcon, DetailPanelCloseIcon, DetailPanelOpenIcon, ExploreIcon, LaptopIcon, LockIcon, MenuIcon, NetworkIcon, SidebarCloseIcon, SidebarOpenIcon, VerifiedIcon } from "@squonkstack/ui/icon";
+import { Drawer } from "@squonkstack/ui/drawer";
+import { ResizableHandle, ResizablePanel, ResizablePanels } from "@squonkstack/ui/resizable-panels";
+import { Sidebar } from "@squonkstack/ui/sidebar";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Link } from "@squonkstack/ui/link";
-import { Select } from "@squonkstack/ui/select";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
-import { Tabs } from "@squonkstack/ui/tabs";
 import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { Brand } from "../../src/brand.js";
+import { LinkButton } from "../../src/linkbutton.js";
 import { VineTheme } from "../../src/theme.js";
 import { Chat } from "./Chat.js";
-import { deleteChats } from "./chats.js";
+import { deleteChat, deleteChats, listChats, type ChatSummary } from "./chats.js";
 import { Graph } from "./Graph.js";
-import { TabLabel, useNarrow, useSelectedTabInView } from "./narrow.js";
 import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
 import { names } from "../../../src/p2p/advice.js";
 import { readIce, turnOf } from "./network.js";
 import { aboutRelay } from "../platform/wording.js";
 import { NameCard, SettingsArea } from "./SettingsArea.js";
-import { Claims, ConflictsTab, People, Questions, type ContextData } from "./Context.js";
+import type { ContextData } from "./Context.js";
+import { ContextPanel, loadLayout, PANEL_INLINE, PeopleStack, saveLayout, SIDEBAR_INLINE, SidebarBody, Toggle, useMedia, type Layout } from "./Shell.js";
+import "./shell.css";
 import { loadSettings, saveSettings, type Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
 import { connect } from "./tabs.js";
@@ -177,31 +180,84 @@ function App() {
   const [opening, setOpening] = useState<string>();
   /** The saved files were missing when the page started: put back from the spare copy, or gone. */
   const [lost, setLost] = useState<"restored" | "gone">();
-  const [tab, setTabNow] = useState("chat");
   /** A context that was just deleted from this browser, said once. */
   const [deleted, setDeleted] = useState<string>();
   /** Something a view asked the chat for ("help me settle this conflict"), until the chat takes it. */
   const [ask, setAsk] = useState<string>();
-  const askChat = (text: string) => {
-    if (settings.chat.kind === "none") return void setNotice("Chat is off, so there is no assistant to ask. Choose a chat model in Settings, or settle it from the Claims tab by adding the claim that is right.");
-    setAsk(text);
-    setTab("chat");
+  /** Which panels are open, and their sizes: kept between visits. */
+  const [layout, setLayoutNow] = useState<Layout>(loadLayout);
+  const setLayout = (f: (l: Layout) => Layout) =>
+    setLayoutNow((l) => {
+      const next = f(l);
+      saveLayout(next);
+      return next;
+    });
+  /** Sizes are saved as a handle moves, without drawing the page again for each step. */
+  const saveSizes = (group: string) => (sizes: number[]) => {
+    layout.sizes[group] = sizes;
+    saveLayout(layout);
   };
-  // On a phone only the open tab shows its name and count, so the row is short: a warning count always shows.
-  const narrow = useNarrow();
-  const name = (value: string, label: string) => <TabLabel shown={!narrow || tab === value}>{label}</TabLabel>;
-  const count = (value: string, n: number) => (!narrow || tab === value ? <Badge tone="neutral">{n}</Badge> : undefined);
-  useSelectedTabInView();
+  const sidebarInline = useMedia(SIDEBAR_INLINE);
+  const panelInline = useMedia(PANEL_INLINE);
+  /** On a narrower screen, the panel open as a drawer. */
+  const [drawer, setDrawer] = useState<"chats" | "panel" | "graph">();
+  /** The graph has the whole main area, with the chat put away. */
+  const [graphBig, setGraphBig] = useState(false);
+  /** The example's note was put away, for this visit. */
+  const [exampleSeen, setExampleSeen] = useState(false);
+  /** This context's saved chats, and the one on screen (none for a new chat). */
+  const [chats, setChats] = useState<ChatSummary[]>([]);
+  const [chatId, setChatId] = useState<string>();
+  /** The context whose chat list has been read: the chat waits for it, so it opens on the right one. */
+  const [chatsOf, setChatsOf] = useState<string>();
+  const askChat = (text: string) => {
+    if (settings.chat.kind === "none") return void setNotice("Chat is off, so there is no assistant to ask. Choose a chat model in Settings, or settle it by adding the claim that is right.");
+    setDrawer(undefined);
+    setAsk(text);
+  };
   const lastKey = lastKeyOf(profile);
   const [data, setData] = useState<ContextData>();
-  // The tab a context was left on is the one it opens on, in this visit and the next.
-  const setTab = (t: string) => {
-    setTabNow(t);
-    if (context) saveView(profile, context, { tab: t });
-  };
-  useEffect(() => {
-    if (context) setTabNow(viewOf(profile, context).tab ?? "chat");
+  const relist = useCallback(() => {
+    if (context) void listChats(profile, context).then(setChats, () => undefined);
   }, [context]);
+  // A context opens on the chat that was open when it was last on screen, or its most recent one.
+  useEffect(() => {
+    if (!context) return;
+    let stale = false;
+    void listChats(profile, context)
+      .catch(() => [])
+      .then((all) => {
+        if (stale) return;
+        setChats(all);
+        const last = viewOf(profile, context).chat;
+        setChatId(last === null ? undefined : (all.find((c) => c.id === last)?.id ?? all[0]?.id));
+        setChatsOf(context);
+      });
+    return () => {
+      stale = true;
+    };
+  }, [context]);
+  /** Leaves Settings or "add a context" for the chat, as a click in the chat list does. */
+  const toChat = () => {
+    setInSettings(undefined);
+    setAdding(false);
+    setDrawer(undefined);
+  };
+  const newChat = () => {
+    if (context) saveView(profile, context, { chat: null });
+    setChatId(undefined);
+    toChat();
+  };
+  const openChat = (id: string) => {
+    if (context) saveView(profile, context, { chat: id });
+    setChatId(id);
+    toChat();
+  };
+  const removeChat = async (id: string) => {
+    await deleteChat(id).catch((e) => setNotice(String((e as Error)?.message ?? e)));
+    if (id === chatId) newChat();
+    relist();
+  };
   const [notice, setNotice] = useState<string>();
   // What the worker was started with: changing it needs the page loaded again.
   const [bootedMeaning] = useState(settings.meaning);
@@ -359,155 +415,277 @@ function App() {
         />
       </VStack>
     );
-  else if (!data)
+  else if (!data || chatsOf !== context)
     body = (
       <HStack gap="sm" align="center">
         <Spinner label="Opening the context" />
         <Text tone="muted">Opening {context}…</Text>
       </HStack>
     );
-  else {
-    const linked = (data.info.people ?? []).filter((p: Row) => p.online && p.name !== data.info.you?.name).length;
-    // Members found through the signalling relays whose links keep failing to connect.
-    const unreachable: string[] = data.unreachable.map((u: Row) => String(u.name));
-    body = (
-      <VStack gap="md">
-        <Split align="center">
+
+  /** The context is open and nothing else is asked for: the workspace fills the screen. */
+  const working = !!(booted && !settingUp && !inSettings && context && !adding && data && chatsOf === context && !failed);
+  /** The frame (chats beside the main area) is there once the app is set up. */
+  const framed = !!(booted && !settingUp && !failed);
+  const showSidebar = framed && sidebarInline && layout.sidebar;
+  const linked = data ? (data.info.people ?? []).filter((p: Row) => p.online && p.name !== data.info.you?.name).length : 0;
+  const unreachable: string[] = data ? data.unreachable.map((u: Row) => String(u.name)) : [];
+
+  const sidebarProps = {
+    context,
+    contexts,
+    chats: context ? chats : [],
+    chatId: working ? chatId : undefined,
+    you: data?.info.you,
+    example: isExample,
+    site: SITE,
+    onOpenContext: (c: string) => void show(c).then(toChat, (e) => setNotice(String(e?.message ?? e))),
+    onAddContext: isExample ? undefined : () => (setAdding(true), setInSettings(undefined), setDrawer(undefined)),
+    onManage: isExample ? undefined : () => (setInSettings("contexts"), setDrawer(undefined)),
+    onLeaveExample: () => goTo("main"),
+    onNewChat: newChat,
+    onOpenChat: openChat,
+    onDeleteChat: (id: string) => void removeChat(id),
+    onSettings: () => (setInSettings("you"), setDrawer(undefined)),
+  };
+
+  const notices = (
+    <>
+      {lost === "gone" && (
+        <Alert tone="error" title="This browser's saved contexts are missing" onDismiss={() => setLost(undefined)}>
+          Vine Context had saved your identity and contexts in this browser, and they are no longer there, so it has started afresh. Contexts you shared are still with the other members: ask one of them for a new join code.
+        </Alert>
+      )}
+      {lost === "restored" && (
+        <Alert tone="warning" variant="tinted" onDismiss={() => setLost(undefined)}>
+          This browser's saved files were missing and have been put back from a spare copy. Nothing should be lost.
+        </Alert>
+      )}
+      {deleted && (
+        <Alert tone="success" variant="tinted" onDismiss={() => setDeleted(undefined)}>
+          {deleted} was deleted from this browser. Other members keep their copies.
+        </Alert>
+      )}
+      {working && isExample && !exampleSeen && (
+        <Alert tone="info" variant="tinted" onDismiss={() => setExampleSeen(true)}>
+          This is an example, and here you are Craig, who started it. Ask it things, record things, open the graph and drag its slider back through ten days. What you change stays in this browser.{" "}
+          <LinkButton onClick={() => goTo("main")}>Leave the example</LinkButton>
+        </Alert>
+      )}
+      {notice && (
+        <Alert tone="warning" variant="tinted" onDismiss={() => setNotice(undefined)}>
+          {notice}
+        </Alert>
+      )}
+      {working && blockedJoin !== undefined && (
+        <Alert tone="warning" variant="tinted" title={blockedJoin ? `Someone used the join code "${blockedJoin}", but couldn't connect` : "Someone used your join code, but couldn't connect"} onDismiss={() => setBlockedJoin(undefined)}>
+          <HStack gap="sm" align="center" justify="between" wrap>
+            <Text>
+              {turnOf(readIce())
+                ? "Neither a direct link nor this browser's relay got through to them. Check the relay in Settings. The code still works."
+                : "The networks between you block direct links, so they aren't in yet. A relay passes the traffic along, and only one of you needs one. The code still works: they can try again once a relay is set."}
+            </Text>
+            <Button variant="secondary" onClick={() => setInSettings("connection")}>
+              <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
+            </Button>
+          </HStack>
+        </Alert>
+      )}
+      {/* With a link to anyone, changes still arrive, passed along: nothing for the person to do. */}
+      {working && !linked && unreachable.length > 0 && (
+        <Alert tone="warning" variant="tinted" title={`Found ${names(unreachable)}, but couldn't link`}>
+          <HStack gap="sm" align="center" justify="between" wrap>
+            <Text>
+              {turnOf(readIce())
+                ? "Neither a direct link nor this browser's relay got through. Check the relay in Settings."
+                : "The networks between you block direct links. A relay passes the traffic along, and only one of you needs one. Nothing is lost meanwhile: changes are sent when a link is made."}
+            </Text>
+            <Button variant="secondary" onClick={() => setInSettings("connection")}>
+              <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
+            </Button>
+          </HStack>
+        </Alert>
+      )}
+    </>
+  );
+
+  // The header over the main area: the way to the chats where they are hidden, the context, its people, and the panels.
+  const graphOn = sidebarInline ? layout.graph : drawer === "graph";
+  const panelOn = panelInline ? layout.panel : drawer === "panel";
+  const header = framed && (
+    <header style={{ display: "flex", alignItems: "center", gap: "var(--squonk-spacing-sm)", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md)", minHeight: 52, borderBottom: "1px solid var(--squonk-roles-color-divider)" }}>
+      {!showSidebar && (
+        <IconButton
+          icon={sidebarInline ? <SidebarOpenIcon /> : <MenuIcon />}
+          label="Show the chats"
+          variant="ghost"
+          onClick={() => (sidebarInline ? setLayout((l) => ({ ...l, sidebar: true })) : setDrawer("chats"))}
+        />
+      )}
+      <div style={{ flex: 1, minWidth: 0 }}>
+        {working ? (
           <VStack gap="none">
-            <Heading level={2} as="h1">
+            <Heading level={5} as="h1" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {context}
             </Heading>
-            <Text tone="muted">
-              You are {data.info.you?.name} ({data.info.you?.role})
-            </Text>
+            {data?.info.description && (
+              <Text tone="muted" truncate style={{ fontSize: "var(--squonk-roles-type-small)" }}>
+                {String(data.info.description)}
+              </Text>
+            )}
           </VStack>
-          <HStack gap="sm" align="center" wrap justify="end">
-            <Badge tone={linked ? "success" : "neutral"} variant="dot">
-              {linked ? `${linked} linked` : "No one else linked"}
-            </Badge>
-            {contexts.length > 0 && <Select aria-label="Context" value={context} options={contexts.map((c) => ({ value: c, label: c }))} onChange={(c) => c && c !== context && void show(c).catch((e) => setNotice(String(e?.message ?? e)))} />}
-            {!isExample && (
-              <Button variant="ghost" onClick={() => setAdding(true)}>
-                <AddIcon /> Add a context
-              </Button>
-            )}
-            {!isExample && (
-              <Button variant="ghost" onClick={() => setInSettings("contexts")}>
-                <LayersIcon /> Manage
-              </Button>
-            )}
-          </HStack>
-        </Split>
-        {isExample && (
-          <Alert tone="info" variant="tinted">
-            <VStack gap="xs">
-              <Text>This is an example, and here you are Craig, who started it. Ask it things, record things, open the Graph and drag its slider back through ten days. What you change stays in this browser and is shared with no one.</Text>
-              <HStack>
-                <Button variant="secondary" onClick={() => goTo("main")}>
-                  Leave the example
-                </Button>
-              </HStack>
-            </VStack>
-          </Alert>
+        ) : (
+          !showSidebar && <Brand />
         )}
-        {notice && (
-          <Alert tone="warning" variant="tinted">
-            {notice}
-          </Alert>
-        )}
-        {blockedJoin !== undefined && (
-          <Alert tone="warning" variant="tinted" title={blockedJoin ? `Someone used the join code "${blockedJoin}", but couldn't connect` : "Someone used your join code, but couldn't connect"}>
-            <VStack gap="xs">
-              <Text>
-                {turnOf(readIce())
-                  ? "Neither a direct link nor this browser's relay got through to them. Check the relay in Settings. The code still works."
-                  : "The networks between you block direct links, so they aren't in yet. A relay passes the traffic along, and only one of you needs one. The code still works: they can try again once a relay is set."}
-              </Text>
-              <HStack gap="sm">
-                <Button variant="secondary" onClick={() => setInSettings("connection")}>
-                  <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
-                </Button>
-                <Button variant="ghost" onClick={() => setBlockedJoin(undefined)}>
-                  Dismiss
-                </Button>
-              </HStack>
-            </VStack>
-          </Alert>
-        )}
-        {/* With a link to anyone, changes still arrive, passed along: nothing for the person to do. */}
-        {!linked && unreachable.length > 0 && (
-          <Alert tone="warning" variant="tinted" title={`Found ${names(unreachable)}, but couldn't link`}>
-            <VStack gap="xs">
-              <Text>
-                {turnOf(readIce())
-                  ? "Neither a direct link nor this browser's relay got through. Check the relay in Settings."
-                  : "The networks between you block direct links. A relay passes the traffic along, and only one of you needs one. Nothing is lost meanwhile: changes are sent when a link is made."}
-              </Text>
-              <HStack>
-                <Button variant="secondary" onClick={() => setInSettings("connection")}>
-                  <NetworkIcon /> {turnOf(readIce()) ? "Check the relay" : "Set up a relay"}
-                </Button>
-              </HStack>
-            </VStack>
-          </Alert>
-        )}
-        <Tabs
-          key={context}
-          listLabel="Context"
-          lazy
-          value={tab}
-          onValueChange={setTab}
-          items={[
-            { value: "chat", label: name("chat", "Chat"), content: <Chat vine={vine} profile={profile} context={context} config={settings.chat} data={data} ask={ask} onAsked={() => setAsk(undefined)} onSettings={() => setInSettings("models")} />, icon: <ChatIcon /> },
-            { value: "claims", label: name("claims", "Claims"), badge: count("claims", data.claims.length), content: <Claims vine={vine} context={context} data={data} refresh={refresh} />, icon: <QuoteIcon /> },
-            { value: "questions", label: name("questions", "Questions"), badge: count("questions", data.questions.length), content: <Questions vine={vine} context={context} data={data} refresh={refresh} />, icon: <HelpIcon /> },
-            {
-              value: "conflicts",
-              label: name("conflicts", "Conflicts"),
-              badge: data.conflicts.length ? <Badge tone="warning">{data.conflicts.length}</Badge> : count("conflicts", 0),
-              content: <ConflictsTab vine={vine} context={context} data={data} onAsk={askChat} />,
-              icon: <WarningIcon />,
-            },
-            { value: "graph", label: name("graph", "Graph"), content: <Graph vine={vine} context={context} />, icon: <ExploreIcon /> },
-            { value: "people", label: name("people", "People"), badge: count("people", (data.info.people ?? []).length), content: <People vine={vine} context={context} data={data} canInvite={!isExample} />, icon: <UsersIcon /> },
-          ]}
-        />
-      </VStack>
+      </div>
+      {working && data && context && (
+        <HStack gap="xs" align="center" style={{ flex: "none" }}>
+          <PeopleStack vine={vine} context={context} data={data} canInvite={!isExample} compact={!sidebarInline} />
+          <Toggle icon={<ExploreIcon />} label={graphOn ? "Hide the graph" : "Show the graph"} on={graphOn} onClick={() => (sidebarInline ? setLayout((l) => ({ ...l, graph: !l.graph })) : setDrawer(graphOn ? undefined : "graph"))} />
+          <Toggle
+            icon={panelOn ? <DetailPanelCloseIcon /> : <DetailPanelOpenIcon />}
+            label={panelOn ? "Hide claims and questions" : "Show claims and questions"}
+            on={panelOn}
+            badge={!panelOn && data.conflicts.length ? <Badge tone="warning">{data.conflicts.length}</Badge> : undefined}
+            onClick={() => (panelInline ? setLayout((l) => ({ ...l, panel: !l.panel })) : setDrawer(panelOn ? undefined : "panel"))}
+          />
+        </HStack>
+      )}
+    </header>
+  );
+
+  let main: React.ReactNode;
+  if (working && data && context) {
+    const chat = (
+      <Chat
+        key={context}
+        vine={vine}
+        profile={profile}
+        context={context}
+        config={settings.chat}
+        data={data}
+        chatId={chatId}
+        onChatId={(id) => (setChatId(id), relist())}
+        onSaved={relist}
+        ask={ask}
+        onAsked={() => setAsk(undefined)}
+        onSettings={() => setInSettings("models")}
+      />
     );
-  }
+    const graph = <Graph vine={vine} context={context} fill />;
+    const graphPanel = (
+      <div style={{ height: "100%", display: "flex", flexDirection: "column", minHeight: 0 }}>
+        <HStack gap="xs" align="center" justify="between" style={{ padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md) 0" }}>
+          <Text variant="eyebrow" tone="muted">
+            Graph
+          </Text>
+          <HStack gap="none">
+            <IconButton icon={graphBig ? <ExitFullscreenIcon /> : <FullscreenIcon />} label={graphBig ? "Show the chat under the graph" : "Give the graph the whole area"} variant="ghost" onClick={() => setGraphBig((v) => !v)} />
+            <IconButton icon={<CloseIcon />} label="Close the graph" variant="ghost" onClick={() => (setGraphBig(false), setLayout((l) => ({ ...l, graph: false })))} />
+          </HStack>
+        </HStack>
+        <div style={{ flex: 1, minHeight: 0, padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md) var(--squonk-spacing-sm)" }}>{graph}</div>
+      </div>
+    );
+    const centre =
+      sidebarInline && layout.graph ? (
+        graphBig ? (
+          graphPanel
+        ) : (
+          <ResizablePanels orientation="vertical" defaultLayout={layout.sizes.graph} onLayout={saveSizes("graph")}>
+            <ResizablePanel id="graph" defaultSize={55} minSize={25}>
+              {graphPanel}
+            </ResizablePanel>
+            <ResizableHandle label="Resize the graph" appearance="bar" />
+            <ResizablePanel id="chat" minSize={20}>
+              {chat}
+            </ResizablePanel>
+          </ResizablePanels>
+        )
+      ) : (
+        chat
+      );
+    const panel = <ContextPanel vine={vine} context={context} data={data} refresh={refresh} tab={layout.tab} onTab={(tab) => setLayout((l) => ({ ...l, tab }))} onAsk={askChat} />;
+    main =
+      panelInline && layout.panel ? (
+        <ResizablePanels defaultLayout={layout.sizes.panel} onLayout={saveSizes("panel")}>
+          <ResizablePanel id="centre" minSize="420px">
+            {centre}
+          </ResizablePanel>
+          <ResizableHandle label="Resize claims and questions" />
+          <ResizablePanel id="context" defaultSize="400px" minSize="300px" maxSize={50}>
+            {panel}
+          </ResizablePanel>
+        </ResizablePanels>
+      ) : (
+        centre
+      );
+    main = (
+      <>
+        {main}
+        {!panelInline && (
+          <Drawer open={drawer === "panel"} onClose={() => setDrawer(undefined)} placement="end" size={sidebarInline ? "md" : "lg"} title={context}>
+            <ContextPanel vine={vine} context={context} data={data} refresh={refresh} tab={layout.tab} onTab={(tab) => setLayout((l) => ({ ...l, tab }))} onAsk={askChat} inDrawer />
+          </Drawer>
+        )}
+        {!sidebarInline && (
+          <Drawer open={drawer === "graph"} onClose={() => setDrawer(undefined)} placement="bottom" size="lg" title={`${context}, as a graph`}>
+            {drawer === "graph" && <div style={{ height: "70dvh" }}>{graph}</div>}
+          </Drawer>
+        )}
+      </>
+    );
+  } else
+    main = (
+      <div style={{ height: "100%", overflowY: "auto" }}>
+        <Container size="tablet">
+          <VStack gap="lg" style={{ paddingBlock: "var(--squonk-spacing-lg)" }}>
+            {!framed && (
+              <Split align="center">
+                <Brand />
+                <Link href={SITE} variant="subtle" underline="hover">
+                  vine-context.org
+                </Link>
+              </Split>
+            )}
+            {body}
+            <Assurances />
+          </VStack>
+        </Container>
+      </div>
+    );
+
+  const noticeBar = (
+    <div style={{ display: "flex", flexDirection: "column", gap: "var(--squonk-spacing-xs)", padding: "0 var(--squonk-spacing-md)" }}>
+      {notices}
+    </div>
+  );
 
   return (
-    <Container size="tablet">
-      <VStack gap="lg">
-        <Split align="center">
-          <Brand />
-          <HStack gap="sm" align="center">
-            {/* The way back to the site that explains Vine Context. */}
-            <Link href={SITE} variant="subtle" underline="hover">vine-context.org</Link>
-            {booted && !settingUp && !inSettings && <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={() => setInSettings("you")} />}
-          </HStack>
-        </Split>
-        {lost === "gone" && (
-          <Alert tone="error" title="This browser's saved contexts are missing" onDismiss={() => setLost(undefined)}>
-            Vine Context had saved your identity and contexts in this browser, and they are no longer there, so it has started afresh. Contexts you shared are still with the other members: ask one of them for a new join code.
-          </Alert>
-        )}
-        {lost === "restored" && (
-          <Alert tone="warning" variant="tinted" onDismiss={() => setLost(undefined)}>
-            This browser's saved files were missing and have been put back from a spare copy. Nothing should be lost.
-          </Alert>
-        )}
-        {deleted && (
-          <Alert tone="success" variant="tinted" onDismiss={() => setDeleted(undefined)}>
-            {deleted} was deleted from this browser. Other members keep their copies.
-          </Alert>
-        )}
-        {body}
-        <Assurances />
-      </VStack>
-    </Container>
+    <div style={{ display: "flex", height: "100dvh", overflow: "hidden" }}>
+      {showSidebar && (
+        <Sidebar width="280px" style={{ height: "100%", overflow: "hidden" }}>
+          <SidebarBody {...sidebarProps} close={<IconButton icon={<SidebarCloseIcon />} label="Hide the chats" variant="ghost" onClick={() => setLayout((l) => ({ ...l, sidebar: false }))} />} />
+        </Sidebar>
+      )}
+      {framed && !sidebarInline && (
+        <Drawer open={drawer === "chats"} onClose={() => setDrawer(undefined)} placement="start" size="sm" title="Chats" showCloseButton>
+          <div style={{ height: "100%" }}>
+            <SidebarBody {...sidebarProps} />
+          </div>
+        </Drawer>
+      )}
+      <main style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", height: "100%" }}>
+        {header}
+        {(lost || deleted || notice || (working && ((isExample && !exampleSeen) || blockedJoin !== undefined || (!linked && unreachable.length > 0)))) && <div style={{ paddingBlock: "var(--squonk-spacing-xs)" }}>{noticeBar}</div>}
+        <div style={{ flex: 1, minHeight: 0 }}>{main}</div>
+      </main>
+    </div>
   );
 }
+
+// Installable, and opens with no network (sw.js). Not on a test server's other pages, and never in the way of the app starting.
+if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) void navigator.serviceWorker.register("./sw.js").catch(() => undefined);
 
 createRoot(document.getElementById("root")!).render(
   <VineTheme>

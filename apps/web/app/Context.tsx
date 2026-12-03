@@ -9,12 +9,13 @@ import { Code } from "@squonkstack/ui/code";
 import { EmptyState } from "@squonkstack/ui/empty-state";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { FieldRow } from "./narrow.js";
 import { Split } from "@squonkstack/ui/split";
 import { Text } from "@squonkstack/ui/text";
+import { Textarea } from "@squonkstack/ui/textarea";
 import { TextField } from "@squonkstack/ui/text-field";
+import { AddIcon } from "@squonkstack/ui/icon";
 import { VStack } from "@squonkstack/ui/vstack";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { Conflicts } from "../../src/views/Conflicts.js";
 import { viewData, workerBridge } from "./bridge.js";
 import type { Row, Vine } from "./vine.js";
@@ -47,88 +48,139 @@ function useAction() {
   return { busy, error, run };
 }
 
-/** One field and a button on a row: the field fills what the button leaves. */
-function OneLine({ label, placeholder, action, pending, onSubmit }: { label: string; placeholder?: string; action: string; pending: boolean; onSubmit(text: string): Promise<unknown> }) {
+/** A text to add, with its button under it: the panel beside the chat is narrow. */
+function AddForm({ label, placeholder, action, pending, onSubmit }: { label: string; placeholder?: string; action: string; pending: boolean; onSubmit(text: string): Promise<unknown> }) {
   const [text, setText] = useState("");
-  const submit = (e: FormEvent) => {
-    e.preventDefault();
+  const submit = (e?: FormEvent) => {
+    e?.preventDefault();
     const t = text.trim();
     if (t) void onSubmit(t).then(() => setText(""));
   };
   return (
     <form onSubmit={submit}>
-      <FieldRow>
-        <TextField label={label} placeholder={placeholder} value={text} onChange={(e) => setText(e.target.value)} fullWidth autoComplete="off" />
-        <Button type="submit" variant="primary" pending={pending} disabled={pending || !text.trim()}>
-          {action}
-        </Button>
-      </FieldRow>
+      <VStack gap="xs">
+        <Textarea
+          label={label}
+          placeholder={placeholder}
+          rows={2}
+          autoResize
+          fullWidth
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) submit();
+          }}
+        />
+        <HStack justify="end">
+          <Button type="submit" variant="secondary" pending={pending} disabled={pending || !text.trim()}>
+            <AddIcon /> {action}
+          </Button>
+        </HStack>
+      </VStack>
     </form>
   );
 }
 
-const by = (r: Row) => `${r.recorded_by}, ${new Date(String(r.recorded_at)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+const by = (r: Row) => `${r.recorded_by} · ${new Date(String(r.recorded_at)).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}`;
+const small = { fontSize: "var(--squonk-roles-type-small)" } as const;
+
+/** One item in a panel list: its text, and who recorded it when. */
+function Item({ text, meta }: { text: string; meta: string }) {
+  return (
+    <li style={{ padding: "var(--squonk-spacing-sm) 0", borderBottom: "1px solid var(--squonk-roles-color-divider)" }}>
+      <VStack gap="xxs">
+        <Text>{text}</Text>
+        <Text tone="muted" style={small}>
+          {meta}
+        </Text>
+      </VStack>
+    </li>
+  );
+}
+const List = ({ children }: { children: ReactNode }) => <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>{children}</ul>;
+
+/** Filters a list as the person types; Enter searches the whole context by meaning. */
+function Filter({ value, onChange, onSearch, pending, placeholder }: { value: string; onChange(v: string): void; onSearch?(q: string): void; pending?: boolean; placeholder: string }) {
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (value.trim()) onSearch?.(value.trim());
+      }}
+    >
+      <TextField aria-label="Filter" type="search" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} fullWidth autoComplete="off" disabled={pending} />
+    </form>
+  );
+}
+
+const matches = (q: string) => {
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  return (r: Row) => words.every((w) => String(r.text).toLowerCase().includes(w));
+};
 
 export function Claims({ vine, context, data, refresh }: { vine: Vine; context: string; data: ContextData; refresh(): Promise<void> }) {
   const add = useAction();
   const search = useAction();
+  const [q, setQ] = useState("");
   const [found, setFound] = useState<{ query: string; rows: Row[] }>();
+  const shown = q.trim() ? data.claims.filter(matches(q)) : data.claims;
   return (
-    <VStack gap="lg">
-      <VStack gap="sm">
-        <OneLine
-          label="A claim"
-          placeholder="One statement the group believes: a fact, a decision, a finding"
-          action="Add claim"
-          pending={add.busy}
-          onSubmit={(text) => add.run(async () => (await vine.call(context, "add_claim", { text }), await refresh()))}
-        />
-        {add.error && <Alert tone="error">{add.error}</Alert>}
-      </VStack>
-      <VStack gap="sm">
-        <OneLine
-          label="Search"
-          placeholder="Search claims and questions"
-          action="Search"
+    <VStack gap="md">
+      <AddForm
+        label="Add a claim"
+        placeholder="A fact, a decision or a finding the group holds"
+        action="Add claim"
+        pending={add.busy}
+        onSubmit={(text) => add.run(async () => (await vine.call(context, "add_claim", { text }), await refresh()))}
+      />
+      {add.error && <Alert tone="error">{add.error}</Alert>}
+      <VStack gap="xs">
+        <Filter
+          value={q}
+          onChange={(v) => (setQ(v), v.trim() || setFound(undefined))}
+          placeholder="Filter, or Enter to search by meaning"
           pending={search.busy}
-          onSubmit={(query) => search.run(async () => setFound({ query, rows: await vine.call<Row[]>(context, "search", { query, limit: 8 }) }))}
+          onSearch={(query) => void search.run(async () => setFound({ query, rows: await vine.call<Row[]>(context, "search", { query, limit: 8 }) }))}
         />
         {search.error && <Alert tone="error">{search.error}</Alert>}
-        {found && (
-          <Card variant="filled">
-            <VStack gap="sm">
-              <Split>
-                <Heading level={3}>Results for "{found.query}"</Heading>
-                <Button variant="ghost" onClick={() => setFound(undefined)}>
-                  Clear
-                </Button>
-              </Split>
-              {found.rows.length === 0 && <Text tone="muted">Nothing found.</Text>}
-              {found.rows.map((r) => (
-                <HStack key={r.id} gap="xs" align="baseline">
+      </VStack>
+      {found && (
+        <VStack gap="xs">
+          <Split align="center">
+            <Text variant="eyebrow" tone="muted">
+              Search: "{found.query}"
+            </Text>
+            <Button variant="ghost" onClick={() => setFound(undefined)}>
+              Clear
+            </Button>
+          </Split>
+          {found.rows.length === 0 && <Text tone="muted">Nothing found.</Text>}
+          <List>
+            {found.rows.map((r) => (
+              <li key={r.id} style={{ padding: "var(--squonk-spacing-xs) 0" }}>
+                <HStack gap="xs" align="baseline">
                   <Badge tone={r.kind === "question" ? "info" : "neutral"} variant="outline">
                     {r.kind}
                   </Badge>
                   <Text>{r.text}</Text>
                 </HStack>
-              ))}
-            </VStack>
-          </Card>
-        )}
-      </VStack>
-      <VStack gap="sm">
-        <Heading level={2}>Current claims</Heading>
+              </li>
+            ))}
+          </List>
+        </VStack>
+      )}
+      <VStack gap="none">
+        <Text variant="eyebrow" tone="muted">
+          {q.trim() ? `${shown.length} of ${data.claims.length} current claims` : "Current claims"}
+        </Text>
         {data.claims.length === 0 ? (
           <EmptyState title="No claims yet" body="Add the first above, or tell the chat something the group has decided." />
         ) : (
-          data.claims.map((c) => (
-            <Card variant="outlined" key={c.id}>
-              <VStack gap="xxs">
-                <Text>{c.text}</Text>
-                <Text tone="muted">{by(c)}</Text>
-              </VStack>
-            </Card>
-          ))
+          <List>
+            {shown.map((c) => (
+              <Item key={c.id} text={c.text} meta={by(c)} />
+            ))}
+          </List>
         )}
       </VStack>
     </VStack>
@@ -137,41 +189,38 @@ export function Claims({ vine, context, data, refresh }: { vine: Vine; context: 
 
 export function Questions({ vine, context, data, refresh }: { vine: Vine; context: string; data: ContextData; refresh(): Promise<void> }) {
   const ask = useAction();
+  const [q, setQ] = useState("");
+  const shown = q.trim() ? data.questions.filter(matches(q)) : data.questions;
   return (
-    <VStack gap="lg">
-      <VStack gap="sm">
-        <OneLine
-          label="A question"
-          placeholder="Something the group still needs to find out"
-          action="Ask"
-          pending={ask.busy}
-          onSubmit={(text) => ask.run(async () => (await vine.call(context, "ask_question", { text }), await refresh()))}
-        />
-        {ask.error && <Alert tone="error">{ask.error}</Alert>}
-      </VStack>
-      <VStack gap="sm">
-        <Heading level={2}>Open questions</Heading>
+    <VStack gap="md">
+      <AddForm
+        label="Ask a question"
+        placeholder="Something the group still needs to find out"
+        action="Ask"
+        pending={ask.busy}
+        onSubmit={(text) => ask.run(async () => (await vine.call(context, "ask_question", { text }), await refresh()))}
+      />
+      {ask.error && <Alert tone="error">{ask.error}</Alert>}
+      {data.questions.length > 4 && <Filter value={q} onChange={setQ} placeholder="Filter questions" />}
+      <VStack gap="none">
+        <Text variant="eyebrow" tone="muted">
+          {q.trim() ? `${shown.length} of ${data.questions.length} open questions` : "Open questions"}
+        </Text>
         {data.questions.length === 0 ? (
           <EmptyState title="No open questions" body="A question stays open until a claim answers it." />
         ) : (
-          data.questions.map((q) => (
-            <Card variant="outlined" key={q.id}>
-              <VStack gap="xxs">
-                <Text>{q.text}</Text>
-                <Text tone="muted">
-                  {by(q)}
-                  {q.replies ? `, ${q.replies} ${q.replies === 1 ? "reply" : "replies"}` : ""}
-                </Text>
-              </VStack>
-            </Card>
-          ))
+          <List>
+            {shown.map((x) => (
+              <Item key={x.id} text={x.text} meta={`${by(x)}${x.replies ? ` · ${x.replies} ${x.replies === 1 ? "reply" : "replies"}` : ""}`} />
+            ))}
+          </List>
         )}
       </VStack>
     </VStack>
   );
 }
 
-export function People({ vine, context, data, canInvite = true }: { vine: Vine; context: string; data: ContextData; canInvite?: boolean }) {
+export function People({ vine, context, data, canInvite = true, compact = false }: { vine: Vine; context: string; data: ContextData; canInvite?: boolean; /** In a popover: no headings of its own. */ compact?: boolean }) {
   const share = useAction();
   const [code, setCode] = useState<string>();
   const [copied, setCopied] = useState(false);
@@ -182,7 +231,7 @@ export function People({ vine, context, data, canInvite = true }: { vine: Vine; 
   return (
     <VStack gap="lg">
       <VStack gap="sm">
-        <Heading level={2}>People</Heading>
+        {!compact && <Heading level={2}>People</Heading>}
         {people.map((p) => (
           <Split key={p.fingerprint ?? p.name}>
             <HStack gap="xs" align="baseline">
@@ -197,7 +246,7 @@ export function People({ vine, context, data, canInvite = true }: { vine: Vine; 
       </VStack>
       {!canInvite && <Text tone="muted">The example isn't shared: everyone who opens it is the same person in it. Start a context of your own to invite people.</Text>}
       {canInvite && <VStack gap="sm">
-        <Heading level={2}>Invite someone</Heading>
+        <Heading level={compact ? 4 : 2}>Invite someone</Heading>
         <Text tone="secondary">A join code lets one person in. Send it to them; they paste it into their own Vine Context, in a browser or a terminal. This browser has to be open for the code to be answered.</Text>
         {admin ? (
           <HStack gap="sm">

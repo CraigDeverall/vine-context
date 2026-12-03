@@ -72,6 +72,10 @@ for (const page of ["index.html", "bench.html"]) copyFileSync(join(here, page), 
 // The tab's icon is the one vine's own views use (apps/favicon.svg); og.png is the picture a link to the page is shown with.
 copyFileSync(join(here, "..", "favicon.svg"), join(out, "favicon.svg"));
 copyFileSync(join(here, "og.png"), join(out, "og.png"));
+// What makes the page installable: its manifest, icons and service worker (sw.js keeps the page's own files for opening offline).
+for (const f of ["manifest.webmanifest", "sw.js"]) copyFileSync(join(here, f), join(out, f));
+mkdirSync(join(out, "icons"), { recursive: true });
+for (const f of ["icon-192.png", "icon-512.png", "maskable-512.png", "apple-touch-icon.png"]) copyFileSync(join(here, "icons", f), join(out, "icons", f));
 writeFileSync(join(out, "selftest.html"), '<!doctype html><meta charset="utf-8"><title>selftest running</title><pre id="out">running…</pre><script type="module" src="./selftest.js"></script>\n');
 writeFileSync(join(out, "chattest.html"), '<!doctype html><meta charset="utf-8"><title>chat test running</title><pre id="out">running…</pre><script type="module" src="./chattest.js"></script>\n');
 copyFileSync(require.resolve("@relate/relate-wasm/relate_bg.wasm"), join(out, "relate_bg.wasm"));
