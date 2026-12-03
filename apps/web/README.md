@@ -437,7 +437,7 @@ no matching current claim):
   (the pane then dropped the oldest cache entries without an error, and left
   the files). It has not been seen in Safari or in Chrome itself, and was not
   looked for there. What was done about it: a third copy of the files is kept
-  in IndexedDB and read when neither slot can be, the page asks the browser
+  in IndexedDB and read when it is newer than both slots, the page asks the browser
   for persistent storage, and it says so when it starts with nothing saved in
   a browser that had saved something. Both were checked by removing a test
   profile's files by hand.
@@ -448,6 +448,17 @@ no matching current claim):
   built again from the change log (`platform/relate.ts`); that was checked on
   the store the loss had broken. Ten idle minutes with the pane hidden, and no
   download running, lost nothing.
+  On 3 Dec 2026 a profile that had lost its files showed "put back from a
+  spare copy" at every load and lost each change made since. The slot files
+  were gone while the page held them open, and every write to them, also to
+  ones opened again at load, answered 4294967292 (-4, "not found") instead of
+  failing. The copy was written only after a slot write worked, so it stayed
+  at the last save before the loss, and each load put that back. Now the copy
+  is written at every save and used when it is newer than both slots, and a
+  failed slot write opens the slot files again and tries once more
+  (`persist.test.ts` loses the files the same way). The files going missing
+  is still not explained; creating a file at the slot's name from another
+  worker was enough for the next load to save to the slots again.
 
 - **Two tabs can't link directly in Claude's pane.** It hides local addresses
   and nothing resolves them, so even a bare WebRTC loopback on one page fails
