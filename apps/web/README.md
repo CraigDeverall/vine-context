@@ -71,8 +71,11 @@ views in `apps/src` (`app/`):
   would, and says when the network gives a different public address to each
   STUN server, which means only a relay reaches members elsewhere), search and
   chat models, this browser's key, and the contexts this
-  browser holds (**Contexts**, also behind "Manage" beside a context's name):
-  open one, or delete this browser's copy of one.
+  browser holds (**Contexts**, also behind "Manage contexts" in the context
+  switcher, and a tap on the context's name in the header): what the context on
+  screen is for, which an admin can change for every member, as
+  `update_context`'s `purpose` does (`describe_context`); and open one, or
+  delete this browser's copy of one.
 - **Where the chat model comes from** (`models/provider.ts`): a small model
   in the browser on WebGPU (WebLLM), a server that speaks OpenAI's chat API
   (Ollama, LM Studio, llama.cpp, or a hosted model with a key kept in this

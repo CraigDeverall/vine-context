@@ -15,3 +15,17 @@ body {
 .vine-switcher > button {
   width: 100%;
 }
+
+/* The context's name in the header: a way to what it is for, that looks like the name. */
+.vine-about {
+  all: unset;
+  display: block;
+  width: 100%;
+  min-width: 0;
+  cursor: pointer;
+  border-radius: var(--squonk-radii-sm, 6px);
+}
+.vine-about:focus-visible {
+  outline: 2px solid var(--squonk-colors-border-focus, currentColor);
+  outline-offset: 2px;
+}
