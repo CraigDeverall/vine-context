@@ -96,47 +96,74 @@ function firstJson(s: string): string {
   return start >= 0 && end > start ? s.slice(start, end + 1) : s;
 }
 
-function webllm(model: string): ChatProvider {
-  let engine: any;
-  // The graphics device can go at any moment (most often for want of memory). WebLLM then drops the
-  // model, and every call after says "Model not loaded": so the engine is let go, the loss remembered
-  // for the Set up screen, and the person told what happened instead of what the library said.
-  const guard = async <T>(f: () => Promise<T>): Promise<T> => {
-    try {
-      return await f();
-    } catch (e) {
-      if (!isGpuLoss(e)) throw plainly(e);
-      const gone = engine;
-      engine = undefined;
-      void gone?.unload?.().catch(() => undefined);
-      noteLost(model);
-      throw new GpuLost(model);
-    }
+/** What the page needs of a WebLLM engine. */
+export interface Engine {
+  chat: { completions: { create(r: Row): Promise<{ choices: { message: { content?: string | null } }[] }> } };
+  unload?(): Promise<void>;
+}
+export type CreateEngine = (model: string, onProgress?: (fraction: number, note: string) => void) => Promise<Engine>;
+
+const createWebllm: CreateEngine = async (model, onProgress) => {
+  if (!("gpu" in navigator)) throw new Error("This browser has no WebGPU, which a model in the browser needs. Choose another way to chat, or use the forms.");
+  const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
+  return (await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) })) as unknown as Engine;
+};
+
+export function webllm(model: string, create: CreateEngine = createWebllm): ChatProvider {
+  let engine: Engine | undefined;
+  /** A load under way: a second caller waits for it rather than loading a second copy of the model. */
+  let loading: Promise<Engine> | undefined;
+  const load = (onProgress?: (fraction: number, note: string) => void): Promise<Engine> => {
+    if (engine) return Promise.resolve(engine);
+    loading ??= create(model, onProgress)
+      .then((e) => (engine = e))
+      .finally(() => (loading = undefined));
+    return loading;
+  };
+  /** Lets an engine whose device has gone go, unless another has already taken its place. */
+  const drop = (gone: Engine | undefined) => {
+    if (!gone || engine !== gone) return;
+    engine = undefined;
+    void gone.unload?.().catch(() => undefined);
+  };
+  // The graphics device can go at any moment: for want of memory, or because a phone put the page in the
+  // background. WebLLM then drops the model, and every call after fails. A device lost once usually comes
+  // back, so the model is loaded again and asked once more; lost a second time, the loss is remembered for
+  // the Set up screen, and the person told what happened instead of what the library said.
+  const lost = (gone: Engine | undefined) => {
+    drop(gone);
+    noteLost(model);
+    return new GpuLost(model);
   };
   return {
     label: LOCAL_MODELS.find((m) => m.id === model)?.name ?? model,
-    prepare(onProgress) {
-      return guard(async () => {
-        if (engine) return;
-        if (!("gpu" in navigator)) throw new Error("This browser has no WebGPU, which a model in the browser needs. Choose another way to chat, or use the forms.");
-        const { CreateMLCEngine } = await import("@mlc-ai/web-llm");
-        engine = await CreateMLCEngine(model, { initProgressCallback: (p: { progress: number; text: string }) => onProgress?.(p.progress, p.text) });
-      });
+    async prepare(onProgress) {
+      try {
+        await load(onProgress);
+      } catch (e) {
+        throw isGpuLoss(e) ? lost(engine) : plainly(e);
+      }
     },
     async complete(a) {
-      await this.prepare();
-      const text = await guard(async () => {
-        const r = await engine.chat.completions.create({
-          messages: messages(a),
-          temperature: 0,
-          max_tokens: a.maxTokens ?? 120,
-          ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : {}),
-          extra_body: { enable_thinking: false },
-        });
-        return unthink(r.choices[0].message.content ?? "");
-      });
-      noteWorked(model);
-      return text;
+      for (let tries = 1; ; tries++) {
+        let used: Engine | undefined;
+        try {
+          used = await load();
+          const r = await used.chat.completions.create({
+            messages: messages(a),
+            temperature: 0,
+            max_tokens: a.maxTokens ?? 120,
+            ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : {}),
+            extra_body: { enable_thinking: false },
+          });
+          noteWorked(model);
+          return unthink(r.choices[0]?.message.content ?? "");
+        } catch (e) {
+          if (!isGpuLoss(e)) throw plainly(e);
+          if (tries >= 2) throw lost(used);
+          drop(used);
+        }
+      }
     },
   };
 }
