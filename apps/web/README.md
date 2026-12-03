@@ -37,9 +37,13 @@ views in `apps/src` (`app/`):
   the bottom, as drawers.
 - **Chat** (`app/Chat.tsx`) is a normal chat: the model replies to whatever
   is said, and Vine Context is plugged in around it as the vine-context plugin
-  is for Claude Code or Codex. A reply shows a line for each tool used, and
-  vine's own views (the receipt of a write with Undo and Withdraw, the
-  conflicts, the graph). There are two ways to a reply:
+  is for Claude Code or Codex. A reply shows a row for each tool used, closed
+  to one line; a row opens to vine's own view of the call (the receipt of a
+  write with Undo and Withdraw) or to what went in and came back. The graph
+  and the conflicts found open by themselves, as they are the answer. The eye
+  beside the model's name opens or closes every row as replies arrive (kept
+  in this browser, `vine-tools-open`); each row still opens or closes on its
+  own. There are two ways to a reply:
   - A model behind a server that takes tools (`models/agent.ts`) is given the
     context's tools and chooses among them itself, over several steps.
   - Any other model (a small one in the browser, or a server that refuses

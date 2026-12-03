@@ -25,7 +25,7 @@ import { Code } from "@squonkstack/ui/code";
 import { EmptyState } from "@squonkstack/ui/empty-state";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { ChatIcon, HelpIcon, QuoteIcon, SendIcon } from "@squonkstack/ui/icon";
+import { ChatIcon, ChevronDownIcon, ChevronRightIcon, HelpIcon, HiddenIcon, QuoteIcon, SendIcon, VisibleIcon } from "@squonkstack/ui/icon";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Text } from "@squonkstack/ui/text";
 import { Textarea } from "@squonkstack/ui/textarea";
@@ -103,23 +103,53 @@ function outcome(s: Step): string {
   return "done";
 }
 
-/** One tool call, as a line that opens to what went in and what came back. */
-function ToolLine({ step, title }: { step: Step; title: string }) {
-  const [open, setOpen] = useState(false);
+/** Where the eye's choice is kept, for this browser: are tool calls open when a reply arrives? */
+const TOOLS_OPEN_KEY = "vine-tools-open";
+const readToolsOpen = () => {
+  try {
+    return localStorage.getItem(TOOLS_OPEN_KEY) === "1";
+  } catch {
+    return false;
+  }
+};
+
+/** Steps that are the answer itself (the graph asked for, the conflicts found), not a trace of the work: shown open. */
+const isAnswer = (s: Step) => !s.error && (s.tool === "open_view" || (s.tool === "conflicts" && Array.isArray(s.result) && s.result.length > 0));
+
+/**
+ * One tool call, as a row that opens to vine's own view of it (the receipt of
+ * a write) or, where there is none, to what went in and what came back.
+ * Closed unless the eye says open; each row can be opened or closed on its own,
+ * until the eye is changed again.
+ */
+function ToolStep({ step, title, view, defaultOpen }: { step: Step; title: string; view: ReactNode; defaultOpen: boolean }) {
+  const [own, setOwn] = useState<boolean>();
+  useEffect(() => setOwn(undefined), [defaultOpen]);
+  const open = own ?? (defaultOpen || isAnswer(step));
   return (
     <VStack gap="xxs">
-      <HStack gap="xs" align="center" wrap>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOwn(!open)}
+        style={{ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: "var(--squonk-spacing-xs)", width: "fit-content", flexWrap: "wrap" }}
+      >
+        <Text as="span" tone="muted" style={{ display: "inline-flex" }}>
+          {open ? <ChevronDownIcon /> : <ChevronRightIcon />}
+        </Text>
         <Badge tone={step.error ? "error" : "neutral"} variant="dot">
           {title}
         </Badge>
         <Text as="span" tone="muted" style={small}>
           {outcome(step)}
         </Text>
-        <LinkButton style={small} onClick={() => setOpen((v) => !v)}>
-          {open ? "Hide details" : "Details"}
-        </LinkButton>
-      </HStack>
-      {open && <Code block>{JSON.stringify({ tool: step.tool, input: step.args, ...(step.error ? { error: step.error } : { result: step.result }) }, null, 1).slice(0, 4000)}</Code>}
+      </button>
+      {open &&
+        (view ?? (
+          <div style={{ maxHeight: "16rem", overflow: "auto" }}>
+            <Code block>{JSON.stringify({ tool: step.tool, input: step.args, ...(step.error ? { error: step.error } : { result: step.result }) }, null, 1).slice(0, 4000)}</Code>
+          </div>
+        ))}
     </VStack>
   );
 }
@@ -187,6 +217,8 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
   const [working, setWorking] = useState<string[]>([]);
   const [loading, setLoading] = useState<{ value: number; note: string }>();
   const [spec, setSpec] = useState<Row>();
+  /** The eye: tool calls open as replies arrive, or closed to a line each. */
+  const [toolsOpen, setToolsOpen] = useState(readToolsOpen);
   const nextId = useRef(1);
   const end = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -445,7 +477,6 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
             </VStack>
           )}
           {messages.map((m) => {
-            const views = (m.steps ?? []).map((s, i) => ({ i, el: view(s) })).filter((v) => v.el);
             if (m.from === "you")
               return (
                 <HStack key={m.id} justify="end">
@@ -479,23 +510,24 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                     ))}
                   </VStack>
                 )}
-                {views.map((v) => (
-                  <div key={v.i}>{v.el}</div>
-                ))}
                 {m.suggest && <SuggestionCard s={m.suggest} onRecord={() => record(m)} onDismiss={() => patch(m.id, (x) => ({ ...x, suggest: undefined }))} />}
                 {m.capturing && (
                   <Text tone="muted" style={small}>
                     Checking for anything worth recording…
                   </Text>
                 )}
-                <HStack gap="sm" align="center" wrap>
-                  {m.steps?.map((s, i) => <ToolLine key={i} step={s} title={titles.get(s.tool) ?? s.tool} />)}
-                  {m.seconds !== undefined && (
-                    <Text tone="muted" style={small}>
-                      {m.seconds} s
-                    </Text>
-                  )}
-                </HStack>
+                {m.steps && m.steps.length > 0 && (
+                  <VStack gap="xxs">
+                    {m.steps.map((s, i) => (
+                      <ToolStep key={i} step={s} title={titles.get(s.tool) ?? s.tool} view={view(s)} defaultOpen={toolsOpen} />
+                    ))}
+                  </VStack>
+                )}
+                {m.seconds !== undefined && (
+                  <Text tone="muted" style={small}>
+                    {m.seconds} s
+                  </Text>
+                )}
               </VStack>
             );
           })}
@@ -548,6 +580,21 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
               <LinkButton style={small} onClick={onSettings}>
                 Change
               </LinkButton>
+              <IconButton
+                icon={toolsOpen ? <VisibleIcon /> : <HiddenIcon />}
+                label={toolsOpen ? "Tool calls open: close them" : "Tool calls closed: open them"}
+                tooltip
+                variant="ghost"
+                onClick={() => {
+                  const next = !toolsOpen;
+                  setToolsOpen(next);
+                  try {
+                    localStorage.setItem(TOOLS_OPEN_KEY, next ? "1" : "0");
+                  } catch {
+                    // Not kept: the choice holds for this visit.
+                  }
+                }}
+              />
             </HStack>
           </VStack>
         </div>
