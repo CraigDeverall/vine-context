@@ -36,7 +36,7 @@ import { NameCard, SettingsArea } from "./SettingsArea.js";
 import type { ContextData } from "./Context.js";
 import { ContextPanel, loadLayout, PANEL_INLINE, PeopleStack, saveLayout, SIDEBAR_INLINE, SidebarBody, Toggle, useMedia, type Layout } from "./Shell.js";
 import "./shell.css";
-import { loadSettings, saveSettings, type Settings } from "./settings.js";
+import { loadSettings, saveSettings, wasSetUp, type Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
 import { connect } from "./tabs.js";
 import type { Row } from "./vine.js";
@@ -57,6 +57,10 @@ const goTo = (p: string) => {
   location.hash = p === "main" ? "" : `p=${p}`;
   location.reload();
 };
+// A first visit opens on the example, so there is a graph to look at before anything is asked for or fetched.
+// Only once, and never for a browser that has been set up or was sent to a profile of its own.
+const WELCOMED = "vine-welcomed";
+const firstVisit = profile === "main" && !location.hash && !localStorage.getItem(WELCOMED) && !wasSetUp("main") && !localStorage.getItem("vine-known-main");
 
 /** What holds for every context, said where it is always in view. Each line is a property of vine, not a promise about this page. */
 function Assurances() {
@@ -168,10 +172,14 @@ function StartOrJoin({ onCreate, onJoin, onRelay, exampleLast }: { onCreate(name
 
 function App() {
   const vine = useMemo(() => connect(profile), []);
-  const [settings, setSettings] = useState<Settings>(() => loadSettings(profile));
+  // The example opens without Set up: until it is done, nothing is fetched, search matches words and chat is off.
+  const [settings, setSettings] = useState<Settings>(() => {
+    const s = loadSettings(profile);
+    return isExample && !s.done ? { ...s, meaning: false, rerank: false, chat: { kind: "none" } } : s;
+  });
   const [booted, setBooted] = useState<Row>();
   const [failed, setFailed] = useState<string>();
-  const [settingUp, setSettingUp] = useState(!settings.done);
+  const [settingUp, setSettingUp] = useState(!settings.done && !isExample);
   /** Settings is open, at this tab of it. */
   const [inSettings, setInSettings] = useState<string>();
   /** The label ("" for none) of a join code someone used without the two browsers managing to connect. */
@@ -189,24 +197,24 @@ function App() {
   /** Something a view asked the chat for ("help me settle this conflict"), until the chat takes it. */
   const [ask, setAsk] = useState<string>();
   /** Which panels are open, and their sizes: kept between visits. */
-  const [layout, setLayoutNow] = useState<Layout>(loadLayout);
+  const [layout, setLayoutNow] = useState<Layout>(() => loadLayout(isExample));
   const setLayout = (f: (l: Layout) => Layout) =>
     setLayoutNow((l) => {
       const next = f(l);
-      saveLayout(next);
+      saveLayout(next, isExample);
       return next;
     });
   /** Sizes are saved as a handle moves, without drawing the page again for each step. */
   const saveSizes = (group: string) => (sizes: number[]) => {
     layout.sizes[group] = sizes;
-    saveLayout(layout);
+    saveLayout(layout, isExample);
   };
   const sidebarInline = useMedia(SIDEBAR_INLINE);
   const panelInline = useMedia(PANEL_INLINE);
   /** On a narrower screen, the panel open as a drawer. */
   const [drawer, setDrawer] = useState<"chats" | "panel" | "graph">();
-  /** The graph has the whole main area, with the chat put away. */
-  const [graphBig, setGraphBig] = useState(false);
+  /** The graph has the whole main area, with the chat put away. The example starts that way while it has no chat to show. */
+  const [graphBig, setGraphBig] = useState(isExample && settings.chat.kind === "none");
   /** The example's note was put away, for this visit. */
   const [exampleSeen, setExampleSeen] = useState(false);
   /** This context's saved chats, and the one on screen (none for a new chat). */
@@ -474,8 +482,14 @@ function App() {
       )}
       {working && isExample && !exampleSeen && (
         <Alert tone="info" variant="tinted" onDismiss={() => setExampleSeen(true)}>
-          This is an example, and here you are Craig, who started it. Ask it things, record things, open the graph and drag its slider back through ten days. What you change stays in this browser.{" "}
-          <LinkButton onClick={() => goTo("main")}>Leave the example</LinkButton>
+          This is an example, and here you are Craig, who started it. Drag the graph's slider back through ten days, select an item to see what it is linked to, and record things of your own. What you change stays in
+          this browser.{" "}
+          {settings.chat.kind === "none" && (
+            <>
+              <LinkButton onClick={() => setInSettings("models")}>Turn on chat</LinkButton> to ask it things in plain words.{" "}
+            </>
+          )}
+          <LinkButton onClick={() => goTo("main")}>{wasSetUp("main") ? "Leave the example" : "Start or join a context of your own"}</LinkButton>
         </Alert>
       )}
       {notice && (
@@ -611,6 +625,9 @@ function App() {
             </ResizablePanel>
           </ResizablePanels>
         )
+      ) : !sidebarInline && isExample && settings.chat.kind === "none" ? (
+        // A narrow screen has no room for the graph beside a chat, and the example has no chat yet: the graph is what it opens on.
+        <div style={{ height: "100%", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md) var(--squonk-spacing-sm)" }}>{graph}</div>
       ) : (
         chat
       );
@@ -696,8 +713,12 @@ function App() {
 // Installable, and opens with no network (sw.js). Not on a test server's other pages, and never in the way of the app starting.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) void navigator.serviceWorker.register("./sw.js").catch(() => undefined);
 
-createRoot(document.getElementById("root")!).render(
-  <VineTheme>
-    <App />
-  </VineTheme>,
-);
+if (firstVisit) {
+  localStorage.setItem(WELCOMED, "1");
+  goTo(EXAMPLE);
+} else
+  createRoot(document.getElementById("root")!).render(
+    <VineTheme>
+      <App />
+    </VineTheme>,
+  );

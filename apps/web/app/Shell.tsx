@@ -54,16 +54,18 @@ export interface Layout {
   /** Sizes as ResizablePanels reports them, by group. */
   sizes: Record<string, number[]>;
 }
-const LAYOUT_KEY = "vine-layout";
-export function loadLayout(): Layout {
-  const d: Layout = { sidebar: true, panel: true, graph: false, tab: "claims", sizes: {} };
+// The example keeps a layout of its own, and opens on the graph with the panel put away, so the graph has the room to be read:
+// it is there to be looked at, and the graph lists its items beside it.
+const layoutKey = (example: boolean) => (example ? "vine-layout-example" : "vine-layout");
+export function loadLayout(example = false): Layout {
+  const d: Layout = { sidebar: true, panel: !example, graph: example, tab: "claims", sizes: {} };
   try {
-    return { ...d, ...JSON.parse(localStorage.getItem(LAYOUT_KEY) ?? "{}") };
+    return { ...d, ...JSON.parse(localStorage.getItem(layoutKey(example)) ?? "{}") };
   } catch {
     return d;
   }
 }
-export const saveLayout = (l: Layout) => localStorage.setItem(LAYOUT_KEY, JSON.stringify(l));
+export const saveLayout = (l: Layout, example = false) => localStorage.setItem(layoutKey(example), JSON.stringify(l));
 
 /** When a chat was last used, as the list says it. */
 function when(t: number): string {
