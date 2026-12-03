@@ -380,6 +380,7 @@ function App() {
         locked={isExample}
         onOpen={(name) => void show(name).then(() => setInSettings(undefined), (e) => setNotice(String(e?.message ?? e)))}
         onDeleted={(name, left) => void afterDelete(name, left).catch((e) => setFailed(String(e?.message ?? e)))}
+        about={data && context ? { description: data.info.description ? String(data.info.description) : null, admin: data.info.you?.role === "admin", onChanged: () => void refresh().catch(() => undefined) } : undefined}
         onBack={() => setInSettings(undefined)}
         onSettings={finishSetup}
         onName={renamed}
@@ -524,16 +525,19 @@ function App() {
       )}
       <div style={{ flex: 1, minWidth: 0 }}>
         {working ? (
-          <VStack gap="none">
-            <Heading level={5} as="h1" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {context}
-            </Heading>
-            {data?.info.description && (
-              <Text tone="muted" truncate style={{ fontSize: "var(--squonk-roles-type-small)" }}>
-                {String(data.info.description)}
-              </Text>
-            )}
-          </VStack>
+          // The name opens what the context is for, where an admin can change it.
+          <button type="button" className="vine-about" title={`About ${context}`} onClick={() => setInSettings("contexts")}>
+            <VStack gap="none">
+              <Heading level={5} as="h1" style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                {context}
+              </Heading>
+              {data?.info.description && (
+                <Text tone="muted" truncate style={{ fontSize: "var(--squonk-roles-type-small)" }}>
+                  {String(data.info.description)}
+                </Text>
+              )}
+            </VStack>
+          </button>
         ) : (
           !showSidebar && <Brand />
         )}

@@ -19,7 +19,7 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
-import { ContextsCard } from "./Contexts.js";
+import { AboutCard, ContextsCard } from "./Contexts.js";
 import { checkConnection, readIce, saveIce, turnOf, type ConnectionCheck, type Ice, type Reach } from "./network.js";
 import type { Settings } from "./settings.js";
 import { Setup } from "./Setup.js";
@@ -218,6 +218,7 @@ export function SettingsArea({
   locked,
   onOpen,
   onDeleted,
+  about,
   onBack,
   onSettings,
   onName,
@@ -233,6 +234,8 @@ export function SettingsArea({
   locked?: boolean;
   onOpen(name: string): void;
   onDeleted(name: string, left: string[]): void;
+  /** The context on screen's description, whether you may change it, and what to do once it has changed. */
+  about?: { description?: string | null; admin: boolean; onChanged(): void };
   onBack(): void;
   onSettings(s: Settings): void;
   onName(name: string, reload: boolean): void;
@@ -254,7 +257,13 @@ export function SettingsArea({
         defaultValue={tab}
         items={[
           { value: "you", label: "You", icon: <UserIcon />, content: <NameCard vine={vine} name={String(booted.name ?? "")} onSaved={onName} /> },
-          { value: "contexts", label: "Contexts", icon: <LayersIcon />, content: <ContextsCard vine={vine} contexts={contexts} current={context} locked={locked} onOpen={onOpen} onDeleted={onDeleted} /> },
+          { value: "contexts", label: "Contexts", icon: <LayersIcon />, content: (
+              <VStack gap="lg">
+                {context && about && <AboutCard vine={vine} context={context} {...about} />}
+                <ContextsCard vine={vine} contexts={contexts} current={context} locked={locked} onOpen={onOpen} onDeleted={onDeleted} />
+              </VStack>
+            ),
+          },
           { value: "connection", label: "Connection", icon: <NetworkIcon />, content: <ConnectionCard /> },
           { value: "models", label: "Search and chat", icon: <ChatIcon />, content: <Setup vine={vine} settings={settings} onDone={onSettings} mode="settings" /> },
           {

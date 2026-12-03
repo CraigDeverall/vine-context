@@ -7,13 +7,15 @@ import { Button } from "@squonkstack/ui/button";
 import { Card } from "@squonkstack/ui/card";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
-import { DeleteIcon } from "@squonkstack/ui/icon";
+import { DeleteIcon, EditIcon } from "@squonkstack/ui/icon";
 import { Split } from "@squonkstack/ui/split";
 import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
+import { Textarea } from "@squonkstack/ui/textarea";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useState, type FormEvent } from "react";
 import type { Vine } from "./vine.js";
+import { DESCRIPTION_MAX, describeParams } from "./describe.js";
 
 export function ContextsCard({
   vine,
@@ -113,6 +115,74 @@ export function ContextsCard({
             )}
           </VStack>
         ))}
+      </VStack>
+    </Card>
+  );
+}
+
+/**
+ * What the context on screen is for. An admin can change it, as update_context's `purpose` does on a machine,
+ * and every member sees the change; anyone else reads it.
+ */
+export function AboutCard({ vine, context, description, admin, onChanged }: { vine: Vine; context: string; description?: string | null; admin: boolean; onChanged(): void }) {
+  const [editing, setEditing] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const edit = () => {
+    setTyped(description ?? "");
+    setError(undefined);
+    setEditing(true);
+  };
+  const save = (e: FormEvent) => {
+    e.preventDefault();
+    const params = describeParams(description, typed);
+    if (!params) return setEditing(false);
+    setBusy(true);
+    setError(undefined);
+    void vine
+      .host(context, "describe_context", params)
+      .then(() => {
+        setEditing(false);
+        onChanged();
+      })
+      .catch((err) => setError(String(err?.message ?? err)))
+      .finally(() => setBusy(false));
+  };
+
+  return (
+    <Card variant="outlined">
+      <VStack gap="md">
+        <VStack gap="xs">
+          <Heading level={2}>About {context}</Heading>
+          <Text tone="secondary">What this context is for. Every member sees it, and their agents keep to it: with none, it saves all claims and questions.</Text>
+        </VStack>
+        {editing ? (
+          <form onSubmit={save}>
+            <VStack gap="sm">
+              <Textarea label="Description" value={typed} onChange={(e) => setTyped(e.target.value)} maxLength={DESCRIPTION_MAX} rows={3} autoFocus fullWidth placeholder="What the group is working on, in a sentence or two" />
+              {error && <Alert tone="error">{error}</Alert>}
+              <HStack gap="sm" justify="end">
+                <Button type="button" variant="ghost" disabled={busy} onClick={() => setEditing(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" pending={busy}>
+                  Save
+                </Button>
+              </HStack>
+            </VStack>
+          </form>
+        ) : (
+          <Split align="center">
+            <Text tone={description ? undefined : "muted"}>{description || "No description yet."}</Text>
+            {admin && (
+              <Button variant="secondary" onClick={edit}>
+                <EditIcon /> Edit
+              </Button>
+            )}
+          </Split>
+        )}
+        {!admin && <Text tone="muted">Only an admin of this context can change it.</Text>}
       </VStack>
     </Card>
   );
