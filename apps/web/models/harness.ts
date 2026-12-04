@@ -10,9 +10,9 @@
 //   - The page asks the model's measured one-step question first (chat.ts:
 //     what does this message do?), so a reply to news acknowledges it
 //     rather than answering a question nobody asked.
-//   - After the turn, for a fact, a decision or an unknown, the page offers
-//     to record it under the reply (`capture`). Nothing is written unless
-//     the person says so.
+//   - After the turn, for a fact, a decision or an unknown, the page records
+//     it (`capture`) and shows the receipt under the reply, where it can be
+//     undone.
 //
 // A model behind a server that takes tools doesn't come here: it calls vine's
 // tools itself (agent.ts).

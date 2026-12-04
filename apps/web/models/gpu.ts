@@ -124,12 +124,13 @@ export class GpuLost extends Error {
  * "Device was lost" (Windows adds DXGI_ERROR_DEVICE_HUNG or _REMOVED), an out-of-memory, and
  * "Model not loaded", which is what a call gets after WebLLM has dropped a model whose device went.
  * When the device goes mid-reply, WebLLM disposes of the model under it, and the reply fails with what
- * was in hand: an object "already been disposed", or a buffer "unmapped before mapping was resolved".
+ * was in hand: an object "already been disposed", a buffer "unmapped before mapping was resolved", or
+ * (Chrome on Android, 4 Dec 2026) a mapAsync whose "valid external Instance reference no longer exists".
  * A phone does this to a page it puts in the background.
  */
 export const isGpuLoss = (e: unknown): boolean => {
   const said = `${(e as Error)?.name ?? ""} ${(e as Error)?.message ?? String(e)}`;
-  return /DeviceLostError|device (was |is |has been )?lost|GPUDeviceLostInfo|DXGI_ERROR_DEVICE|out of memory|OOM\b|Model not loaded before|has already been disposed|unmapped before mapping was resolved/i.test(said);
+  return /DeviceLostError|device (was |is |has been )?lost|GPUDeviceLostInfo|DXGI_ERROR_DEVICE|out of memory|OOM\b|Model not loaded before|has already been disposed|unmapped before mapping was resolved|external Instance reference no longer exists/i.test(said);
 };
 
 /** WebLLM's errors for an adapter that can't run the model at all, said plainly. */

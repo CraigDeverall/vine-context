@@ -55,7 +55,7 @@ interface Step {
   result?: unknown;
   error?: string;
 }
-/** Something the after-turn hook offers to record, until the person records it or lets it go. */
+/** An offer to record, from before the after-turn hook recorded by itself: a saved chat may still hold one. */
 interface Suggestion {
   tool: "add_claim" | "ask_question";
   args: Row;
@@ -154,7 +154,7 @@ function ToolStep({ step, title, view, defaultOpen }: { step: Step; title: strin
   );
 }
 
-/** The offer under a reply: record what the message said, or let it go. */
+/** An offer left under a reply in a chat saved before recording was automatic: record it, or let it go. */
 function SuggestionCard({ s, onRecord, onDismiss }: { s: Suggestion; onRecord(): Promise<void>; onDismiss(): void }) {
   const [busy, setBusy] = useState(false);
   const how = Object.keys(LINKED).find((k) => s.args[k]?.length);
@@ -419,10 +419,20 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
       const { reply, found, kind } = await asHarness(say);
       const id = add({ from: "vine", ...reply, seconds: seconds(), capturing: true });
       setWorking([]);
-      // The after-turn hook: is there something here the group would want kept? Offered, never recorded by itself.
+      // The after-turn hook: is there something here the group would want kept? It is recorded straight away, as a
+      // model with tools would, and its receipt joins the reply: vine holds the write for ten seconds, so it can be undone there.
       try {
         const c = await capture(provider!, say, notebook, found, { ...APP_OPTIONS, name: data.info.you?.name }, kind);
-        patch(id, (m) => ({ ...m, capturing: false, ...(c ? { suggest: { tool: c.tool, args: c.args, ...(c.target ? { target: { kind: c.target.kind, text: c.target.text } } : {}) } } : {}) }));
+        if (!c) patch(id, (m) => ({ ...m, capturing: false }));
+        else {
+          let step: Step;
+          try {
+            step = { tool: c.tool, args: c.args, result: await vine.call<Row>(context, c.tool, c.args) };
+          } catch (e) {
+            step = { tool: c.tool, args: c.args, error: String((e as Error)?.message ?? e) };
+          }
+          patch(id, (m) => ({ ...m, capturing: false, steps: [...(m.steps ?? []), step] }));
+        }
       } catch {
         patch(id, (m) => ({ ...m, capturing: false }));
       }
@@ -481,7 +491,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={onEditName} />
               </HStack>
               <Text tone="secondary">
-                Chat as you would anywhere. {harnessed ? "Replies draw on what this context holds, and anything worth keeping is offered for the group to see." : `The assistant reads and records to ${context} as it goes, and every record can be undone.`}
+                Chat as you would anywhere. {harnessed ? "Replies draw on what this context holds, and anything worth keeping is recorded for the group to see." : `The assistant reads and records to ${context} as it goes, and every record can be undone.`}
               </Text>
               <HStack gap="xs" wrap justify="center">
                 {starters.map((s) => (
@@ -529,7 +539,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 {m.suggest && <SuggestionCard s={m.suggest} onRecord={() => record(m)} onDismiss={() => patch(m.id, (x) => ({ ...x, suggest: undefined }))} />}
                 {m.capturing && (
                   <Text tone="muted" style={small}>
-                    Checking for anything worth recording…
+                    Recording anything worth keeping…
                   </Text>
                 )}
                 {m.steps && m.steps.length > 0 && (
@@ -594,7 +604,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
                 <ChatIcon /> {provider.label} <ChevronDownIcon />
               </Button>
               <Text tone="muted" style={small}>
-                {harnessed ? "Replies freely, records only what you accept" : "Uses the context's tools"}
+                {harnessed ? "Replies freely, records what is worth keeping" : "Uses the context's tools"}
               </Text>
               {config.kind === "webllm" && (
                 <LinkButton style={small} onClick={onModel}>
