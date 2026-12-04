@@ -23,7 +23,7 @@ body {
   width: 100%;
   min-width: 0;
   cursor: pointer;
-  border-radius: var(--squonk-radii-sm, 6px);
+  border-radius: var(--squonk-roles-radius-item);
 }
 .vine-about:focus-visible {
   outline: 2px solid var(--squonk-colors-border-focus, currentColor);

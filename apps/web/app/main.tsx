@@ -571,7 +571,11 @@ function App() {
             </VStack>
           </button>
         ) : (
-          !showSidebar && <Brand />
+          !showSidebar && (
+            <a href={SITE} style={{ color: "inherit", textDecoration: "none" }} aria-label="Vine Context, the site">
+              <Brand />
+            </a>
+          )
         )}
       </div>
       {working && data && context && (

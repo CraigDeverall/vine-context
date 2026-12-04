@@ -159,7 +159,7 @@ function SuggestionCard({ s, onRecord, onDismiss }: { s: Suggestion; onRecord():
   const [busy, setBusy] = useState(false);
   const how = Object.keys(LINKED).find((k) => s.args[k]?.length);
   return (
-    <Block bordered radius="md" padding="sm" background="subtle">
+    <Block bordered radius="lg" padding="sm" background="subtle">
       <VStack gap="xs">
         <HStack gap="xs" align="center">
           <Text as="span" tone="muted">
@@ -496,7 +496,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
             if (m.from === "you")
               return (
                 <HStack key={m.id} justify="end">
-                  <Block background="subtle" radius="md" padding="sm" maxWidth="85%">
+                  <Block background="subtle" radius="lg" padding="sm" maxWidth="85%">
                     <Text style={{ whiteSpace: "pre-wrap" }}>{m.text}</Text>
                   </Block>
                 </HStack>
