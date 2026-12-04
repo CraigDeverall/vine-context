@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { tidyNote } from "./app/progress-note.js";
 import { FIRST_PERSON, NO_ANSWER, sameWords, turn, type Item } from "./models/chat.js";
+import { unlooped } from "./models/harness.js";
 import type { Ask, ChatProvider } from "./models/provider.js";
 
 /** A model that answers each step from a script, and keeps what it was asked. */
@@ -145,5 +146,18 @@ describe("the line under a progress bar", () => {
   it("leaves anything else as it came", () => {
     expect(tidyNote("Finish loading on WebGPU - apple")).toBe("Finish loading on WebGPU - apple");
     expect(tidyNote("The server answered.")).toBe("The server answered.");
+  });
+});
+
+describe("unlooped", () => {
+  it("cuts a reply where it starts repeating itself", () => {
+    const loop = Array.from({ length: 24 }, (_, i) => `${i + 1}. (clarify) We've got the date and time.`).join("\n");
+    expect(unlooped(loop)).toBe("(clarify) We've got the date and time.");
+    expect(unlooped("Thanks, noted. The party is on the 18th. Thanks, noted. The party is on the 18th.")).toBe("Thanks, noted. The party is on the 18th.");
+  });
+
+  it("leaves a reply that doesn't repeat as it was written", () => {
+    expect(unlooped(" Two things:\n1. The tap is on.\n2. The shed is locked. ")).toBe("Two things:\n1. The tap is on.\n2. The shed is locked.");
+    expect(unlooped("")).toBe("");
   });
 });

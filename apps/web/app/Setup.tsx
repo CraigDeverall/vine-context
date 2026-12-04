@@ -15,7 +15,7 @@ import { Text } from "@squonkstack/ui/text";
 import { VStack } from "@squonkstack/ui/vstack";
 import { useEffect, useState } from "react";
 import type React from "react";
-import { browserFit, browserModel, ChatModelFields, configOf, draftOf, incomplete, MODEL_BYTES } from "./ChatModel.js";
+import { browserFit, browserModel, ChatModelFields, chosenLocal, configOf, draftOf, incomplete, MODEL_BYTES } from "./ChatModel.js";
 import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
 import { gigabytes, runChecks, type Checks, type Settings } from "./settings.js";
@@ -49,7 +49,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
     void runChecks().then(setChecks);
   }, []);
   /** The one model offered for the browser, and whether this computer's graphics can run it. */
-  const small = browserModel(checks, draft.kept);
+  const small = browserModel(checks);
   const anyLocal = browserFit(checks, small).state !== "no";
   // The worker reports each file of a model as it arrives.
   useEffect(
@@ -62,7 +62,7 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
     [vine],
   );
 
-  const local = draft.choice === "browser" ? small : undefined;
+  const local = chosenLocal(draft, checks);
   const needs = (meaning ? EMBEDDER_BYTES : 0) + (meaning && rerank ? RERANKER_BYTES : 0) + (local ? MODEL_BYTES[local.id]! : 0);
   const tooBig = checks?.free !== undefined && needs > checks.free;
   const chat = configOf(draft, checks);

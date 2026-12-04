@@ -108,8 +108,9 @@ views in `apps/src` (`app/`):
   browser), or none. The choice is one form (`app/ChatModel.tsx`) in Set up,
   in Settings, and in the dialog that the model's button under the chat
   opens. It puts your own model first, and offers one model for the browser:
-  Qwen 3.5 0.8B, or Gemma 3 1B where the graphics can't run that. A browser
-  already set up with Qwen 3.5 2B keeps it.
+  SmolLM2 360M (since 4 Dec 2026; before, Qwen 3.5 0.8B, or Gemma 3 1B where
+  the graphics couldn't run that). A browser already set up with another of
+  the models keeps it.
 - **Which chat models this computer can run** (`models/gpu.ts`). Set up asks
   the browser about its graphics before anything is fetched and rules a model
   out where it is certain it can't run: no WebGPU, a software adapter, no
@@ -283,8 +284,17 @@ person's own model first.
 - SmolLM2 360M, tried a day later after Qwen 0.8B failed on an Android phone,
   took seven messages that state no fact for facts to record (two questions
   to look up, three unknowns, "Which of these should I double-check…" and
-  "Good evening!"), and linked one fact of four. It is not offered: the chat now records without asking, and
-  it would record questions as claims.
+  "Good evening!"), and linked one fact of four. It is the one offered all
+  the same (Craig's call, 4 Dec 2026): Qwen 0.8B took 41 s for a first reply
+  on that phone and lost the graphics on the second, and a model that works
+  is put ahead of one that records every message rightly. Whether it runs
+  on that phone has not been tried.
+  Tried by hand in the app (Chromium, the example): a question was answered
+  from the context in 2.6 to 2.9 s; "Hi there!" was added to the open
+  questions; one fact was recorded and another was not; and one reply was the
+  same line 24 times, so a free reply is now cut where it starts repeating
+  (`unlooped`, `models/harness.ts`) and asked for with a frequency penalty.
+  A browser already set up with another model is offered both.
 - Not tested: either model on the tuning sets, a prompt tuned for Gemma (the
   frozen prompt was tuned with Qwen 0.8B), and any Windows or weak-GPU
   machine. Whether either loads where Qwen 0.8B hung is not known.

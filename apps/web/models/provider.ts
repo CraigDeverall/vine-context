@@ -74,6 +74,16 @@ export const LOCAL_MODELS = [
     seconds: 4,
     tested: "The lightest on graphics memory, for a computer the others don't run on. In the same tests it chose the right action for 17 of 20 messages and got 14 fully right, but linked a new fact to the right item only 1 time of 4.",
   },
+  // The one offered (Craig, 4 Dec 2026): the smallest download and the least graphics memory (376 MB in WebLLM's list),
+  // so it runs where the others don't, a phone included. A model that works is put ahead of one that records every message rightly.
+  {
+    id: "SmolLM2-360M-Instruct-q4f16_1-MLC",
+    name: "SmolLM2, 360M",
+    download: "About 0.2 GB",
+    vramMb: 376,
+    seconds: 2,
+    tested: "The smallest, so it runs on most computers and phones. In the same tests it chose the right action for 12 of 20 messages and got 9 fully right, and linked a new fact to the right item 1 time of 4: it often records a question or a greeting as a fact.",
+  },
 ] as const;
 
 export const messages = (a: Ask) => [
@@ -153,7 +163,8 @@ export function webllm(model: string, create: CreateEngine = createWebllm): Chat
             messages: messages(a),
             temperature: 0,
             max_tokens: a.maxTokens ?? 120,
-            ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : {}),
+            // A reply in words is kept from going round in circles; the measured JSON steps are left as they were scored.
+            ...(a.schema ? { response_format: { type: "json_object", schema: JSON.stringify(a.schema) } } : { frequency_penalty: 0.6 }),
             extra_body: { enable_thinking: false },
           });
           noteWorked(model);
