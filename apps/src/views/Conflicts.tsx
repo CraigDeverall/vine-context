@@ -43,13 +43,13 @@ function split(row: Record<string, unknown>) {
 function Side({ item }: { item: [string, Item] | undefined }) {
   if (!item)
     return (
-      <Block padding="sm" radius="md" background="subtle" bordered style={sideStyle}>
+      <Block padding="sm" radius="base" background="subtle" bordered style={sideStyle}>
         <Text tone="muted">—</Text>
       </Block>
     );
   const [, i] = item;
   return (
-    <Block padding="sm" radius="md" background="subtle" bordered style={sideStyle}>
+    <Block padding="sm" radius="base" background="subtle" bordered style={sideStyle}>
       <VStack gap="xs">
         <Text>{label(i)}</Text>
         <Text tone="muted" style={small}>
