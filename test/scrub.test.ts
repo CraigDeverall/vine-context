@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { scrubber } from "../apps/src/views/scrub.js";
+import { asOfLabel, scrubber } from "../apps/src/views/scrub.js";
 
 // The Explorer's time slider: the graph follows it while dragged, and only the
 // newest load is shown.
@@ -63,5 +63,20 @@ describe("time slider loads", () => {
     replies.get(10)!("late");
     await p;
     expect(shown).toEqual([]);
+  });
+});
+
+// The label beside the slider: a history that spans a minute (a live demo) has
+// to show seconds, or every step reads the same.
+describe("time slider label", () => {
+  const t = Date.UTC(2026, 11, 3, 8, 25, 0);
+  it("shows seconds when the history is short, so each step reads differently", () => {
+    const a = asOfLabel(t, 60_000, "en-US", "UTC");
+    const b = asOfLabel(t + 12_000, 60_000, "en-US", "UTC");
+    expect(a).toBe("Dec 3, 2026, 8:25:00 AM");
+    expect(b).toBe("Dec 3, 2026, 8:25:12 AM");
+  });
+  it("rounds to the minute when the history spans days", () => {
+    expect(asOfLabel(t + 12_000, 9 * 86_400_000, "en-US", "UTC")).toBe("Dec 3, 2026, 8:25 AM");
   });
 });

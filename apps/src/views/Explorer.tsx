@@ -34,7 +34,7 @@ import { Text } from "@squonkstack/ui/text";
 import { TextField } from "@squonkstack/ui/text-field";
 import { VStack } from "@squonkstack/ui/vstack";
 import { usePoll, when, type Bridge } from "../bridge";
-import { scrubber } from "./scrub";
+import { asOfLabel, scrubber } from "./scrub";
 
 interface SNode {
   id: string;
@@ -246,7 +246,7 @@ export function Explorer({ b, open, fill = false }: { b: Bridge; open?: (p: Pane
             style={{ flex: 1, minWidth: 0, width: "100%", margin: 0, accentColor: "var(--squonk-colors-primary)" }}
           />
           <Text as="span" align="end" style={{ minWidth: "10em", fontVariantNumeric: "tabular-nums" }}>
-            {at ? new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "now"}
+            {at ? asOfLabel(at, range.max - range.min) : "now"}
           </Text>
         </HStack>
       )}
