@@ -56,3 +56,17 @@ export function scrubber<T>(
     },
   };
 }
+
+/**
+ * The slider's label for the moment `at`. It is only as precise as the
+ * slider's span needs: when the whole history fits in a few hours (a live
+ * demo, a fresh context) minutes are too coarse, every step reads the same,
+ * so the seconds are shown too.
+ */
+export function asOfLabel(at: number, span: number, locale?: string, timeZone?: string): string {
+  return new Date(at).toLocaleString(locale, {
+    dateStyle: "medium",
+    timeStyle: span < 6 * 3600_000 ? "medium" : "short",
+    ...(timeZone ? { timeZone } : {}),
+  });
+}
