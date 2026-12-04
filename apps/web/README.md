@@ -72,10 +72,11 @@ views in `apps/src` (`app/`):
     model what bears on it (what the reranker scores as unrelated is left
     out), and asks the measured one-step question of `models/chat.ts` (what
     does this message do?) so news is acknowledged rather than answered.
-    After the turn, a fact, a decision or an unknown is **offered** under
-    the reply ("Record this as a claim?"), named and linked as before; a
-    question the context had nothing on is offered as an open question.
-    Nothing is recorded unless the person says so. Checked by hand with
+    After the turn, a fact, a decision or an unknown is **recorded** without
+    asking, named and linked as before, and a question the context had
+    nothing on is added to the open questions; the receipt under the reply
+    can undo it. (Until 4 Dec 2026 each was offered, and recorded only when
+    the person said so; Craig asked for it to record by itself.) Checked by hand with
     Qwen 3.5 0.8B on the example: replies take 7 to 9 s; its wording is
     loose (it can conflate or drop part of a message), and the suggestions
     were right on the three messages tried. The chat test sets score the
@@ -107,8 +108,9 @@ views in `apps/src` (`app/`):
   browser), or none. The choice is one form (`app/ChatModel.tsx`) in Set up,
   in Settings, and in the dialog that the model's button under the chat
   opens. It puts your own model first, and offers one model for the browser:
-  Qwen 3.5 0.8B, or Gemma 3 1B where the graphics can't run that. A browser
-  already set up with Qwen 3.5 2B keeps it.
+  SmolLM2 360M (since 4 Dec 2026; before, Qwen 3.5 0.8B, or Gemma 3 1B where
+  the graphics couldn't run that). A browser already set up with another of
+  the models keeps it.
 - **Which chat models this computer can run** (`models/gpu.ts`). Set up asks
   the browser about its graphics before anything is fetched and rules a model
   out where it is certain it can't run: no WebGPU, a software adapter, no
@@ -264,6 +266,7 @@ person's own model first.
 | Qwen 3.5, 0.8B (from the table above) | about 0.4 GB | 1,629 MB | 19 / 20 | 17 / 20 | 4 / 4 | 0 | 3 / 5 | 5.1 |
 | Gemma 3, 1B (`gemma3-1b-it-q4f16_1-MLC`) | 0.6 GB | 711 MB | 17 / 20 | 14 / 20 | 1 / 4 | 0 | 4 / 5 | 4.2 |
 | LFM 2.5, 350M (`LFM2.5-350M-q4f16_1-MLC`) | 0.2 GB | 532 MB | 5 / 20 | 5 / 20 | 0 / 4 | 0 | 0 / 5 | 1.3 |
+| SmolLM2, 360M (`SmolLM2-360M-Instruct-q4f16_1-MLC`), run 4 Dec 2026 | 0.2 GB | 376 MB | 12 / 20 | 9 / 20 | 1 / 4 | 0 | 3 / 5 | 2.2 |
 
 - Gemma 3 1B is a bigger download than Qwen 0.8B, not a smaller one; only its
   stated GPU memory is lower. It recorded three of the four facts that should
@@ -278,6 +281,20 @@ person's own model first.
   shaky" for most messages. Its page was hidden for the run (`hidden_ms`
   79,094), which the check below found does not change timing; the actions
   are wrong either way.
+- SmolLM2 360M, tried a day later after Qwen 0.8B failed on an Android phone,
+  took seven messages that state no fact for facts to record (two questions
+  to look up, three unknowns, "Which of these should I double-check…" and
+  "Good evening!"), and linked one fact of four. It is the one offered all
+  the same (Craig's call, 4 Dec 2026): Qwen 0.8B took 41 s for a first reply
+  on that phone and lost the graphics on the second, and a model that works
+  is put ahead of one that records every message rightly. Whether it runs
+  on that phone has not been tried.
+  Tried by hand in the app (Chromium, the example): a question was answered
+  from the context in 2.6 to 2.9 s; "Hi there!" was added to the open
+  questions; one fact was recorded and another was not; and one reply was the
+  same line 24 times, so a free reply is now cut where it starts repeating
+  (`unlooped`, `models/harness.ts`) and asked for with a frequency penalty.
+  A browser already set up with another model is offered both.
 - Not tested: either model on the tuning sets, a prompt tuned for Gemma (the
   frozen prompt was tuned with Qwen 0.8B), and any Windows or weak-GPU
   machine. Whether either loads where Qwen 0.8B hung is not known.

@@ -48,6 +48,8 @@ describe("isGpuLoss", () => {
       // What a reply gets when the device goes under it, as on a phone that put the page in the background.
       "The current Object has already been disposed",
       "Failed to execute 'mapAsync' on 'GPUBuffer': Buffer was unmapped before mapping was resolved.",
+      // Chrome on Android, on the second message of a chat.
+      "Failed to execute 'mapAsync' on 'GPUBuffer': A valid external Instance reference no longer exists.",
     ])
       expect(isGpuLoss(new Error(said))).toBe(true);
     expect(isGpuLoss(Object.assign(new Error("gone"), { name: "DeviceLostError" }))).toBe(true);
