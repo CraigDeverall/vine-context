@@ -39,10 +39,13 @@ const COLOURS = {
   },
 };
 
+/** Corners, the same as vine-context.org's: 16px on a card or a dialog, 8px on a button or a field, 4px on a row or a tag. */
+const CORNERS = { borderRadiusPx: 8, controlRadiusPx: 8, pillControls: false };
+
 export function AppTheme({ children }: { children: ReactNode }) {
   const dark = useMedia("(prefers-color-scheme: dark)");
   return (
-    <SquonkThemeProvider mode={dark ? "dark" : "light"} withGlobalStyles primitives={{ colors: COLOURS.light, darkColors: COLOURS.dark, deriveFromPrimary: true, neutralTint: 0.15, indicatorStyle: "underline" }}>
+    <SquonkThemeProvider mode={dark ? "dark" : "light"} withGlobalStyles primitives={{ colors: COLOURS.light, darkColors: COLOURS.dark, deriveFromPrimary: true, neutralTint: 0.15, indicatorStyle: "underline", ...CORNERS }}>
       {children}
     </SquonkThemeProvider>
   );

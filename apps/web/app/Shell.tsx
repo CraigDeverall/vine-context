@@ -12,7 +12,8 @@ import { Badge } from "@squonkstack/ui/badge";
 import { Button } from "@squonkstack/ui/button";
 import { DropdownMenu, type DropdownMenuEntry } from "@squonkstack/ui/dropdown-menu";
 import { HStack } from "@squonkstack/ui/hstack";
-import { AddIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, LayersIcon, LogInIcon, SettingsIcon, ExternalLinkIcon } from "@squonkstack/ui/icon";
+import { AddIcon, ArrowLeftIcon, CheckIcon, ChevronDownIcon, DeleteIcon, EditIcon, LayersIcon, LogInIcon, SettingsIcon } from "@squonkstack/ui/icon";
+import { Link } from "@squonkstack/ui/link";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import type { IconProps } from "@squonkstack/ui/icon";
 import { Popover } from "@squonkstack/ui/popover";
@@ -211,6 +212,12 @@ export function SidebarBody(p: SidebarProps) {
           </>
         )}
       </nav>
+      {/* The way back to the site, by name: on a phone this drawer is the only place for it. */}
+      <div style={{ padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md)" }}>
+        <Link href={p.site} variant="subtle" underline="hover" style={{ display: "inline-flex", alignItems: "center", gap: "var(--squonk-spacing-xs)", minHeight: 32 }}>
+          <ArrowLeftIcon /> vine-context.org
+        </Link>
+      </div>
       <div style={{ borderTop: "1px solid var(--squonk-roles-color-divider)", padding: "var(--squonk-spacing-sm)" }}>
         <HStack gap="sm" align="center" justify="between">
           <HStack gap="xs" align="center" style={{ minWidth: 0 }}>
@@ -230,7 +237,6 @@ export function SidebarBody(p: SidebarProps) {
             </VStack>
           </HStack>
           <HStack gap="none">
-            <IconButton icon={<ExternalLinkIcon />} label="vine-context.org" variant="ghost" onClick={() => window.open(p.site, "_blank", "noopener")} />
             <IconButton icon={<SettingsIcon />} label="Settings" variant="ghost" onClick={p.onSettings} />
           </HStack>
         </HStack>
