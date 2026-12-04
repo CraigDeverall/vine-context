@@ -9,7 +9,8 @@ import modelYaml from "../../models/temporal-claims/model.yaml";
 import toolsYaml from "../../models/temporal-claims/tools.yaml";
 import instructions from "../../models/temporal-claims/instructions.md";
 import { version } from "../../package.json";
-import { fingerprint, loadIdentity, setName } from "../../src/core/identity.js";
+import { fingerprint, loadIdentity, NAME_RE, setName } from "../../src/core/identity.js";
+import { startingName } from "./app/names.js";
 import { LocalHost } from "../../src/host/client.js";
 import { Host, placeReplica, type HostOptions } from "../../src/host/host.js";
 import { hostDir } from "../../src/host/state.js";
@@ -77,20 +78,21 @@ async function prepareModels(p: { embedder?: boolean; reranker?: boolean }) {
  * change anything in it, and its change log is placed as a replica for the host to build the store from.
  * It is not shared: every visitor has the same key and the same context, so two that shared it would be one.
  */
-async function placeExample() {
+async function placeExample(chosen: string | undefined) {
   const res = await fetch(new URL("./example.json", self.location.href));
   if (!res.ok) throw new Error(`The example isn't here (${res.status}).`);
   const example = (await res.json()) as { identity: Record<string, string>; group: { id: string; name: string; secret: string }; changes: never[] };
   mkdirSync(DATA, { recursive: true });
-  writeFileSync(`${DATA}/identity.json`, JSON.stringify({ ...example.identity, name: EXAMPLE_NAME }, null, 1) + "\n");
+  // The visitor is the example's creator, under their own name (the host renames the creator when it starts),
+  // or a random one: never a name another of the example's members has.
+  const others = (example.changes as { kind: string; body?: { name?: string } }[]).filter((c) => c.kind === "add_member" && c.body?.name).map((c) => c.body!.name!);
+  const name = startingName(chosen, (n) => NAME_RE.test(n), others);
+  writeFileSync(`${DATA}/identity.json`, JSON.stringify({ ...example.identity, name }, null, 1) + "\n");
   const dir = hostDir(DATA, example.group.name);
   if (!placeReplica(DATA, example.group.name, example.group, example.changes, example.identity.publicKey)) throw new Error("This profile already has a different context with the example's name.");
   writeFileSync(`${dir}/sharing.json`, JSON.stringify({ on: false }) + "\n");
 }
-/** Who the visitor is in the example: its creator and admin. */
-const EXAMPLE_NAME = "Craig";
-
-async function boot(p: { profile?: string; user?: string; embedder?: "model" | "words"; rerank?: boolean; defer?: boolean; ice?: Ice; example?: boolean }) {
+async function boot(p: { profile?: string; user?: string; /** The name chosen in this browser, for a profile that has no identity yet. */ name?: string; embedder?: "model" | "words"; rerank?: boolean; defer?: boolean; ice?: Ice; example?: boolean }) {
   useRerank = Boolean(p.rerank);
   defaultIce = p.ice?.servers?.length ? p.ice : undefined;
   profile = /^[a-z0-9]{1,12}$/.test(p.profile ?? "") ? p.profile! : "main";
@@ -111,7 +113,11 @@ async function boot(p: { profile?: string; user?: string; embedder?: "model" | "
   });
   const saved = await persist(`vine-${profile}`, DATA);
   // Only into a profile that has nothing: never over an identity someone already has.
-  if (p.example && !existsSync(`${DATA}/identity.json`)) await placeExample();
+  if (!existsSync(`${DATA}/identity.json`)) {
+    if (p.example) await placeExample(p.name);
+    // A new identity starts with the name chosen in this browser, or a random first name until the page asks.
+    else setName(DATA, startingName(p.name, (n) => NAME_RE.test(n)));
+  }
   const me = loadIdentity(DATA);
   return { profile, version, saved_files: saved.files, slots_readable: saved.slots_readable, from_copy: saved.from_copy, name: me.name, fingerprint: fingerprint(me.publicKey), contexts: contexts() };
 }
@@ -284,7 +290,12 @@ const methods: Record<string, (p: any) => unknown> = {
     }
   },
   // The name other members see, for every context in this browser. A context that is open takes it when it next starts.
-  set_name: (p: { name: string }) => ({ name: setName(DATA, p.name), open: hosts.size }),
+  // Saved before it answers: the page loads again at once when a context is open, before the usual save would run.
+  set_name: async (p: { name: string }) => {
+    const name = setName(DATA, p.name);
+    await saveEverywhere();
+    return { name, open: hosts.size };
+  },
   stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries), model: { ...modelState }, reranker: { ...rerankState, on: useRerank } }),
   prepare_models: prepareModels,
   set_rerank: (p: { on: boolean }) => (useRerank = Boolean(p.on)),
