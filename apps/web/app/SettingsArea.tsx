@@ -27,7 +27,7 @@ import { Setup } from "./Setup.js";
 import type { Row, Vine } from "./vine.js";
 
 /** The name other members see, and the way to change it. One name for every context in this browser. */
-function NameForm({ vine, name, onSaved, onCancel }: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void; /** In a dialog: a way out beside Save. */ onCancel?(): void }) {
+export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void; /** In a dialog: a way out beside Save. */ onCancel?(): void; /** Asked on a first visit: the name offered can be kept as it is. */ first?: boolean }) {
   const [draft, setDraft] = useState(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -48,16 +48,20 @@ function NameForm({ vine, name, onSaved, onCancel }: { vine: Vine; name: string;
   return (
     <form onSubmit={save}>
       <VStack gap="sm">
-        <Text tone="secondary">What the other people in your contexts see beside what you record. It is the same in every context in this browser.</Text>
+        <Text tone="secondary">
+          {first
+            ? "The other people in your contexts see it beside what you record. Keep this one or type your own: you can change it later with the pencil beside your name."
+            : "What the other people in your contexts see beside what you record. It is the same in every context in this browser."}
+        </Text>
         <FieldRow>
-          <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" autoFocus={Boolean(onCancel)} />
+          <TextField label="Name" value={draft} onChange={(e) => (setDraft(e.target.value), setSaved(false))} error={error} fullWidth autoComplete="name" autoFocus={Boolean(onCancel || first)} />
           {onCancel && (
             <Button variant="ghost" disabled={busy} onClick={onCancel}>
               Cancel
             </Button>
           )}
-          <Button type="submit" variant="primary" pending={busy} disabled={busy || !draft.trim() || draft.trim() === name}>
-            Save
+          <Button type="submit" variant="primary" pending={busy} disabled={busy || !draft.trim() || (!first && draft.trim() === name)}>
+            {first ? "Continue" : "Save"}
           </Button>
         </FieldRow>
         {saved && <Text tone="success">Saved.</Text>}
@@ -83,6 +87,15 @@ export function NameDialog({ open, onClose, vine, name, onSaved }: { open: boole
     <Modal className="vine-modal" open={open} onClose={onClose} title="Your name" size="sm">
       {/* Made again each time it opens, so it starts from the name in use. */}
       {open && <NameForm vine={vine} name={name} onCancel={onClose} onSaved={(n, reload) => (onClose(), onSaved(n, reload))} />}
+    </Modal>
+  );
+}
+
+/** A first visit: the name others will see, asked for before anything else, with a random one offered. It can't be dismissed, only answered. */
+export function FirstNameDialog({ open, vine, name, onSaved }: { open: boolean; vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+  return (
+    <Modal className="vine-modal" open={open} title="What should people call you?" size="sm" closeOnBackdrop={false}>
+      {open && <NameForm vine={vine} name={name} first onSaved={onSaved} />}
     </Modal>
   );
 }

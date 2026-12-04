@@ -34,7 +34,8 @@ import { forgetView, lastKey as lastKeyOf, saveView, viewOf } from "./local.js";
 import { names } from "../../../src/p2p/advice.js";
 import { readIce, turnOf } from "./network.js";
 import { aboutRelay } from "../platform/wording.js";
-import { NameCard, NameDialog, SettingsArea } from "./SettingsArea.js";
+import { FirstNameDialog, NameCard, NameDialog, SettingsArea } from "./SettingsArea.js";
+import { NAME_CHOSEN, needsName } from "./names.js";
 import type { ContextData } from "./Context.js";
 import { ContextPanel, loadLayout, PANEL_INLINE, PeopleStack, saveLayout, SIDEBAR_INLINE, SidebarBody, Toggle, useMedia, type Layout } from "./Shell.js";
 import "./shell.css";
@@ -63,6 +64,8 @@ const goTo = (p: string) => {
 // Only once, and never for a browser that has been set up or was sent to a profile of its own.
 const WELCOMED = "vine-welcomed";
 const firstVisit = profile === "main" && !location.hash && !localStorage.getItem(WELCOMED) && !wasSetUp("main") && !localStorage.getItem("vine-known-main");
+// A browser that has never been used here is asked for the name others will see, before anything else, with a random one offered.
+const askName = needsName(localStorage, wasSetUp("main") || !!localStorage.getItem("vine-known-main"));
 
 /** What holds for every context, said where it is always in view. Each line is a property of vine, not a promise about this page. */
 function Assurances() {
@@ -279,10 +282,12 @@ function App() {
   const [notice, setNotice] = useState<string>();
   // What the worker was started with: changing it needs the page loaded again.
   const [bootedMeaning] = useState(settings.meaning);
+  /** The first-visit question about the name is open. */
+  const [askingName, setAskingName] = useState(askName);
 
   useEffect(() => {
     vine
-      .ask<Row>("boot", { profile, embedder: settings.meaning ? "model" : "words", rerank: settings.rerank, defer: !settings.done, ice: readIce(), example: isExample })
+      .ask<Row>("boot", { profile, embedder: settings.meaning ? "model" : "words", rerank: settings.rerank, defer: !settings.done, ice: readIce(), example: isExample, name: localStorage.getItem(NAME_CHOSEN) || undefined })
       .then(async (b) => {
         setBooted(b);
         // Asked for once the page is in use: a browser that agrees won't clear this page's storage when space runs short.
@@ -490,7 +495,7 @@ function App() {
       )}
       {working && isExample && !exampleSeen && (
         <Alert tone="info" variant="tinted" onDismiss={() => setExampleSeen(true)}>
-          This is an example, and here you are Craig, who started it. Drag the graph's slider back through ten days, select an item to see what it is linked to, and record things of your own. What you change stays in
+          This is an example, and here you are {String(booted?.name ?? "its creator")}, who started it. Drag the graph's slider back through ten days, select an item to see what it is linked to, and record things of your own. What you change stays in
           this browser.{" "}
           {settings.chat.kind === "none" && (
             <>
@@ -699,6 +704,18 @@ function App() {
         {(lost || deleted || notice || (working && ((isExample && !exampleSeen) || blockedJoin !== undefined || (!linked && unreachable.length > 0)))) && <div style={{ paddingBlock: "var(--squonk-spacing-xs)" }}>{noticeBar}</div>}
         <div style={{ flex: 1, minHeight: 0 }}>{main}</div>
       </main>
+      {booted && !failed && (
+        <FirstNameDialog
+          open={askingName}
+          vine={vine}
+          name={String(booted.name ?? "")}
+          onSaved={(name, reload) => {
+            localStorage.setItem(NAME_CHOSEN, name);
+            setAskingName(false);
+            renamed(name, reload);
+          }}
+        />
+      )}
       {booted && <NameDialog open={dialog === "name"} onClose={() => setDialog(undefined)} vine={vine} name={String(booted.name ?? "")} onSaved={renamed} />}
       <ChatModelDialog open={dialog === "model"} chat={settings.chat} onClose={() => setDialog(undefined)} onSave={(chat) => finishSetup({ ...settings, done: true, chat })} />
     </div>
