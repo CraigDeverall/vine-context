@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.19 (2026-12-04)
+
+### Tighter corners on the conflicts view
+
+The two sides of a conflict sit inside a card, so their corners are now the
+theme's smaller step (8px in the browser app, 12px in an agent's chat) in
+place of its largest. They had the most rounding of anything in the views.
+
 ## 0.2.18 (2026-12-04)
 
 ### The time slider's date shows seconds for a short history
