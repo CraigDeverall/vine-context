@@ -1,6 +1,6 @@
 {
   "name": "vine-context",
-  "version": "0.2.17",
+  "version": "0.2.18",
   "description": "Vine Context – P2P Shared Context Graphs. One Relate graph of claims and questions for a team and their AI agents, peer to peer. An AI skill plus a local MCP server.",
   "license": "Apache-2.0",
   "repository": {
