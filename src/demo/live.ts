@@ -22,7 +22,7 @@ import type { IceSource } from "../p2p/ice.js";
 import { joinWithCode } from "../p2p/join.js";
 import { parseCode } from "../p2p/link.js";
 import { memorySignaller, type SignalFactory } from "../p2p/signal.js";
-import { CAST, CREATOR, GRAPH_DESCRIPTION, GRAPH_NAME, NAMES, playScenario, STEPS, type Name, type Step } from "./scenario.js";
+import { CAST, CREATOR, GRAPH_DESCRIPTION, GRAPH_NAME, NAMES, playScenario, STEPS, STORY_CREATED, STORY_JOINED, StoryClock, storyTime, type Name, type Step } from "./scenario.js";
 
 export { NAMES, type Name };
 
@@ -81,9 +81,13 @@ export async function startDemo(o: DemoOptions = {}): Promise<Demo> {
   const say = o.narrate ?? (() => undefined);
   const root = o.tmp ?? mkdtempSync(join(tmpdir(), "vine-demo-"));
   const hosts: Host[] = [];
+  // The four hosts date their changes by the story's clock: 15 to 25 Nov 2026, not the minute it takes to replay.
+  // The clock lives in this process and only these hosts are given it.
+  const clock = new StoryClock();
+  clock.set(STORY_CREATED);
 
   const start = async (name: Name, dataDir: string): Promise<Member> => {
-    const host = await Host.start({ dataDir, graph: GRAPH_NAME, user: name, signal, ice, holdMs, log: o.log && ((m) => o.log!(`${name}: ${m}`)) });
+    const host = await Host.start({ dataDir, graph: GRAPH_NAME, user: name, signal, ice, holdMs, clock: clock.now, log: o.log && ((m) => o.log!(`${name}: ${m}`)) });
     hosts.push(host);
     host.startSharing();
     const local = await LocalHost.connect(host.socket);
@@ -107,6 +111,7 @@ export async function startDemo(o: DemoOptions = {}): Promise<Demo> {
     return m;
   };
   const members = { [CREATOR]: creator } as Record<Name, Member>;
+  clock.set(STORY_JOINED);
   for (const n of others) members[n] = await joinAs(n);
 
   // Who is sharing now. A member who is offline keeps a working copy, linked to nobody.
@@ -159,10 +164,13 @@ export async function startDemo(o: DemoOptions = {}): Promise<Demo> {
         first = false;
         // A step may answer or contradict what another member wrote: wait until that has reached its author.
         await waitFor("the last change to reach everyone", settled, 30_000 + holdMs);
+        clock.set(storyTime(step));
         say(`${i + 1}/${STEPS.length}  ${step.who} ${step.note}${"text" in step.args ? `: ${step.tool} “${String(step.args.text)}”` : ""}`);
       },
     );
     await waitFor("the last changes to reach everyone", settled, 30_000 + holdMs);
+    // The story is told. The hosts stay up, and what is written from here on is dated by the machine's clock.
+    clock.release();
     say("every copy now holds the same graph.");
   })();
   story.catch(() => undefined);

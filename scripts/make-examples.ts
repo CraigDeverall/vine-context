@@ -19,7 +19,7 @@ import { Graph, type Caller } from "../src/core/graph.ts";
 import { fingerprint, loadIdentity, type Identity } from "../src/core/identity.ts";
 import { packageRoot } from "../src/core/package-root.ts";
 import { b64u } from "../src/p2p/link.ts";
-import { CAST, CREATOR, GRAPH_DESCRIPTION, GRAPH_NAME, isPresence, playScenario, storyTime } from "../src/demo/scenario.ts";
+import { CAST, CREATOR, GRAPH_DESCRIPTION, GRAPH_NAME, isPresence, playScenario, STORY_CREATED, STORY_JOINED, storyTime } from "../src/demo/scenario.ts";
 
 type Row = Record<string, any>;
 const out = join(packageRoot(), "examples", "data");
@@ -70,13 +70,13 @@ async function build() {
   const ids = new Map<string, Identity>();
   for (const c of CAST) ids.set(c.name, loadIdentity(c.name === CREATOR ? out : join(keys, c.dir), c.name));
   const callers = Object.fromEntries([...ids].map(([name, i]) => [name, { id: name, key: i.publicKey, role: name === CREATOR ? "admin" : "contributor" } as Caller]));
-  const graphId = uuidv7(Date.parse(at(15, "08:30")));
+  const graphId = uuidv7(Date.parse(STORY_CREATED));
   const g = await Graph.open({ dataDir: scratch, name: GRAPH_NAME });
   const w = new Writer(graphId, g, ids);
   const creator = ids.get(CREATOR)!;
-  w.member(creator, "create", at(15, "08:30"), { name: GRAPH_NAME, creator_name: CREATOR, description: GRAPH_DESCRIPTION }, graphId);
+  w.member(creator, "create", STORY_CREATED, { name: GRAPH_NAME, creator_name: CREATOR, description: GRAPH_DESCRIPTION }, graphId);
   for (const c of CAST.filter((c) => c.name !== CREATOR))
-    w.member(creator, "add_member", at(15, "08:40"), { key: ids.get(c.name)!.publicKey, name: c.name, role: "contributor", invite: { id: `inv_${c.dir}`, label: `for ${c.name}` }, about: { agent: c.agent, platform: c.platform } });
+    w.member(creator, "add_member", STORY_JOINED, { key: ids.get(c.name)!.publicKey, name: c.name, role: "contributor", invite: { id: `inv_${c.dir}`, label: `for ${c.name}` }, about: { agent: c.agent, platform: c.platform } });
   await story(w, callers);
 
   const hostDir = join(out, "hosts", GRAPH_NAME);

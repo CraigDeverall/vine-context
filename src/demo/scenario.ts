@@ -211,6 +211,28 @@ export const STEPS: Step[] = [
 /** The step's moment in the story, as an ISO timestamp. */
 export const storyTime = (s: Step): string => `2026-11-${String(s.day).padStart(2, "0")}T${s.time}:00.000Z`;
 
+/** When the story's context is created, and when the others join it: before the first step. */
+export const STORY_CREATED = "2026-11-15T08:30:00.000Z";
+export const STORY_JOINED = "2026-11-15T08:40:00.000Z";
+
+/**
+ * The clock `vine demo` gives its hosts, so each change is dated when it
+ * happened in the story and not when it is replayed. It reads the time it was
+ * last set to; released, it reads the machine's clock again.
+ */
+export class StoryClock {
+  private at: number | undefined;
+  readonly now = (): number => this.at ?? Date.now();
+  set(iso: string): void {
+    const t = Date.parse(iso);
+    if (Number.isNaN(t)) throw new Error(`story clock: not a time: ${iso}`);
+    this.at = t;
+  }
+  release(): void {
+    this.at = undefined;
+  }
+}
+
 /** Fills in "@name" references from the ids of earlier steps. */
 function resolveArgs(args: Record<string, unknown>, ids: Map<string, string>): Record<string, unknown> {
   const one = (v: unknown): unknown => {

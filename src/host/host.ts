@@ -62,6 +62,12 @@ export interface HostOptions {
   rekeyWaitMs?: number;
   /** Overrides the mesh's ping, hello and connect times (tests). */
   meshTiming?: Pick<MeshOptions, "pingMs" | "helloMs" | "connectMs">;
+  /**
+   * The time, in ms, that this host's own changes are dated and their ids made from (default: the machine's clock).
+   * Only `vine demo` passes one, to date its story when it happened. It can only be given in code: no command,
+   * tool argument, socket request or environment variable sets it. Timers, links and invites keep the real time.
+   */
+  clock?(): number;
   log?(msg: string): void;
   onStop?(): void;
 }
@@ -284,17 +290,22 @@ export class Host {
 
   /** A new graph: this machine is its creator. */
   private async createGraph() {
-    const id = uuidv7();
+    const { id, at: now } = this.stamp();
     this.group = { id, name: this.o.graph, secret: b64u(randomBytes(32)) };
-    const now = new Date().toISOString();
     this.log.add(signChange({ id, graph: id, kind: "create", author: this.me, seq: 1, at: now, body: { name: this.o.graph, creator_name: this.identity.name } }, this.identity));
     writeGroup(this.o.dataDir, this.o.graph, this.group);
     await this.graph.reset();
   }
 
+  /** The id and time of a change made here, now: both from the one reading of the clock. */
+  private stamp(): { id: string; at: string } {
+    const ms = this.o.clock?.() ?? Date.now();
+    return { id: uuidv7(ms), at: new Date(ms).toISOString() };
+  }
+
   /** Makes, signs and logs a change at once (membership changes are never held). */
-  private signNow(kind: Change["kind"], body: Record<string, unknown>, at = new Date().toISOString()): Change {
-    const c = signChange({ id: uuidv7(), graph: this.group.id, kind, author: this.me, ...this.numbered(), at, body }, this.identity);
+  private signNow(kind: Change["kind"], body: Record<string, unknown>): Change {
+    const c = signChange({ ...this.stamp(), graph: this.group.id, kind, author: this.me, ...this.numbered(), body }, this.identity);
     this.log.add(c);
     return c;
   }
@@ -488,9 +499,9 @@ export class Host {
   private write(tool: string, args: unknown) {
     return this.serial(async () => {
       const caller = this.caller();
-      const now = new Date().toISOString();
+      const { id, at: now } = this.stamp();
       const p = await this.graph.prepare(tool, args, caller, now);
-      const change: Unsigned = { id: uuidv7(), graph: this.group.id, kind: p.kind, author: this.me, at: now, body: p.body };
+      const change: Unsigned = { id, graph: this.group.id, kind: p.kind, author: this.me, at: now, body: p.body };
       const r = await this.applyData(change, true);
       if (r.status === "refused") throw new ToolError(`That change can't be made: ${r.reason}.`);
       const until = Date.now() + this.holdMs;
