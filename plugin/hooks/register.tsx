@@ -692,22 +692,43 @@ export const register: Register = on => {
     const d = a.digest?.at(-1)
     const main = a.contexts.find(c => c.writes_here)?.name ?? a.context
     // The latest news: what others' changes meant for you if that's newest, else the latest change from someone else.
-    const news = d && (!l || d.at >= l.at) ? `${short(plain(d.lines[0] ?? ''), 70)} (${ago(d.at, now)})` : l ? `${l.by} ${short(plain(l.summary), 60)} (${ago(l.at, now)})` : ''
+    const digestNewest = d && (!l || d.at >= l.at)
+    const news = digestNewest ? `${short(plain(d.lines[0] ?? ''), 70)} (${ago(d.at, now)})` : l ? `${l.by} ${short(plain(l.summary), 60)} (${ago(l.at, now)})` : ''
+    const fullNews = digestNewest ? `${plain(d.lines[0] ?? '')} (${ago(d.at, now)})` : l ? `${l.by} ${plain(l.summary)} (${ago(l.at, now)})` : ''
     const more = a.contexts.filter(c => c.name !== main).map(c => ` +${c.name}`).join('')
+    const contexts = `${main}${more}`
+    // Too long to be sure it fits on one row: the pointer on the band shows all of it.
+    const long = contexts.length + fullNews.length > 60
     return (
-      <Box flexDirection="row" gap={1} alignItems="center" width="100%">
-        <Text color={a.sharing ? 'green' : undefined} dimColor={!a.sharing}>
-          ●
-        </Text>
-        <Button key="band-contexts" label={`${main}${more}`} plain onPress={() => void openPane($, true)} />
-        {/* The news takes the free room, so who's here and the open arrow sit at the right end. */}
-        <Box flexGrow={1} flexShrink={1}>
-          <Text dimColor wrap="truncate-end">
-            {news ? `· ${news}` : ''}
+      <Box key="band" flexDirection="column" width="100%">
+        {/* minWidth 0 lets the names and the news give up room, so who's here and the open arrow always stay at the right end. */}
+        <Box flexDirection="row" gap={1} alignItems="center" width="100%">
+          <Text color={a.sharing ? 'green' : undefined} dimColor={!a.sharing}>
+            ●
           </Text>
+          <Box flexShrink={1} minWidth={0} overflow="hidden">
+            <Button key="band-contexts" plain onPress={() => void openPane($, true)}>
+              <Text wrap="truncate-end">{contexts}</Text>
+            </Button>
+          </Box>
+          <Box flexGrow={1} flexShrink={1} minWidth={0} overflow="hidden">
+            <Text dimColor wrap="truncate-end">
+              {news ? `· ${news}` : ''}
+            </Text>
+          </Box>
+          <Box flexDirection="row" gap={1} alignItems="center" flexShrink={0}>
+            <Text dimColor>{a.sharing ? (away ? `${a.online.length}/${away} online` : 'just you') : 'offline'}</Text>
+            <Button key="open-context" label="❯" onPress={() => void openPane($)} />
+          </Box>
         </Box>
-        <Text dimColor>{a.sharing ? (away ? `${a.online.length}/${away} online` : 'just you') : 'offline'}</Text>
-        <Button key="open-context" label="❯" onPress={() => void openPane($)} />
+        {long && (
+          <Box display="none" hover={{ display: 'flex' }}>
+            <Text dimColor wrap="wrap">
+              {contexts}
+              {fullNews ? ` · ${fullNews}` : ''}
+            </Text>
+          </Box>
+        )}
       </Box>
     )
   })
@@ -748,22 +769,25 @@ export const register: Register = on => {
 
     const split = (key: string, main: unknown, side: unknown, align: 'center' | 'flex-start' = 'flex-start') => {
       const actions = [side].flat().filter(Boolean)
-      const buttons = actions.length > 0 && (
-        <Box flexDirection="row" gap="xs" flexWrap="wrap" flexShrink={0} alignItems="center">
-          {actions}
-        </Box>
-      )
+      // Stacked, the buttons have the row to themselves and may wrap; beside the text they
+      // keep their full width (a wrapping box there got squeezed narrower than its labels).
+      const buttons = (wrap: boolean) =>
+        actions.length > 0 && (
+          <Box flexDirection="row" gap="xs" flexWrap={wrap ? 'wrap' : 'nowrap'} flexShrink={0} alignItems="center">
+            {actions}
+          </Box>
+        )
       return narrow ? (
         <Box key={key} flexDirection="column" gap="xs">
           <Box flexDirection="column">{main}</Box>
-          {buttons}
+          {buttons(true)}
         </Box>
       ) : (
         <Box key={key} flexDirection="row" gap={1} justifyContent="space-between" alignItems={align}>
-          <Box flexDirection="column" flexShrink={1}>
+          <Box flexDirection="column" flexShrink={1} minWidth={0}>
             {main}
           </Box>
-          {buttons}
+          {buttons(false)}
         </Box>
       )
     }
