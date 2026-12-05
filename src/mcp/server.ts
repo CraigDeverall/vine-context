@@ -138,7 +138,7 @@ const contextArg = z.string().regex(GRAPH_RE).optional();
 export const SNAPSHOT_PAGE_CHARS = 20_000;
 
 /** One page of a snapshot, as `recent` gives it with `snapshot_page`. */
-export type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schema"]; page: number; pages: number; stamp: string };
+type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schema"]; page: number; pages: number; stamp: string };
 
 /**
  * One page of a snapshot, for a host that caps the size of a tool's result
@@ -148,7 +148,7 @@ export type SnapshotPage = Omit<Snapshot, "schema"> & { schema?: Snapshot["schem
  * caller can tell pages of two different snapshots apart, and skip fetching
  * the rest when it already holds that one. The schema is on page 0 only.
  */
-export function snapshotPage(snap: Snapshot, page: number, budget = SNAPSHOT_PAGE_CHARS): SnapshotPage {
+function snapshotPage(snap: Snapshot, page: number, budget = SNAPSHOT_PAGE_CHARS): SnapshotPage {
   const pages: { nodes: Snapshot["nodes"]; edges: Snapshot["edges"] }[] = [{ nodes: [], edges: [] }];
   let used = 0;
   const put = (size: number) => {

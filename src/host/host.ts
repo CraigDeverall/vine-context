@@ -41,7 +41,7 @@ import { appendNews } from "./news.js";
 import { InviteStore, hostDir, inviteLink, isLive, socketPath } from "./state.js";
 
 /** How long a write stays on this machine, where Undo removes it without trace, before it is sent. */
-export const HOLD_MS = Number(process.env.VINE_HOLD_MS ?? 10_000);
+const HOLD_MS = Number(process.env.VINE_HOLD_MS ?? 10_000);
 
 export interface HostOptions {
   dataDir: string;

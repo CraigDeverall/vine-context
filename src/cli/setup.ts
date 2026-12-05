@@ -25,7 +25,7 @@ import { bundleHome, installer } from "../core/install-kind.js";
 import { packageInfo } from "../core/package-root.js";
 import type { Prompter } from "./prompt.js";
 
-export type Agent = "claude" | "codex";
+type Agent = "claude" | "codex";
 type TurnChoice = "cloudflare" | "custom" | "none";
 
 export interface SetupOptions {
@@ -47,7 +47,7 @@ interface StepResult {
   commands?: string[];
 }
 
-export interface RunResult {
+interface RunResult {
   status: number | null;
   stdout: string;
 }
