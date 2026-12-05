@@ -1,9 +1,15 @@
 // A turn with a model that chooses its own tools always ends in words. From the repo root:
 //   npx vitest run --config apps/web/vitest.config.ts
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { agentTurn, describeSteps, type ToolSpec, type Wire } from "./models/agent.js";
+import { agentTurn, describeSteps, toSchema, type ToolSpec, type Wire } from "./models/agent.js";
 
-const ADD: ToolSpec = { name: "add_claim", title: "Add a claim", description: "Record a claim", kind: "write", input: { text: { type: "string", required: true } } } as unknown as ToolSpec;
+const ADD: ToolSpec = {
+  name: "add_claim",
+  title: "Add a claim",
+  description: "Record a claim",
+  kind: "write",
+  input: { text: { type: "string", required: true }, source: { type: "string" } },
+} as unknown as ToolSpec;
 
 /** A model server that answers each request from a script, and keeps the bodies it was sent. */
 function server(answers: object[]) {
@@ -51,6 +57,27 @@ describe("agentTurn", () => {
     const t = await agentTurn(opts, [], "We demo on Friday");
     expect(t.reply).toBe("Recorded.");
     expect(sent).toHaveLength(2);
+  });
+});
+
+describe("tool inputs the model doesn't know", () => {
+  it("tells the model a tool takes no other inputs", () => {
+    expect(toSchema(ADD.input).additionalProperties).toBe(false);
+  });
+
+  it("leaves out a key the tool doesn't take, makes the call, and tells the model", async () => {
+    // Seen from gpt-5.4-mini: add_claim with a recorded_by the tool doesn't take, which failed the whole call.
+    const args = { text: "Amber Heron is testing the browser app.", source: "Amber Heron", recorded_by: "Amber Heron" };
+    const stray = { id: "c1", type: "function", function: { name: "add_claim", arguments: JSON.stringify(args) } };
+    const sent = server([{ role: "assistant", content: "", tool_calls: [stray] }, { role: "assistant", content: "Recorded." }]);
+    const calls: [string, object][] = [];
+    const t = await agentTurn({ ...opts, call: async (tool: string, a: object) => (calls.push([tool, a]), { id: "c_1" }) }, [], "I'm testing");
+    expect(calls).toEqual([["add_claim", { text: args.text, source: "Amber Heron" }]]);
+    expect(t.steps[0]).toMatchObject({ args: { text: args.text, source: "Amber Heron" }, ignored: ["recorded_by"], result: { id: "c_1" } });
+    expect(t.steps[0]!.error).toBeUndefined();
+    const result = sent[1].messages.find((m: any) => m.role === "tool").content as string;
+    expect(result).toMatch(/doesn't take "recorded_by".*It takes: text, source\./);
+    expect(result).toContain('{"id":"c_1"}');
   });
 });
 
