@@ -3,7 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { tidyNote } from "./app/progress-note.js";
 import { FIRST_PERSON, NO_ANSWER, sameWords, turn, type Item } from "./models/chat.js";
-import { unlooped } from "./models/harness.js";
+import { freeReply, repeats, unlooped, type History } from "./models/harness.js";
 import type { Ask, ChatProvider } from "./models/provider.js";
 
 /** A model that answers each step from a script, and keeps what it was asked. */
@@ -159,5 +159,59 @@ describe("unlooped", () => {
   it("leaves a reply that doesn't repeat as it was written", () => {
     expect(unlooped(" Two things:\n1. The tap is on.\n2. The shed is locked. ")).toBe("Two things:\n1. The tap is on.\n2. The shed is locked.");
     expect(unlooped("")).toBe("");
+  });
+});
+
+// The turns SmolLM2 360M gave on 5 Dec 2026: its first reply, then that reply's last paragraphs as the next.
+const BOOK = "I'm a 38-year-old male. I've been working as an engineer for 10 years, and I've recently started to explore the idea of writing a book. I've always wanted to write about my experiences and the challenges I've faced in my career.\n\nI've been thinking about what kind of book would be most interesting, and what themes I'd like to explore. I'm considering writing about the challenges of being an engineer.\n\nI'd love to get feedback on this idea, so that I can refine it further. What do you think?";
+const COPY = "I've been thinking about what kind of book would be most interesting, and what themes I'd like to explore. I'm considering writing about the challenges of being an engineer.\n\nI'd love to get feedback on this idea, so that I can refine it further. What do you think?";
+
+describe("repeats", () => {
+  it("finds a reply that copies an earlier one", () => {
+    expect(repeats(COPY, ["Hello there.", BOOK])).toBe(true);
+  });
+
+  it("lets a new reply through, and a short one even when it was said before", () => {
+    expect(repeats("I can't look up the weather, but MetService has the forecast for Waikanae tomorrow.", [BOOK])).toBe(false);
+    expect(repeats("Thanks, noted.", ["Thanks, noted."])).toBe(false);
+    expect(repeats(COPY, [])).toBe(false);
+  });
+});
+
+describe("freeReply", () => {
+  const h = { context: "home" };
+  const history: History = [
+    { role: "user", content: "I'm a 38 yo male." },
+    { role: "assistant", content: BOOK },
+  ];
+  /** A model that gives these replies in turn, and keeps the history it was sent each time. */
+  function replying(...replies: string[]): ChatProvider & { sent: number[] } {
+    const sent: number[] = [];
+    return {
+      label: "stand-in",
+      sent,
+      async prepare() {},
+      async complete(a: Ask) {
+        sent.push(a.history?.length ?? 0);
+        return replies[sent.length - 1] ?? "";
+      },
+    };
+  }
+
+  it("asks again without the conversation when the reply copies an earlier one", async () => {
+    const model = replying(COPY, "This chat is yours alone. What would you like to talk about?");
+    expect(await freeReply(model, h, history, "This is my personal chat.", [])).toBe("This chat is yours alone. What would you like to talk about?");
+    expect(model.sent).toEqual([2, 0]);
+  });
+
+  it("gives nothing when the reply asked again still copies", async () => {
+    const model = replying(COPY, COPY);
+    expect(await freeReply(model, h, history, "This is my personal chat.", [])).toBe("");
+  });
+
+  it("asks once when the reply is new", async () => {
+    const model = replying("Good to know.");
+    expect(await freeReply(model, h, history, "This is my personal chat.", [])).toBe("Good to know.");
+    expect(model.sent).toEqual([2]);
   });
 });

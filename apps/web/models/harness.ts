@@ -69,10 +69,40 @@ export function harnessSystem(h: HarnessContext, items: Item[], does: Does = "ot
   return lines.join("\n\n");
 }
 
-/** One free reply, with the conversation so far and what the before-turn hook found. */
+/**
+ * One free reply, with the conversation so far and what the before-turn hook found.
+ *
+ * A reply that copies an earlier one is asked for again without the conversation, and is given up ("") if it
+ * still copies one. Each copy goes back as history and is copied again, so one bad reply becomes every
+ * reply after it (SmolLM2 360M, 5 Dec 2026: its made-up text about writing a book came back, word for word,
+ * as its reply to "This is my personal chat." and to a question about the weather).
+ */
 export async function freeReply(model: ChatProvider, h: HarnessContext, history: History, say: string, items: Item[], does: Does = "other"): Promise<string> {
-  const text = await model.complete({ system: harnessSystem(h, items, does), history: history.slice(-HISTORY), user: say, maxTokens: 400 });
-  return unlooped(text);
+  const earlier = history.filter((m) => m.role === "assistant").map((m) => m.content);
+  const ask = (past: History) => model.complete({ system: harnessSystem(h, items, does), history: past, user: say, maxTokens: 400 }).then(unlooped);
+  const text = await ask(history.slice(-HISTORY));
+  if (!repeats(text, earlier)) return text;
+  const again = await ask([]);
+  return repeats(again, earlier) ? "" : again;
+}
+
+/** Runs of three words, the way a copied passage is told from a reply that only shares a phrase or two. */
+function shingles(text: string): string[] {
+  const words = text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+  return words.slice(2).map((_, i) => words.slice(i, i + 3).join(" "));
+}
+
+/**
+ * Whether a reply is mostly a copy of one of the earlier replies: most of its three-word runs are found in
+ * that one. A short reply ("Thanks, noted.") is never a copy: short replies are said again with good reason.
+ */
+export function repeats(reply: string, earlier: string[]): boolean {
+  const runs = shingles(reply);
+  if (runs.length < 6) return false;
+  return earlier.some((e) => {
+    const seen = new Set(shingles(e));
+    return runs.filter((r) => seen.has(r)).length / runs.length >= 0.6;
+  });
 }
 
 /**
