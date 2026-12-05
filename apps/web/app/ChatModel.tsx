@@ -24,14 +24,12 @@ import { providerFor } from "./provider-cache.js";
 import { runChecks, type Checks } from "./settings.js";
 
 type LocalModel = (typeof LOCAL_MODELS)[number];
-/** "browser" is the model offered; "kept" is another one this browser was set up with before. */
-export type ChatChoice = "server" | "browser" | "kept" | "none";
+/** "browser" is the one model offered for running in the browser. */
+export type ChatChoice = "server" | "browser" | "none";
 
 /** What the form holds while it is being filled in. */
 export interface ChatDraft {
   choice: ChatChoice;
-  /** The in-browser model this browser was already set up with, if it isn't the one offered: it stays a choice. */
-  kept?: string;
   baseUrl: string;
   model: string;
   apiKey: string;
@@ -40,19 +38,14 @@ export interface ChatDraft {
 /** Download sizes, for saying what Set up will fetch. */
 export const MODEL_BYTES: Record<string, number> = { "Qwen3.5-0.8B-q4f16_1-MLC": 0.4e9, "Qwen3.5-2B-q4f16_1-MLC": 1.0e9, "gemma3-1b-it-q4f16_1-MLC": 0.6e9, "SmolLM2-360M-Instruct-q4f16_1-MLC": 0.2e9 };
 
-/** The in-browser model offered to a browser that has none yet: the smallest, which nothing lighter can stand in for. */
-const LIGHTEST: LocalModel[] = [LOCAL_MODELS[3]];
+/** The one model offered for running in the browser (Craig, 5 Dec 2026): SmolLM2 360M, the smallest. A browser set up
+ *  with one of the larger models before moves to it; the others stay in LOCAL_MODELS for the chat tests only. */
+const OFFERED: LocalModel = LOCAL_MODELS.find((m) => m.id === "SmolLM2-360M-Instruct-q4f16_1-MLC")!;
 
-/** The one model offered for running in the browser: the lightest that its graphics can run (the lightest of all while that isn't known, or if none can). */
-export function browserModel(checks: Checks | undefined): LocalModel {
-  return (checks && LIGHTEST.find((m) => fit(checks.gpu, m.vramMb, lostAt(m.id)).state !== "no")) || LIGHTEST[0]!;
-}
-
-/** The other in-browser model this browser already has, which it may go on using. */
-export const keptModel = (d: ChatDraft, checks: Checks | undefined): LocalModel | undefined => LOCAL_MODELS.find((m) => m.id === d.kept && m.id !== browserModel(checks).id);
+export const browserModel = (_checks?: Checks): LocalModel => OFFERED;
 
 /** The in-browser model the form's choice stands for, if it is one. */
-export const chosenLocal = (d: ChatDraft, checks: Checks | undefined): LocalModel | undefined => (d.choice === "browser" ? browserModel(checks) : d.choice === "kept" ? keptModel(d, checks) : undefined);
+export const chosenLocal = (d: ChatDraft, checks: Checks | undefined): LocalModel | undefined => (d.choice === "browser" ? browserModel(checks) : undefined);
 
 /** Whether the model offered can run here: "no" means the choice is turned off. */
 export const browserFit = (checks: Checks | undefined, m: LocalModel) => (checks ? fit(checks.gpu, m.vramMb, lostAt(m.id)) : { state: "ok" as const, why: undefined });
@@ -67,8 +60,7 @@ const PRESETS = [
 
 export function draftOf(chat: ProviderConfig): ChatDraft {
   if (chat.kind === "openai") return { choice: "server", baseUrl: chat.baseUrl, model: chat.model, apiKey: chat.apiKey ?? "" };
-  const kept = chat.kind === "webllm" && chat.model !== LIGHTEST[0]!.id && LOCAL_MODELS.some((m) => m.id === chat.model);
-  return { choice: kept ? "kept" : chat.kind === "webllm" ? "browser" : "none", ...(kept ? { kept: chat.model } : {}), baseUrl: PRESETS[0].baseUrl, model: PRESETS[0].model, apiKey: "" };
+  return { choice: chat.kind === "webllm" ? "browser" : "none", baseUrl: PRESETS[0].baseUrl, model: PRESETS[0].model, apiKey: "" };
 }
 
 export function configOf(d: ChatDraft, checks: Checks | undefined): ProviderConfig {
@@ -85,8 +77,6 @@ export const incomplete = (d: ChatDraft) => d.choice === "server" && (!d.baseUrl
 export function ChatModelFields({ draft, onChange, checks, disabled = false }: { draft: ChatDraft; onChange(d: ChatDraft): void; checks?: Checks; disabled?: boolean }) {
   const small = browserModel(checks);
   const smallFit = browserFit(checks, small);
-  const kept = keptModel(draft, checks);
-  const keptFit = kept && browserFit(checks, kept);
   const preset = PRESETS.find((p) => p.baseUrl === draft.baseUrl.trim());
   // A model that can't run here isn't left chosen: the person would only find out after the download.
   useEffect(() => {
@@ -114,16 +104,6 @@ export function ChatModelFields({ draft, onChange, checks, disabled = false }: {
             helperText: `${smallFit.why ? `${smallFit.state === "no" ? "Can't run here" : "May not run here"}: ${smallFit.why} ` : ""}A small model, to try the chat with nothing to sign up for. ${small.download} to download, and about ${small.seconds} seconds a reply. Nothing you say leaves this browser.`,
             disabled: disabled || smallFit.state === "no",
           },
-          ...(kept && keptFit
-            ? [
-                {
-                  value: "kept" as const,
-                  label: `${kept.name}, in this browser`,
-                  helperText: `${keptFit.why ? `${keptFit.state === "no" ? "Can't run here" : "May not run here"}: ${keptFit.why} ` : ""}The model this browser was set up with: bigger and slower (about ${kept.seconds} seconds a reply), and it records more accurately.`,
-                  disabled: disabled || keptFit.state === "no",
-                },
-              ]
-            : []),
           { value: "none", label: "No chat", helperText: "Use the forms. Everything chat does can be done from them.", disabled },
         ]}
       />

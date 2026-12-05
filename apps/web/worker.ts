@@ -289,12 +289,17 @@ const methods: Record<string, (p: any) => unknown> = {
       return once();
     }
   },
-  // The name other members see, for every context in this browser. A context that is open takes it when it next starts.
-  // Saved before it answers: the page loads again at once when a context is open, before the usual save would run.
+  // The name other members see, for every context in this browser. A context that is open takes it now, as a
+  // rename in its graph; one that isn't takes it when it next starts. The page stays as it is.
   set_name: async (p: { name: string }) => {
     const name = setName(DATA, p.name);
     await saveEverywhere();
-    return { name, open: hosts.size };
+    const failed: { context: string; error: string }[] = [];
+    for (const [context, h] of hosts) {
+      await recovering.get(context)?.catch(() => undefined);
+      await h.local.request("rename", { name }).catch((e: Error) => failed.push({ context, error: String(e?.message ?? e) }));
+    }
+    return { name, failed };
   },
   stats: () => ({ ...counts, recoveries: Object.fromEntries(recoveries), model: { ...modelState }, reranker: { ...rerankState, on: useRerank } }),
   prepare_models: prepareModels,

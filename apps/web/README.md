@@ -110,8 +110,9 @@ views in `apps/src` (`app/`):
   in Settings, and in the dialog that the model's button under the chat
   opens. It puts your own model first, and offers one model for the browser:
   SmolLM2 360M (since 4 Dec 2026; before, Qwen 3.5 0.8B, or Gemma 3 1B where
-  the graphics couldn't run that). A browser already set up with another of
-  the models keeps it.
+  the graphics couldn't run that). Since 5 Dec 2026 it is the only one: a
+  browser set up with another of the models moves to it. The others stay in
+  `LOCAL_MODELS` for the chat tests.
 - **Which chat models this computer can run** (`models/gpu.ts`). Set up asks
   the browser about its graphics before anything is fetched and rules a model
   out where it is certain it can't run: no WebGPU, a software adapter, no

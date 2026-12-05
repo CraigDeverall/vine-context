@@ -15,13 +15,17 @@ export interface Settings {
 }
 
 // The reranker is on: on a real context it put the right claim first 14 times of 20 where search alone did 10 (see README.md).
-export const DEFAULTS: Settings = { done: false, meaning: true, rerank: true, chat: { kind: "webllm", model: "SmolLM2-360M-Instruct-q4f16_1-MLC" } };
+/** The one chat model offered for running in the browser. */
+const OFFERED = "SmolLM2-360M-Instruct-q4f16_1-MLC";
+export const DEFAULTS: Settings = { done: false, meaning: true, rerank: true, chat: { kind: "webllm", model: OFFERED } };
 const key = (profile: string) => `vine-settings-${profile}`;
 
 export function loadSettings(profile: string): Settings {
   try {
     // A profile that was never set up (the example's) takes what the main one was set up with: the models are the browser's, not the profile's.
-    return { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(key(profile)) ?? localStorage.getItem(key("main")) ?? "null") ?? {}) };
+    const s: Settings = { ...DEFAULTS, ...(JSON.parse(localStorage.getItem(key(profile)) ?? localStorage.getItem(key("main")) ?? "null") ?? {}) };
+    // One model is offered for the browser now (5 Dec 2026): a browser set up with a larger one moves to it.
+    return s.chat.kind === "webllm" && s.chat.model !== OFFERED ? { ...s, chat: DEFAULTS.chat } : s;
   } catch {
     return { ...DEFAULTS };
   }
