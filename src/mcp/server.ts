@@ -117,7 +117,6 @@ interface SessionOptions {
   ice: IceSource;
   /** How long join_context waits for the person who made the code to answer. */
   joinWaitMs?: number;
-  /** Where contexts live. */
   dataDir?: string;
   /** The chat's id (Claude Code's session id): its contexts are remembered under it. Without one, the choice lasts this session. */
   chat?: string;
@@ -1208,7 +1207,7 @@ export class Session {
       {
         title: "Choose this chat's contexts",
         description:
-          "Make a context on this machine (context_info lists your_contexts) this chat's context, replacing the ones it had; the chat keeps it when reopened. " +
+          "Switch this chat to a context on this machine (context_info lists your_contexts), replacing the ones it had; the chat keeps it when reopened. " +
           "A name that isn't here yet starts a new context of your own. It saves all claims and questions by default; only if the person wants it kept to a topic, pass the topic as `description`. " +
           "Mode `add` uses it alongside the chat's others (most chats need one). Mode `remove` takes it out of the chat (without a name, all of them); nothing is deleted.",
         inputSchema: {
