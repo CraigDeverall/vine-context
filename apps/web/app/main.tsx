@@ -11,12 +11,14 @@ import { Container } from "@squonkstack/ui/container";
 import { Heading } from "@squonkstack/ui/heading";
 import { HStack } from "@squonkstack/ui/hstack";
 import { Footer } from "@squonkstack/ui/footer";
+import { Grid } from "@squonkstack/ui/grid";
 import { ArrowLeftIcon, DetailPanelCloseIcon, DetailPanelOpenIcon, ExploreIcon, ExternalLinkIcon, LaptopIcon, LockIcon, MenuIcon, NetworkIcon, SidebarCloseIcon, SidebarOpenIcon, VerifiedIcon } from "@squonkstack/ui/icon";
 import { Drawer } from "@squonkstack/ui/drawer";
 import { ResizableHandle, ResizablePanel, ResizablePanels } from "@squonkstack/ui/resizable-panels";
 import { Sidebar } from "@squonkstack/ui/sidebar";
 import { IconButton } from "@squonkstack/ui/icon-button";
 import { Link } from "@squonkstack/ui/link";
+import { Modal } from "@squonkstack/ui/modal";
 import { Spinner } from "@squonkstack/ui/spinner";
 import { Split } from "@squonkstack/ui/split";
 import { Text } from "@squonkstack/ui/text";
@@ -62,7 +64,7 @@ const goTo = (p: string) => {
   location.hash = p === "main" ? "" : `p=${p}`;
   location.reload();
 };
-// A first visit opens on the example, so there is a graph to look at before anything is asked for or fetched.
+// A first visit asks whether to explore the example (the hackathon demo) or start fresh, before anything is fetched.
 // Only once, and never for a browser that has been set up or was sent to a profile of its own.
 const WELCOMED = "vine-welcomed";
 const firstVisit = profile === "main" && !location.hash && !localStorage.getItem(WELCOMED) && !wasSetUp("main") && !localStorage.getItem("vine-known-main");
@@ -701,7 +703,7 @@ function App() {
       )}
       {framed && !sidebarInline && (
         <Drawer open={drawer === "chats"} onClose={() => setDrawer(undefined)} placement="start" size="sm" title="Chats" showCloseButton>
-          <div style={{ height: "100%" }}>
+          <div>
             <SidebarBody {...sidebarProps} />
           </div>
         </Drawer>
@@ -732,12 +734,61 @@ function App() {
 // Installable, and opens with no network (sw.js). Not on a test server's other pages, and never in the way of the app starting.
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) void navigator.serviceWorker.register("./sw.js").catch(() => undefined);
 
-if (firstVisit) {
-  localStorage.setItem(WELCOMED, "1");
-  goTo(EXAMPLE);
-} else
-  createRoot(document.getElementById("root")!).render(
-    <AppTheme>
-      <App />
-    </AppTheme>,
+/**
+ * The first visit's question: the example, or a start of one's own. Asked before the app starts, so nothing runs
+ * or is fetched until it is answered, and asked again on a reload until it is.
+ */
+function FirstChoice() {
+  const [fresh, setFresh] = useState(false);
+  const choose = (example: boolean) => {
+    localStorage.setItem(WELCOMED, "1");
+    if (example) goTo(EXAMPLE);
+    else setFresh(true);
+  };
+  if (fresh) return <App />;
+  return (
+    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+      <div style={{ padding: "var(--squonk-spacing-md)" }}>
+        <Brand />
+      </div>
+      <div style={{ flex: 1 }} />
+      <Assurances />
+      <Modal className="vine-modal" open title="Welcome to Vine Context" size="lg" closeOnBackdrop={false}>
+        <VStack gap="md">
+          <Text tone="secondary">
+            Vine Context keeps what a group knows as dated claims and open questions. It runs in this browser, with no account and no server, and shares straight with the people you invite.
+          </Text>
+          <Grid minColumnWidth="16rem" gap="md">
+            <Card variant="outlined">
+              <VStack gap="sm">
+                <Heading level={3}>Explore the hackathon demo</Heading>
+                <Text tone="secondary">
+                  An example context, with its graph: four people building Vine Context for the Relate by Neo4j hackathon over ten days. Nothing is downloaded.
+                </Text>
+                <HStack justify="end">
+                  <Button variant="primary" onClick={() => choose(true)}>
+                    Explore the demo
+                  </Button>
+                </HStack>
+              </VStack>
+            </Card>
+            <Card variant="outlined">
+              <VStack gap="sm">
+                <Heading level={3}>Start fresh</Heading>
+                <Text tone="secondary">An empty start of your own: choose a name and what to download, then start a context or join one with a code someone sent you.</Text>
+                <HStack justify="end">
+                  <Button variant="secondary" onClick={() => choose(false)}>
+                    Start fresh
+                  </Button>
+                </HStack>
+              </VStack>
+            </Card>
+          </Grid>
+          <Text tone="muted">You can open the demo later from Start or join a context.</Text>
+        </VStack>
+      </Modal>
+    </div>
   );
+}
+
+createRoot(document.getElementById("root")!).render(<AppTheme>{firstVisit ? <FirstChoice /> : <App />}</AppTheme>);
