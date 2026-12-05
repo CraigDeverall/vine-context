@@ -372,10 +372,11 @@ function App() {
     setSettingUp(false);
     if (s.meaning !== bootedMeaning) location.reload();
   };
-  // A context that is open takes a new name when it next starts: so, load the page again.
-  const renamed = (name: string, reload: boolean) => {
+  // Open contexts take a new name at once (the worker renames you in each), so the page stays as it is: the
+  // context's people are read again, since a rename of your own sends no "changed".
+  const renamed = (name: string) => {
     setBooted((b) => (b ? { ...b, name } : b));
-    if (reload) location.reload();
+    void refresh().catch(() => undefined);
   };
 
   let body;
@@ -546,7 +547,7 @@ function App() {
   const graphOn = layout.graph;
   const panelOn = panelInline ? layout.panel : drawer === "panel";
   const header = framed && (
-    <header style={{ display: "flex", alignItems: "center", gap: "var(--squonk-spacing-sm)", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-md)", minHeight: 52, borderBottom: "1px solid var(--squonk-roles-color-divider)" }}>
+    <header style={{ display: "flex", alignItems: "center", gap: roomy ? "var(--squonk-spacing-md)" : "var(--squonk-spacing-xs)", padding: roomy ? "var(--squonk-spacing-sm) var(--squonk-spacing-md) var(--squonk-spacing-sm) var(--squonk-spacing-lg)" : "var(--squonk-spacing-xs) var(--squonk-spacing-sm)", minHeight: roomy ? 60 : 52, borderBottom: "1px solid var(--squonk-roles-color-divider)" }}>
       {!showSidebar && (
         <IconButton
           icon={sidebarInline ? <SidebarOpenIcon /> : <MenuIcon />}
@@ -579,7 +580,7 @@ function App() {
         )}
       </div>
       {working && data && context && (
-        <HStack gap="xs" align="center" style={{ flex: "none" }}>
+        <HStack gap={roomy ? "sm" : "xs"} align="center" style={{ flex: "none" }}>
           <PeopleStack vine={vine} context={context} data={data} canInvite={!isExample} compact={!sidebarInline} onEditName={() => setDialog("name")} />
           {/* The graph is a page: its button says so in words, and takes you there and back. */}
           <Button variant={graphOn ? "secondary" : "ghost"} aria-pressed={graphOn} aria-label="View the graph" onClick={() => setLayout((l) => ({ ...l, graph: !l.graph }))}>
@@ -713,10 +714,10 @@ function App() {
           open={askingName}
           vine={vine}
           name={String(booted.name ?? "")}
-          onSaved={(name, reload) => {
+          onSaved={(name) => {
             localStorage.setItem(NAME_CHOSEN, name);
             setAskingName(false);
-            renamed(name, reload);
+            renamed(name);
           }}
         />
       )}

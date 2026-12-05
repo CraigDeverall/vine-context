@@ -261,11 +261,11 @@ export function PeopleStack({ vine, context, data, canInvite, compact = false, o
         <button
           type="button"
           aria-label={`People: ${people.length}, ${linked} linked`}
-          style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: "var(--squonk-spacing-xs)", padding: "2px var(--squonk-spacing-xs)", borderRadius: "var(--squonk-roles-radius-list-item)" }}
+          style={{ all: "unset", cursor: "pointer", display: "flex", alignItems: "center", gap: "var(--squonk-spacing-sm)", padding: "var(--squonk-spacing-xs) var(--squonk-spacing-sm)", borderRadius: "var(--squonk-roles-radius-list-item)" }}
         >
           <span style={{ display: "flex" }}>
             {shown.map((p, i) => (
-              <span key={p.fingerprint ?? p.name} style={{ marginInlineStart: i ? -8 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)", position: "relative" }}>
+              <span key={p.fingerprint ?? p.name} style={{ marginInlineStart: i ? -6 : 0, borderRadius: "50%", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)", position: "relative" }}>
                 <Avatar name={String(p.name)} />
                 {p.online && p.name !== data.info.you?.name && (
                   <span aria-hidden style={{ position: "absolute", right: 0, bottom: 0, width: 9, height: 9, borderRadius: "50%", background: "var(--squonk-colors-success)", boxShadow: "0 0 0 2px var(--squonk-colors-background-default)" }} />

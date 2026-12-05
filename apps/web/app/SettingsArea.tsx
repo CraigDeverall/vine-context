@@ -27,7 +27,7 @@ import { Setup } from "./Setup.js";
 import type { Row, Vine } from "./vine.js";
 
 /** The name other members see, and the way to change it. One name for every context in this browser. */
-export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void; /** In a dialog: a way out beside Save. */ onCancel?(): void; /** Asked on a first visit: the name offered can be kept as it is. */ first?: boolean }) {
+export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine; name: string; /** `whole`: every open context took it. */ onSaved(name: string, whole: boolean): void; /** In a dialog: a way out beside Save. */ onCancel?(): void; /** Asked on a first visit: the name offered can be kept as it is. */ first?: boolean }) {
   const [draft, setDraft] = useState(name);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -39,8 +39,11 @@ export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine;
     vine
       .ask<Row>("set_name", { name: draft })
       .then((r) => {
-        setSaved(true);
-        onSaved(String(r.name), Number(r.open) > 0);
+        // Saved for every context; one where someone else already has the name keeps the old one there.
+        const failed = (r.failed as { context: string; error: string }[] | undefined) ?? [];
+        if (failed.length) setError(failed.map((f) => `${f.context}: ${f.error}`).join(" "));
+        else setSaved(true);
+        onSaved(String(r.name), failed.length === 0);
       })
       .catch((err) => setError(String(err?.message ?? err)))
       .finally(() => setBusy(false));
@@ -70,7 +73,7 @@ export function NameForm({ vine, name, onSaved, onCancel, first }: { vine: Vine;
   );
 }
 
-export function NameCard(p: { vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+export function NameCard(p: { vine: Vine; name: string; onSaved(name: string): void }) {
   return (
     <Card variant="outlined">
       <VStack gap="sm">
@@ -82,17 +85,17 @@ export function NameCard(p: { vine: Vine; name: string; onSaved(name: string, re
 }
 
 /** Changing your name from wherever it is shown: the pencil beside it opens this. */
-export function NameDialog({ open, onClose, vine, name, onSaved }: { open: boolean; onClose(): void; vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+export function NameDialog({ open, onClose, vine, name, onSaved }: { open: boolean; onClose(): void; vine: Vine; name: string; onSaved(name: string): void }) {
   return (
     <Modal className="vine-modal" open={open} onClose={onClose} title="Your name" size="sm">
       {/* Made again each time it opens, so it starts from the name in use. */}
-      {open && <NameForm vine={vine} name={name} onCancel={onClose} onSaved={(n, reload) => (onClose(), onSaved(n, reload))} />}
+      {open && <NameForm vine={vine} name={name} onCancel={onClose} onSaved={(n, whole) => (whole && onClose(), onSaved(n))} />}
     </Modal>
   );
 }
 
 /** A first visit: the name others will see, asked for before anything else, with a random one offered. It can't be dismissed, only answered. */
-export function FirstNameDialog({ open, vine, name, onSaved }: { open: boolean; vine: Vine; name: string; onSaved(name: string, reload: boolean): void }) {
+export function FirstNameDialog({ open, vine, name, onSaved }: { open: boolean; vine: Vine; name: string; onSaved(name: string): void }) {
   return (
     <Modal className="vine-modal" open={open} title="What should people call you?" size="sm" closeOnBackdrop={false}>
       {open && <NameForm vine={vine} name={name} first onSaved={onSaved} />}
@@ -275,7 +278,7 @@ export function SettingsArea({
   about?: { description?: string | null; admin: boolean; onChanged(): void };
   onBack(): void;
   onSettings(s: Settings): void;
-  onName(name: string, reload: boolean): void;
+  onName(name: string): void;
 }) {
   return (
     <VStack gap="lg">
