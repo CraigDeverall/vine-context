@@ -2,9 +2,11 @@
 // the example story through their own hosts and syncing over WebRTC. One of
 // them goes offline part way through, writes to his own copy, and catches up.
 
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { startDemo, type Demo, type Member } from "../src/demo/live.js";
-import { CREATOR, NAMES, STEPS } from "../src/demo/scenario.js";
+import { CREATOR, GRAPH_NAME, NAMES, STEPS, STORY_CREATED, STORY_JOINED, storyTime } from "../src/demo/scenario.js";
 import { tempDir } from "./helpers.js";
 
 type Row = Record<string, any>;
@@ -60,6 +62,28 @@ describe("vine demo", () => {
       expect(open.some((t) => t.startsWith("Why did CI never start"))).toBe(false);
       expect(await m.call<Row[]>("beliefs", {})).toHaveLength(a.length);
     }
+
+    // Every change is dated when it happened in the story, 15 to 25 Nov 2026, on every copy: none carries the time of the replay,
+    // and no copy refused one for being dated in the past.
+    const logs = all.map((m) => readFileSync(join(m.dataDir, "hosts", GRAPH_NAME, "changes.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as Row));
+    for (const log of logs) {
+      expect(log.map((c) => c.id).sort()).toEqual(logs[0]!.map((c) => c.id).sort());
+      const times = log.map((c) => c.at as string).sort();
+      expect(times[0]).toBe(STORY_CREATED);
+      expect(times.at(-1)).toBe(storyTime(STEPS.at(-1)!));
+      expect(new Set(log.filter((c) => c.kind === "add_member").map((c) => c.at))).toEqual(new Set([STORY_JOINED]));
+    }
+    // So the explorer's time slider replays days, on a copy that got the changes from the others:
+    // on 16 Nov one machine still hosted the graph, and by the end that claim had been replaced.
+    const peer = demo.members.Craiginator;
+    const standing = async (at?: string) => ((await peer.local.request<Row>("snapshot", at ? { at } : {})).nodes as Row[]).filter((n) => !n.ended).map((n) => String(n.title));
+    const early = await standing("2026-11-16T00:00:00.000Z");
+    expect(early.some((t) => t.startsWith("One machine hosts the graph"))).toBe(true);
+    expect(early.some((t) => t.startsWith("Every member keeps a full copy"))).toBe(false);
+    expect(early.length).toBeLessThan((await standing()).length);
+    // The story over, the hosts are back on the machine's clock.
+    const after = await demo.members[CREATOR].call<Row>("add_claim", { text: "Written after the story" });
+    expect(Math.abs(parseInt(String(after.change).replace(/-/g, "").slice(0, 12), 16) - Date.now())).toBeLessThan(60_000);
 
     // Every step was narrated; Craig went offline and came back to news of what the others' writes meant for him.
     expect(lines.filter((l) => new RegExp(`^\\d+/${STEPS.length} `).test(l))).toHaveLength(STEPS.length);
