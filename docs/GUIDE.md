@@ -181,6 +181,8 @@ Agents with a command for it:
 | Claude Code, without the plugin | `claude mcp add vine-context -- vine mcp` |
 | Codex, without the plugin | `codex mcp add vine-context -- vine mcp` |
 
+If the agent can't start `vine` (opencode, for one, says it won't connect), `vine` isn't on the PATH it sees. Run `which vine` and use the full path it prints in place of `vine`. If it prints nothing, npm installed vine into a folder that isn't on your PATH: `npm prefix -g` shows that folder, and its `bin` folder (on Windows, the folder itself) belongs on your PATH. Or start vine through npx instead, with `npx -y vine-context mcp` as the command (`-y`, because npx otherwise stops to ask before it downloads, and an MCP server can't answer).
+
 Agents with a settings file take this entry, then need a restart:
 
 ```json

@@ -106,13 +106,16 @@ const OTHER_AGENTS_URL = "https://github.com/vine-context/vine-context/blob/main
  * What to tell someone whose agent isn't Claude Code or Codex: the command an
  * MCP agent starts, and the entry most of them take in their MCP settings. It
  * uses vine's full path when known, because an app started from the Dock or
- * the Start menu often can't see the shell's PATH.
+ * the Start menu often can't see the shell's PATH. With no vine on the PATH, a
+ * bare `vine` would fail to start, so it goes through npx instead; `-y`
+ * because npx's "Ok to proceed?" would hang an MCP server nobody can answer.
  */
 function otherAgentLines(vine: string | undefined): string[] {
-  const command = vine ?? "vine";
-  const entry = ["{", '  "mcpServers": {', `    "vine-context": { "command": ${JSON.stringify(command)}, "args": ["mcp"] }`, "  }", "}"];
+  const [command, args] = vine ? [vine, ["mcp"]] : ["npx", ["-y", "vine-context", "mcp"]];
+  const entry = ["{", '  "mcpServers": {', `    "vine-context": { "command": ${JSON.stringify(command)}, "args": ${JSON.stringify(args).replace(/,/g, ", ")} }`, "  }", "}"];
   return [
     "  Vine works with any agent that can start a local MCP server.",
+    ...(vine ? [] : ["", "  vine isn't on your PATH, so these start it through npx. Once `vine` is on your PATH, `vine mcp` starts sooner."]),
     "",
     "  Add this to the agent's MCP settings:",
     "",
@@ -120,7 +123,7 @@ function otherAgentLines(vine: string | undefined): string[] {
     "",
     "  Or, where it asks for a command to run:",
     "",
-    `      ${shown(command, ["mcp"])}`,
+    `      ${shown(command, args)}`,
     "",
     "  Where each agent keeps its settings:",
     `      ${OTHER_AGENTS_URL}`,
@@ -239,7 +242,18 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
       note(`${why.charAt(0).toUpperCase()}${why.slice(1)}.`);
       if (await d.prompt.confirm(`    Install vine-context ${d.version} globally with npm?`, true)) {
         const ok = act("npm", ["install", "-g", `vine-context@${d.version}`], commands);
-        record({ step: "vine", status: dry ? "would" : ok ? "done" : "failed", detail: dry ? `would install vine-context ${d.version}` : ok ? `installed vine-context ${d.version}` : "npm install failed (see above)", commands });
+        if (dry || !ok) record({ step: "vine", status: dry ? "would" : "failed", detail: dry ? `would install vine-context ${d.version}` : "npm install failed (see above)", commands });
+        else {
+          // npm can succeed and still leave vine out of reach: its global folder isn't on every PATH (nvm, a custom prefix).
+          const now = d.which("vine");
+          const nowHave = now ? d.query(now, ["--version"]).stdout.trim() : "";
+          if (!now) {
+            const folder = d.platform === "win32" ? "that folder" : "the bin folder inside it";
+            record({ step: "vine", status: "warn", detail: `installed vine-context ${d.version}, but vine still isn't on your PATH: npm's global folder isn't on it. \`npm prefix -g\` shows the folder: add ${folder} to your PATH, then open a new terminal`, commands });
+          } else if (nowHave && older(nowHave, d.version)) {
+            record({ step: "vine", status: "warn", detail: `installed vine-context ${d.version}, but an older vine comes first on your PATH (${now}, ${nowHave}). Remove it, or put npm's global folder (\`npm prefix -g\`) ahead of it`, commands });
+          } else record({ step: "vine", status: "done", detail: `installed vine-context ${d.version}`, commands });
+        }
       } else record({ step: "vine", status: "skipped", detail: `not installed: run \`npm install -g vine-context\` before using the plugin` });
     }
   }
