@@ -69,10 +69,46 @@ export function harnessSystem(h: HarnessContext, items: Item[], does: Does = "ot
   return lines.join("\n\n");
 }
 
-/** One free reply, with the conversation so far and what the before-turn hook found. */
+/**
+ * One free reply, with the conversation so far and what the before-turn hook found.
+ *
+ * A reply that copies an earlier one is asked for again without the conversation, and is given up ("") if it
+ * still copies one. Each copy goes back as history and is copied again, so one bad reply becomes every
+ * reply after it (SmolLM2 360M, 5 Dec 2026: its made-up text about writing a book came back, word for word,
+ * as its reply to "This is my personal chat." and to a question about the weather).
+ */
 export async function freeReply(model: ChatProvider, h: HarnessContext, history: History, say: string, items: Item[], does: Does = "other"): Promise<string> {
-  const text = await model.complete({ system: harnessSystem(h, items, does), history: history.slice(-HISTORY), user: say, maxTokens: 400 });
-  return unlooped(text);
+  const earlier = history.filter((m) => m.role === "assistant").map((m) => m.content);
+  const ask = (past: History) => model.complete({ system: harnessSystem(h, items, does), history: past, user: say, maxTokens: 400 }).then(unlooped);
+  const text = await ask(history.slice(-HISTORY));
+  if (!repeats(text, earlier)) return text;
+  const again = await ask([]);
+  return repeats(again, earlier) ? "" : again;
+}
+
+const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+
+/** Runs of three words, the way a copied passage is told from a reply that only shares a phrase or two. */
+function shingles(text: string): string[] {
+  const w = words(text);
+  return w.slice(2).map((_, i) => w.slice(i, i + 3).join(" "));
+}
+
+/**
+ * Whether a reply is a copy of one of the earlier replies. A longer reply is one when most of its three-word
+ * runs are found in one of them; a short one, too short for that to tell, when its words are found in one, in
+ * order (SmolLM2 360M, 5 Dec 2026: "I'm a 38-year-old male." as its reply to three messages in a row).
+ */
+export function repeats(reply: string, earlier: string[]): boolean {
+  const runs = shingles(reply);
+  if (runs.length < 6) {
+    const said = words(reply).join(" ");
+    return !!said && earlier.some((e) => ` ${words(e).join(" ")} `.includes(` ${said} `));
+  }
+  return earlier.some((e) => {
+    const seen = new Set(shingles(e));
+    return runs.filter((r) => seen.has(r)).length / runs.length >= 0.6;
+  });
 }
 
 /**
