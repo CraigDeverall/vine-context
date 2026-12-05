@@ -10,7 +10,9 @@ else runs on the visitor's computer: their contexts, search, and chat.
 Built with `@squonkstack/ui` and the Vine Context theme, the same as vine's
 views in `apps/src` (`app/`):
 
-- **A first visit opens on the example** (`app/main.tsx`), with its graph
+- **A first visit asks first** (`app/main.tsx`, `FirstChoice`): explore the
+  hackathon demo (the example) or start fresh. Nothing runs until it is
+  answered. The demo opens with its graph
   filling the page and nothing fetched: no Set up, search by words, chat off.
   The note over it offers **Turn on chat** (Settings, Search and chat) and
   **Start or join a context of your own**, which goes to Set up. It happens
