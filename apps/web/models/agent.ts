@@ -24,6 +24,8 @@ export interface AgentStep {
   args: Row;
   result?: unknown;
   error?: string;
+  /** Keys the model sent that the tool doesn't take: left out of the call, and the model is told. */
+  ignored?: string[];
   ms: number;
 }
 export interface AgentTurn {
@@ -54,7 +56,22 @@ export function toSchema(input: Record<string, Row> = {}): Row {
     properties[name] = p;
     if (f.required) required.push(name);
   }
-  return { type: "object", properties, required };
+  // Says to the model that these are the only inputs. Not OpenAI's `strict: true`: that wants every input
+  // required (optional ones as nullable), which local servers often refuse, so a stray key is also dropped
+  // before the call (`agentTurn`).
+  return { type: "object", properties, required, additionalProperties: false };
+}
+
+/** Splits a model's arguments into those the tool takes and the names of those it doesn't. */
+export function knownArgs(tool: ToolSpec, args: Row): { args: Row; ignored: string[] } {
+  const takes = tool.input ?? {};
+  const kept: Row = {};
+  const ignored: string[] = [];
+  for (const [k, v] of Object.entries(args ?? {})) {
+    if (Object.hasOwn(takes, k)) kept[k] = v;
+    else ignored.push(k);
+  }
+  return { args: kept, ignored };
 }
 
 export interface AgentOptions {
@@ -143,8 +160,15 @@ export async function agentTurn(o: AgentOptions, wire: Wire, say: string): Promi
       const t0 = performance.now();
       const step: AgentStep = { tool: String(c.function?.name ?? ""), args: {}, ms: 0 };
       try {
-        step.args = JSON.parse(c.function?.arguments || "{}");
-        if (!o.tools.some((t) => t.name === step.tool)) throw new Error(`There is no tool called ${step.tool}.`);
+        const parsed = JSON.parse(c.function?.arguments || "{}");
+        step.args = parsed;
+        const tool = o.tools.find((t) => t.name === step.tool);
+        if (!tool) throw new Error(`There is no tool called ${step.tool}.`);
+        // A model sometimes adds a key the tool doesn't take (recorded_by, say). The tool would refuse the whole
+        // call for it, so the key is left out, and the result tells the model.
+        const known = knownArgs(tool, parsed);
+        step.args = known.args;
+        if (known.ignored.length) step.ignored = known.ignored;
         step.result = await o.call(step.tool, step.args);
       } catch (e) {
         // The model is told what went wrong, as an agent is, and can try again.
@@ -153,7 +177,10 @@ export async function agentTurn(o: AgentOptions, wire: Wire, say: string): Promi
       step.ms = Math.round(performance.now() - t0);
       steps.push(step);
       o.onStep?.(step);
-      const content = step.error ? `Error: ${step.error}` : JSON.stringify(step.result ?? null);
+      const note = step.ignored
+        ? `Note: ${step.tool} doesn't take ${step.ignored.map((k) => `"${k}"`).join(", ")}, so ${step.ignored.length === 1 ? "it was" : "they were"} left out. It takes: ${Object.keys(o.tools.find((t) => t.name === step.tool)?.input ?? {}).join(", ") || "nothing"}.\n`
+        : "";
+      const content = note + (step.error ? `Error: ${step.error}` : JSON.stringify(step.result ?? null));
       wire.push({ role: "tool", tool_call_id: c.id, content: content.length > RESULT_CHARS ? `${content.slice(0, RESULT_CHARS)}… (cut short)` : content });
     }
   }
