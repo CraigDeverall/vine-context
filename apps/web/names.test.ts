@@ -3,7 +3,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { NAME_RE } from "../../src/core/identity.js";
-import { FIRST_NAMES, NAME_CHOSEN, needsName, randomFirstName, startingName } from "./app/names.js";
+import { ADJECTIVES, ANIMALS, isSillyName, NAME_CHOSEN, needsName, randomSillyName, SILLY_NAMES, startingName } from "./app/names.js";
 import { NameForm } from "./app/SettingsArea.js";
 import type { Vine } from "./app/vine.js";
 
@@ -17,31 +17,38 @@ function storage(init: Record<string, string> = {}) {
 }
 
 describe("the starting name", () => {
-  it("is a first name from a long, varied list, and never the maintainer's", () => {
-    expect(FIRST_NAMES.length).toBeGreaterThanOrEqual(80);
-    expect(new Set(FIRST_NAMES).size).toBe(FIRST_NAMES.length);
-    for (const n of FIRST_NAMES) expect(valid(n)).toBe(true);
-    expect(FIRST_NAMES.some((n) => /craig/i.test(n))).toBe(false);
+  it("is a silly name: a word and an animal with the same first letter, from a long list", () => {
+    expect(SILLY_NAMES.length).toBeGreaterThanOrEqual(200);
+    expect(new Set(SILLY_NAMES).size).toBe(SILLY_NAMES.length);
+    for (const l of Object.keys(ADJECTIVES)) expect(ANIMALS[l]?.length).toBeGreaterThan(0);
+    for (const n of SILLY_NAMES) {
+      expect(valid(n)).toBe(true);
+      const [a, b] = n.split(" ");
+      expect(a![0]).toBe(b![0]);
+    }
+    expect(SILLY_NAMES).toContain("Zany Zebra");
+    expect(SILLY_NAMES).toContain("Emotional Emu");
   });
 
   it("is picked at random", () => {
-    expect(randomFirstName(() => 0)).toBe(FIRST_NAMES[0]);
-    expect(randomFirstName(() => 0.9999)).toBe(FIRST_NAMES.at(-1));
-    const seen = new Set(Array.from({ length: 200 }, () => randomFirstName()));
-    expect(seen.size).toBeGreaterThan(20);
+    expect(randomSillyName(() => 0)).toBe("Agile Aardvark");
+    expect(randomSillyName(() => 0.9999)).toBe("Zippy Zorilla");
+    const seen = new Set(Array.from({ length: 200 }, () => randomSillyName()));
+    expect(seen.size).toBeGreaterThan(50);
+    for (const n of seen) expect(isSillyName(n)).toBe(true);
   });
 
   it("is the name chosen in this browser when there is one", () => {
     expect(startingName("  Aroha  ", valid)).toBe("Aroha");
   });
 
-  it("is a random first name when nothing valid was chosen", () => {
-    for (const chosen of [undefined, "", "   ", "-bad", "x".repeat(41)]) expect(FIRST_NAMES).toContain(startingName(chosen, valid));
+  it("is a random silly name when nothing valid was chosen", () => {
+    for (const chosen of [undefined, "", "   ", "-bad", "x".repeat(41)]) expect(isSillyName(startingName(chosen, valid))).toBe(true);
   });
 
   it("is never a name someone else in the context has", () => {
-    expect(startingName("Craigslist", valid, ["Craigslist"], () => 0)).toBe(FIRST_NAMES[0]);
-    expect(startingName(undefined, valid, [FIRST_NAMES[0]!], () => 0)).toBe(FIRST_NAMES[1]);
+    expect(startingName("Craigslist", valid, ["Craigslist"], () => 0)).toBe("Agile Aardvark");
+    expect(startingName(undefined, valid, ["Agile Aardvark"], () => 0)).toBe(SILLY_NAMES.find((n) => n !== "Agile Aardvark"));
   });
 });
 

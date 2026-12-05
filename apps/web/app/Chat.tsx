@@ -46,6 +46,7 @@ import { Graph } from "./Graph.js";
 import { saveView } from "./local.js";
 import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
+import { isSillyName } from "./names.js";
 import type { Row, Vine } from "./vine.js";
 
 /** One tool call made for a reply. */
@@ -486,7 +487,7 @@ export function Chat({ vine, profile, context, config, data, chatId, onChatId, o
             <VStack gap="md" align="center" style={{ paddingBlock: "12vh 2rem", textAlign: "center" }}>
               <HStack gap="xxs" align="center" justify="center">
                 <Heading level={2} as="h2">
-                  {data.info.you?.name ? `What's on your mind, ${String(data.info.you.name).split(" ")[0]}?` : "What's on your mind?"}
+                  {data.info.you?.name ? `What's on your mind, ${isSillyName(String(data.info.you.name)) ? String(data.info.you.name) : String(data.info.you.name).split(" ")[0]}?` : "What's on your mind?"}
                 </Heading>
                 <IconButton icon={<EditIcon />} label="Change your name" tooltip variant="ghost" onClick={onEditName} />
               </HStack>
