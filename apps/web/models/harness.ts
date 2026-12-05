@@ -86,19 +86,25 @@ export async function freeReply(model: ChatProvider, h: HarnessContext, history:
   return repeats(again, earlier) ? "" : again;
 }
 
+const words = (text: string): string[] => text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
+
 /** Runs of three words, the way a copied passage is told from a reply that only shares a phrase or two. */
 function shingles(text: string): string[] {
-  const words = text.toLowerCase().match(/[\p{L}\p{N}']+/gu) ?? [];
-  return words.slice(2).map((_, i) => words.slice(i, i + 3).join(" "));
+  const w = words(text);
+  return w.slice(2).map((_, i) => w.slice(i, i + 3).join(" "));
 }
 
 /**
- * Whether a reply is mostly a copy of one of the earlier replies: most of its three-word runs are found in
- * that one. A short reply ("Thanks, noted.") is never a copy: short replies are said again with good reason.
+ * Whether a reply is a copy of one of the earlier replies. A longer reply is one when most of its three-word
+ * runs are found in one of them; a short one, too short for that to tell, when its words are found in one, in
+ * order (SmolLM2 360M, 5 Dec 2026: "I'm a 38-year-old male." as its reply to three messages in a row).
  */
 export function repeats(reply: string, earlier: string[]): boolean {
   const runs = shingles(reply);
-  if (runs.length < 6) return false;
+  if (runs.length < 6) {
+    const said = words(reply).join(" ");
+    return !!said && earlier.some((e) => ` ${words(e).join(" ")} `.includes(` ${said} `));
+  }
   return earlier.some((e) => {
     const seen = new Set(shingles(e));
     return runs.filter((r) => seen.has(r)).length / runs.length >= 0.6;

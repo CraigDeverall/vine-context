@@ -171,10 +171,19 @@ describe("repeats", () => {
     expect(repeats(COPY, ["Hello there.", BOOK])).toBe(true);
   });
 
-  it("lets a new reply through, and a short one even when it was said before", () => {
+  it("finds a short reply said before, or found inside an earlier one", () => {
+    // The replay on 5 Dec 2026: this line was the reply to three messages in a row.
+    expect(repeats("I'm a 38-year-old male.", ["I'm a 38-year-old male."])).toBe(true);
+    expect(repeats("I'm a 38-year-old male.", [BOOK])).toBe(true);
+  });
+
+  it("lets a new reply through", () => {
     expect(repeats("I can't look up the weather, but MetService has the forecast for Waikanae tomorrow.", [BOOK])).toBe(false);
-    expect(repeats("Thanks, noted.", ["Thanks, noted."])).toBe(false);
+    expect(repeats("Good to know.", ["Thanks, noted."])).toBe(false);
+    // A short reply whose words only start an earlier word ("male" in "females") is not inside it.
+    expect(repeats("Thanks, male.", ["Thanks, males."])).toBe(false);
     expect(repeats(COPY, [])).toBe(false);
+    expect(repeats("", ["Thanks, noted."])).toBe(false);
   });
 });
 
