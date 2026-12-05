@@ -46,6 +46,8 @@ export interface Checks {
   storage: boolean;
   /** Bytes this page may still store, if the browser says. */
   free?: number;
+  /** The browser has agreed not to clear this page's storage when space runs short, if it says. */
+  persisted?: boolean;
 }
 
 export async function runChecks(): Promise<Checks> {
@@ -58,7 +60,13 @@ export async function runChecks(): Promise<Checks> {
   } catch {
     free = undefined;
   }
-  return { webgpu, gpu, storage: typeof navigator.storage?.getDirectory === "function", free };
+  let persisted: boolean | undefined;
+  try {
+    persisted = await navigator.storage.persisted();
+  } catch {
+    persisted = undefined;
+  }
+  return { webgpu, gpu, storage: typeof navigator.storage?.getDirectory === "function", free, persisted };
 }
 
 export const gigabytes = (bytes: number) => `${(bytes / 1e9).toFixed(1)} GB`;

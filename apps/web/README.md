@@ -23,6 +23,14 @@ views in `apps/src` (`app/`):
   for search by meaning, the reranker, and a chat model. Each part stands on
   its own: search matches words until the sentence model is in, and every
   action works from the forms with no chat model.
+- **Install as an app** (`app/install.ts`, a card in Set up and in Settings,
+  Search and chat). Installing doesn't raise the page's storage quota; it makes
+  the browser far less likely to clear the contexts and models (Chrome and Edge
+  count it towards persistent storage, Safari exempts Home Screen apps from its
+  seven-day clearing) and opens a window of its own. Chrome and Edge get an
+  Install button from `beforeinstallprompt`; iPhone, iPad and Safari on a Mac
+  get the steps by hand; Firefox on a computer gets nothing. Set up also says
+  whether the browser has agreed to keep the page's storage.
 - **Start or join a context, or open the example.** The example is the one
   that ships with vine (`examples/data`: four people, ten days). It opens in
   a profile of its own, where the visitor is its creator and can change

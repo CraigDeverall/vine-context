@@ -1,6 +1,8 @@
 // Vine Context in a browser tab: the app. Set up on a first visit, then a
 // context to start or join, then its chat, claims, questions and people.
 // It uses the same components as vine's views (apps/src), in the info site's colours (theme.tsx).
+// First, to catch the browser's install prompt, which fires early and once.
+import "./install.js";
 import { Alert } from "@squonkstack/ui/alert";
 import { Badge } from "@squonkstack/ui/badge";
 import { Button } from "@squonkstack/ui/button";
