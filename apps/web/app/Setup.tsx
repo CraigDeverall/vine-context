@@ -18,6 +18,7 @@ import type React from "react";
 import { browserFit, browserModel, ChatModelFields, chosenLocal, configOf, draftOf, incomplete, MODEL_BYTES } from "./ChatModel.js";
 import { Progress } from "./Progress.js";
 import { providerFor } from "./provider-cache.js";
+import { useInstall } from "./install.js";
 import { gigabytes, runChecks, type Checks, type Settings } from "./settings.js";
 import type { Vine } from "./vine.js";
 
@@ -45,9 +46,11 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
   const [progress, setProgress] = useState<Record<string, Progress>>({});
   const [error, setError] = useState<string>();
 
+  const { way, install } = useInstall();
+  // Checked again once installed: the browser may now keep this page's storage.
   useEffect(() => {
     void runChecks().then(setChecks);
-  }, []);
+  }, [way === "installed"]);
   /** The one model offered for the browser, and whether this computer's graphics can run it. */
   const small = browserModel(checks);
   const anyLocal = browserFit(checks, small).state !== "no";
@@ -128,6 +131,14 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
                   {checks.free === undefined ? "Not reported" : `${gigabytes(checks.free)} free`}
                 </Badge>
               </Split>
+              {checks.persisted !== undefined && (
+                <Split>
+                  <Text>Kept when space runs short</Text>
+                  <Badge tone={checks.persisted ? "success" : "neutral"} variant="dot">
+                    {checks.persisted ? "Yes" : "Not promised"}
+                  </Badge>
+                </Split>
+              )}
               <Split>
                 <Text>Graphics for a chat model (WebGPU)</Text>
                 <Badge tone={anyLocal ? "success" : "warning"} variant="dot">
@@ -143,6 +154,8 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
           )}
         </VStack>
       </Card>
+
+      {way !== "installed" && way !== "none" && <InstallCard way={way} onInstall={() => void install()} />}
 
       <Card variant="outlined">
         <VStack gap="sm">
@@ -212,5 +225,31 @@ export function Setup({ vine, settings, onDone, mode = "first", name }: { vine: 
         </Button>
       </HStack>
     </VStack>
+  );
+}
+
+/** Installing as an app: what it changes, and how to do it in this browser. */
+function InstallCard({ way, onInstall }: { way: "prompt" | "ios" | "safari-mac"; onInstall(): void }) {
+  return (
+    <Card variant="outlined">
+      <VStack gap="sm">
+        <Heading level={2}>Install as an app</Heading>
+        <Text tone="secondary">
+          Installed, Vine Context opens in a window of its own, and the browser is much less likely to clear your contexts and the downloaded models when space runs short. It doesn't give it more space.
+        </Text>
+        {way === "prompt" ? (
+          <HStack justify="end">
+            <Button variant="secondary" onClick={onInstall}>
+              Install
+            </Button>
+          </HStack>
+        ) : (
+          <>
+            <Text>{way === "ios" ? "Tap Share, then Add to Home Screen, and open Vine Context from there." : "In Safari's menu bar choose File, then Add to Dock, and open Vine Context from the Dock."}</Text>
+            <Text tone="muted">The app keeps its own storage, apart from this tab: set it up there, and contexts made here stay here.</Text>
+          </>
+        )}
+      </VStack>
+    </Card>
   );
 }
