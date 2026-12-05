@@ -303,6 +303,7 @@ Each is explained in [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md#limits).
 | [docs/HOW-IT-WORKS.md](docs/HOW-IT-WORKS.md) | Hosts, signed changes, the mesh, join codes, files on disk, limits |
 | [docs/REPLICATION.md](docs/REPLICATION.md) | The replication design and the decisions behind it |
 | [docs/MEASURED.md](docs/MEASURED.md) | Two measurements, how to rerun them, and what they don't show |
+| [docs/RELEASING.md](docs/RELEASING.md) | Versions, notes files and how a release is published |
 | [docs/HACKATHON.md](docs/HACKATHON.md) | Built for the Relate by Neo4j Hackathon: where to start, what it offers, what is new, the tools used |
 
 ## Built with
