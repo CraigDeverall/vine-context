@@ -205,10 +205,34 @@ describe("vine setup", () => {
     expect(step(r.steps, "vine").detail).toMatch(/another vine comes first on your PATH \(\/usr\/local\/bin\/vine, 0\.1\.0\).*npm uninstall -g vine-context/);
   });
 
+  it("installs vine with npm, but npm's global folder isn't on the PATH: warns, and gives other agents npx lines", async () => {
+    const f = fake({ onPath: {}, autostart: true });
+    const r = await f.run({ agents: "none" });
+    expect(f.ran).toEqual(["npm install -g vine-context@0.2.0"]);
+    expect(step(r.steps, "vine")).toMatchObject({ status: "warn", detail: expect.stringMatching(/still isn't on your PATH.*npm prefix -g.*bin folder/) });
+    const said = f.said.join("\n");
+    // A bare `vine` wouldn't start; `-y` keeps npx from asking a question nobody can answer.
+    expect(said).toContain("npx -y vine-context mcp");
+    expect(said).toContain('"command": "npx", "args": ["-y", "vine-context", "mcp"]');
+    expect(said).not.toMatch(/"command": "vine"/);
+  });
+
+  it("upgrades vine with npm, but the older one still comes first on the PATH: says so", async () => {
+    const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
+    const r = await f.run({ agents: "none" });
+    expect(step(r.steps, "vine")).toMatchObject({ status: "warn", detail: expect.stringContaining("an older vine comes first on your PATH (/bin/vine, 0.1.0)") });
+  });
+
   it("upgrades an older vine", async () => {
     const f = fake({ onPath: { vine: "/bin/vine" }, vineVersion: "0.1.0", autostart: true });
-    await f.run({ agents: "none" });
+    const run = f.deps.run;
+    f.deps.run = (cmd, args) => {
+      if (cmd === "npm") f.deps.query = (c, a) => ({ status: 0, stdout: `${c} ${a.join(" ")}` === "/bin/vine --version" ? "0.2.0" : "" });
+      return run(cmd, args);
+    };
+    const r = await f.run({ agents: "none" });
     expect(f.ran).toEqual(["npm install -g vine-context@0.2.0"]);
+    expect(step(r.steps, "vine").status).toBe("done");
   });
 
   it("won't take a TURN key without a terminal to type it in unseen", async () => {
