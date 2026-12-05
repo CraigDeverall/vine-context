@@ -454,7 +454,6 @@ export async function runSetup(o: SetupOptions, d: SetupDeps): Promise<{ steps: 
   return { steps, exitCode: failed ? 1 : 0 };
 }
 
-/** Real dependencies. */
 async function realDeps(o: SetupOptions, prompt: Prompter): Promise<SetupDeps> {
   const [{ defaultDataDir }, identity, ice, { existsSync }, { homedir }, { join, delimiter }] = await Promise.all([
     import("../core/graph.js"),
